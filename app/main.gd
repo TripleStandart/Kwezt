@@ -21,6 +21,7 @@ var history_label: RichTextLabel
 var capture_label: RichTextLabel
 var inbox_box: VBoxContainer
 var banner: PanelContainer
+var scroll: ScrollContainer
 
 
 func _ready() -> void:
@@ -90,7 +91,7 @@ func _refresh_inbox() -> void:
 
 	var timings := _parse_lines(native.readCaptureTimings())
 	if timings.is_empty():
-		capture_label.text = _muted("No captures yet. Add the Kwezt tile to Quick Settings and tap it.")
+		capture_label.text = _muted("No captures yet. Add the Kwezt tile to Quick Settings, or the Kwezt widget to your home screen, and tap it.")
 	else:
 		var last: Dictionary = timings[-1]
 		var window_times: Array[int] = []
@@ -142,9 +143,11 @@ func _build_ui() -> void:
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 
-	var scroll := ScrollContainer.new()
+	scroll = ScrollContainer.new()
+	scroll.name = "Scroll"
 	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.scroll_deadzone = 8
 	add_child(scroll)
 
 	var margin := MarginContainer.new()
@@ -165,11 +168,12 @@ func _build_ui() -> void:
 	startup_label.text = _muted("Measuring…")
 	history_label = _rich(c1)
 
-	var c2 := _card(col, "Quick capture", "Time from tapping the Quick Settings tile until you can type. Budget: %d ms." % CAPTURE_BUDGET_MS)
+	var c2 := _card(col, "Quick capture", "Time from tapping the tile, widget or shortcut until you can type. Budget: %d ms." % CAPTURE_BUDGET_MS)
 	capture_label = _rich(c2)
 
-	var c3 := _card(col, "Inbox", "Tasks saved by the quick-capture tile. Kwezt never opens on its own; check here.")
+	var c3 := _card(col, "Inbox", "Tasks saved by quick capture. Kwezt never opens on its own; check here.")
 	inbox_box = VBoxContainer.new()
+	inbox_box.mouse_filter = Control.MOUSE_FILTER_PASS
 	c3.add_child(inbox_box)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
@@ -177,6 +181,10 @@ func _build_ui() -> void:
 	row.add_child(_button("Refresh", "Reload the inbox and capture timings.", _refresh_inbox))
 	row.add_child(_button("Clear inbox", "Delete all captured test tasks.", _on_clear_pressed))
 	row.add_child(_button("Celebrate", "Preview the banner a finished task will show.", _on_celebrate_pressed))
+
+	# Touch scrolling: ScrollContainer only sees a finger drag if nothing above it stops the
+	# event. Panels and rich text stop events by default, so let them pass through.
+	let_touch_through(scroll)
 
 	banner = PanelContainer.new()
 	var sb := StyleBoxFlat.new()
@@ -193,6 +201,13 @@ func _build_ui() -> void:
 	banner.add_child(bl)
 	add_child(banner)
 	banner.resized.connect(func(): banner.position.x = (size.x - banner.size.x) / 2.0)
+
+
+static func let_touch_through(root: Node) -> void:
+	for child in root.get_children():
+		if child is Control and child.mouse_filter == Control.MOUSE_FILTER_STOP:
+			child.mouse_filter = Control.MOUSE_FILTER_PASS
+		let_touch_through(child)
 
 
 func _card(parent: Control, title: String, tip: String) -> VBoxContainer:

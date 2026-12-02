@@ -7,4 +7,7 @@
     <string name="kwezt_capture_saved">Saved to Kwezt inbox</string>
     <string name="kwezt_shortcut_short">Capture</string>
     <string name="kwezt_shortcut_long">Quick capture</string>
+    <string name="kwezt_widget_label">Kwezt quick capture</string>
+    <string name="kwezt_widget_hint">New quest…</string>
+    <string name="kwezt_widget_description">Tap to add a task to your Kwezt inbox</string>
 </resources>

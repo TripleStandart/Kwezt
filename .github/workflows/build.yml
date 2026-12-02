@@ -80,6 +80,13 @@ jobs:
       - name: Import Godot project
         run: $GODOT --headless --path app --import
 
+      - name: Godot tests
+        run: |
+          for t in app/tests/test_*.gd; do
+            echo "== $t"
+            $GODOT --headless --path app -s "res://tests/$(basename "$t")"
+          done
+
       - name: Export Android APK
         # Release build (smaller, and start-up times match what users get), signed with the
         # public test key in ci/. Real store releases will need a private key from a secret.
@@ -96,7 +103,7 @@ jobs:
         run: |
           bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$bt/aapt2" dump xmltree --file AndroidManifest.xml dist/kwezt-android.apk > /tmp/manifest.txt
-          for s in CaptureTileService CaptureActivity QS_TILE org.godotengine.plugin.v2.KweztNative :capture android.app.shortcuts io.github.triplestandart.kwezt; do
+          for s in CaptureTileService CaptureActivity CaptureWidgetProvider android.appwidget.provider QS_TILE org.godotengine.plugin.v2.KweztNative :capture android.app.shortcuts io.github.triplestandart.kwezt; do
             grep -q -- "$s" /tmp/manifest.txt || { echo "missing in manifest: $s"; cat /tmp/manifest.txt; exit 1; }
           done
           "$bt/apksigner" verify --print-certs dist/kwezt-android.apk | head -3
