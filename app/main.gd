@@ -182,6 +182,11 @@ func _build_ui() -> void:
 	row.add_child(_button("Clear inbox", "Delete all captured test tasks.", _on_clear_pressed))
 	row.add_child(_button("Celebrate", "Preview the banner a finished task will show.", _on_celebrate_pressed))
 
+	var c4 := _card(col, "Your devices", "Your phone and computers on the same Wi-Fi keep each other up to date. Pair once with a code.")
+	var devices: VBoxContainer = preload("res://devices_card.gd").new()
+	c4.add_child(devices)
+	devices.setup(native, self)
+
 	# Touch scrolling: ScrollContainer only sees a finger drag if nothing above it stops the
 	# event. Panels and rich text stop events by default, so let them pass through.
 	let_touch_through(scroll)

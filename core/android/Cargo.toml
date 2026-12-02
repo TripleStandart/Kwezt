@@ -1,0 +1,23 @@
+[package]
+name = "kwezt-android"
+version = "0.1.0"
+edition = "2021"
+description = "JNI bridge: the Kwezt core inside the Android app (libkwezt_android.so)"
+license = "UNLICENSED"
+publish = false
+
+[lib]
+name = "kwezt_android"
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[dependencies]
+kwezt-core = { path = ".." }
+jni = { version = "0.21", default-features = false }
+
+[profile.release]
+opt-level = "z"
+lto = true
+strip = true
+codegen-units = 1
+panic = "unwind"

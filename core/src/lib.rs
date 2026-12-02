@@ -1,5 +1,7 @@
 //! Kwezt shared core.
 //!
+//! - [`app_api`]: JSON command interface for app front ends (Android through JNI).
+//!
 //! - [`grading`]: turns a task or habit into Favor (finished) or Debt (missed). Tested
 //!   against the shared fixtures in `fixtures/grading/`.
 //! - [`habits`]: recurring tasks, frequency habits, growing rewards, bad habits (fixtures/habits).
@@ -15,6 +17,7 @@
 //! - [`profile`]: whose data this is: a profile key shared by one person's devices.
 //! - [`lan`]: local network sync: discovery (mDNS), pairing by code, encrypted sessions.
 
+pub mod app_api;
 pub mod boons;
 pub mod achievements;
 pub mod capture;
