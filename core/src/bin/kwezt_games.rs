@@ -44,11 +44,11 @@ Usage: kwezt-games <command>
   overlay autostart on|off
                      Start the overlay when you log in (Linux) or not
   steam connect <SteamID> <web API key>
-                     Link Steam: new achievements pay a small Favor bonus
-  steam pull         Fetch new Steam achievements now (watch does it every 10 min)
+                     Link Steam achievements (test mode only; Favor comes from tasks and habits)
+  steam pull         Fetch new Steam achievements now (test mode only)
   ra connect <user> <web API key>
-                     Link RetroAchievements: unlocks pay a small Favor bonus (max 50 a day)
-  ra pull            Fetch new RetroAchievements unlocks now (watch does it every 5 min)
+                     Link RetroAchievements (test mode only; Favor comes from tasks and habits)
+  ra pull            Fetch new RetroAchievements unlocks now (test mode only)
   peek <addr> [n]    Show n bytes of game memory at a hex address (for writing boon packs)
   where              Show the folders Kwezt uses
   help               Show this text
@@ -437,17 +437,18 @@ fn cmd_watch(ctx: &Ctx, feed: bool) -> Result<(), String> {
     loop {
         if last_steam.elapsed() >= Duration::from_secs(600) {
             last_steam = Instant::now();
-            if load_steam(&ctx.dir).is_some() {
+            if ctx.settings.achievements.test_mode && load_steam(&ctx.dir).is_some() {
                 if let Err(e) = steam_pull(ctx) {
                     out.say(&format!("Steam: {e}"));
                 }
             }
         }
+        // Achievements pay nothing unless test mode is on (Favor only comes from tasks and habits).
         // RetroAchievements (every 5 min, when linked): new unlocks land in the ledger and get a
         // banner below like any other event.
         if last_ra.elapsed() >= Duration::from_secs(300) {
             last_ra = Instant::now();
-            if load_ra(&ctx.dir).is_some() {
+            if ctx.settings.achievements.test_mode && load_ra(&ctx.dir).is_some() {
                 if let Err(e) = ra_pull(ctx) {
                     out.say(&format!("RetroAchievements: {e}"));
                 }
@@ -556,6 +557,7 @@ fn run(args: Vec<String>) -> Result<(), String> {
         "peek" => cmd_peek(&ctx, rest),
         "playtime" => cmd_playtime(&ctx, rest),
         "overlay" => cmd_overlay(rest),
+        "steam" | "ra" if !ctx.settings.achievements.test_mode => Err(ACHIEVEMENTS_OFF.into()),
         "steam" => match rest.first().map(String::as_str) {
             Some("connect") => {
                 let (id, key) = match (rest.get(1), rest.get(2)) {
@@ -564,7 +566,7 @@ fn run(args: Vec<String>) -> Result<(), String> {
                 };
                 let games = achievements::parse_steam_recent(&http_get(&achievements::steam_recent_url(&id, &key))?)?;
                 save_steam(&ctx.dir, &SteamLink { steamid: id, key, since_ms: kwezt_core::ledger::now_ms() })?;
-                println!("Linked Steam ({} game(s) played in the last two weeks). New achievements pay {} Favor each (max {} a day with RetroAchievements).",
+                println!("Linked Steam ({} game(s) played in the last two weeks). Test mode: new achievements pay {} Favor each (max {} a day with RetroAchievements).",
                     games.len(), ctx.settings.achievements.steam_favor, ctx.settings.achievements.daily_cap);
                 Ok(())
             }
@@ -586,7 +588,7 @@ fn run(args: Vec<String>) -> Result<(), String> {
                 let body = http_get(&achievements::ra_url(&user, &key, 1))?;
                 achievements::parse_ra(&body)?;
                 save_ra(&ctx.dir, &RaLink { user: user.clone(), key, since_ms: kwezt_core::ledger::now_ms() })?;
-                println!("Linked RetroAchievements as {user}. Unlocks from now on pay a Favor bonus (max {} a day).", ctx.settings.achievements.daily_cap);
+                println!("Linked RetroAchievements as {user}. Test mode: unlocks from now on pay a Favor bonus (max {} a day).", ctx.settings.achievements.daily_cap);
                 println!("kwezt-games watch checks every 5 minutes; kwezt-games ra pull checks now.");
                 Ok(())
             }
@@ -815,6 +817,9 @@ fn save_steam(dir: &Path, link: &SteamLink) -> Result<(), String> {
     }
     Ok(())
 }
+
+const ACHIEVEMENTS_OFF: &str = "Achievement rewards are off: in Kwezt, Favor only comes from tasks and habits, never from gaming. \
+For testing only, set \"achievements\": { \"test_mode\": true } in games.json.";
 
 /// Checks the achievements of games played in the last two weeks. Returns how many were new.
 fn steam_pull(ctx: &Ctx) -> Result<usize, String> {

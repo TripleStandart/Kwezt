@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# End-to-end test of the RetroAchievements and Steam bonuses against a local fake API server.
+# End-to-end test of the RetroAchievements and Steam bonuses (test mode only; off by default) against a local fake API server.
 # Usage: games/achievements_test.sh <dir with kwezt and kwezt-games>
 set -uo pipefail
 BIN=$(realpath "$1"); G="$BIN/kwezt-games"; K="$BIN/kwezt"
@@ -10,6 +10,12 @@ echo '[]' > "$T/www/API/API_GetUserRecentAchievements.php"
 (cd "$T/www" && exec python3 -m http.server 18765 --bind 127.0.0.1 >/dev/null 2>&1) & SRV=$!
 trap 'kill $SRV; rm -rf "$T"' EXIT
 sleep 1
+# Off by default: Favor only comes from tasks and habits.
+out=$("$G" ra connect tester KEY123 2>&1 || true); echo "$out"
+grep -q "Achievement rewards are off" <<<"$out" || fail "achievements must be off by default"
+out=$("$G" steam pull 2>&1 || true)
+grep -q "Achievement rewards are off" <<<"$out" || fail "steam off by default"
+mkdir -p "$T/data"; echo '{"achievements":{"test_mode":true}}' > "$T/data/games.json"
 "$G" ra connect tester KEY123 | grep -q "Linked RetroAchievements as tester" || fail "connect"
 NOW=$(date -u -d '+1 min' '+%Y-%m-%d %H:%M:%S')
 cat > "$T/www/API/API_GetUserRecentAchievements.php" <<JSON
