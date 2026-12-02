@@ -40,7 +40,11 @@ pass "setup turned on network commands"
 
 "$RA_BIN" --config "$(w "$CFG")" -L "$(w "$CORE")" "$(w "$T/kwezt-test.gb")" --verbose > "$T/ra.log" 2>&1 &
 RA=$!
-cleanup() { kill $RA $W 2>/dev/null || true; [ -n "$WIN" ] && taskkill //F //IM retroarch.exe >/dev/null 2>&1; rm -rf "$T" || true; }
+cleanup() {
+  kill $RA $W 2>/dev/null || true
+  if [ -n "$WIN" ]; then taskkill //F //IM retroarch.exe >/dev/null 2>&1 || true; sleep 1; fi
+  rm -rf "$T" 2>/dev/null || true
+}
 trap cleanup EXIT
 W=""
 for _ in $(seq 40); do "$G" status > "$T/out" 2>&1 && break; sleep 0.5; done
@@ -80,3 +84,6 @@ printf 'cheevos_enable = "true"\ncheevos_hardcore_mode_enable = "true"\n' >> "$C
 out=$("$G" buy lives 2>&1 || true); grep -q "never touches online play" <<<"$out" || fail "hardcore blocks boons: $out"
 pass "RetroAchievements hardcore mode blocks boons"
 echo "All RetroArch integration checks passed."
+trap - EXIT
+cleanup
+exit 0

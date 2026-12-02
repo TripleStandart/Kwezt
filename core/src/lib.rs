@@ -5,6 +5,7 @@
 //! - [`capture`]: parses quick-capture lines such as `Fix bike #hard ~30m !1 +Home`.
 //! - [`ledger`]: the append-only event log. Balances are always computed, never stored.
 //! - [`retroarch`]: RetroArch network commands: banners, pause, memory (Tier 1.5 games).
+//! - [`achievements`]: RetroAchievements unlocks pay a small, capped Favor bonus.
 //! - [`gate`]: launcher gate rules: Debt lock, playtime vouchers, firm override.
 //! - [`boons`]: boon packs: Favor rewards that change a running game, as JSON files.
 //! - [`sp`]: reads Super Productivity tasks (Local REST API, read-only) into ledger events.
@@ -12,6 +13,7 @@
 //! - [`sync`]: folder sync. Each device writes only its own event file; merging is a union.
 
 pub mod boons;
+pub mod achievements;
 pub mod capture;
 pub mod gate;
 pub mod grading;

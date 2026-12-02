@@ -9,6 +9,7 @@
 //! Never touches online play: RetroAchievements hardcore mode or a netplay session block
 //! pauses and memory changes (banners still show).
 
+use kwezt_core::achievements::{self, AchievementRules};
 use kwezt_core::boons::{self, Pack};
 use kwezt_core::gate::{self, Decision, GateMode, GateRules, Tick};
 use kwezt_core::ledger::{balance, Event, EventKind, Ledger};
@@ -38,6 +39,9 @@ Usage: kwezt-games <command>
   gate -- <command>  Launcher gate: start a game only if Kwezt allows it (see steam-line)
   steam-line         Print the line to paste into a Steam game's Launch Options
   playtime           Show your playtime; playtime buy <minutes> buys more with Favor
+  ra connect <user> <web API key>
+                     Link RetroAchievements: unlocks pay a small Favor bonus (max 50 a day)
+  ra pull            Fetch new RetroAchievements unlocks now (watch does it every 5 min)
   peek <addr> [n]    Show n bytes of game memory at a hex address (for writing boon packs)
   where              Show the folders Kwezt uses
   help               Show this text
@@ -67,11 +71,13 @@ struct GameSettings {
     pause_max_secs: u64,
     /// Launcher gate rules (all provisional, see kwezt_core::gate).
     gate: GateRules,
+    /// Achievement bonus rules (provisional, see kwezt_core::achievements).
+    achievements: AchievementRules,
 }
 
 impl Default for GameSettings {
     fn default() -> Self {
-        GameSettings { host: "127.0.0.1".into(), port: 0, banners: true, pause_on_miss_secs: 10, pause_max_secs: 60, gate: GateRules::default() }
+        GameSettings { host: "127.0.0.1".into(), port: 0, banners: true, pause_on_miss_secs: 10, pause_max_secs: 60, gate: GateRules::default(), achievements: AchievementRules::default() }
     }
 }
 
@@ -344,6 +350,7 @@ fn react(new: &[&Event], now_ms: i64) -> Round {
     let mut missed_debt = 0;
     for e in new.iter().filter(|e| now_ms - e.at_ms <= RECENT_MS) {
         match &e.kind {
+            EventKind::TaskDone { title, favor, grade, .. } if grade == "achievement" => r.banners.push(format!("Bonus! {title}  +{favor} Favor")),
             EventKind::TaskDone { title, favor, .. } => r.banners.push(format!("Quest complete! {title}  +{favor} Favor")),
             EventKind::TaskMissed { title, debt, .. } if *debt > 0 => {
                 missed.push(title.clone());
@@ -369,7 +376,18 @@ fn cmd_watch(ctx: &Ctx) -> Result<(), String> {
     let mut last_game: Option<String> = None;
     let mut connected = None;
     let mut last_status = Instant::now() - Duration::from_secs(60);
+    let mut last_ra = Instant::now() - Duration::from_secs(3600);
     loop {
+        // RetroAchievements (every 5 min, when linked): new unlocks land in the ledger and get a
+        // banner below like any other event.
+        if last_ra.elapsed() >= Duration::from_secs(300) {
+            last_ra = Instant::now();
+            if load_ra(&ctx.dir).is_some() {
+                if let Err(e) = ra_pull(ctx) {
+                    println!("RetroAchievements: {e}");
+                }
+            }
+        }
         // Who is playing what (every 3 s): greet a newly started game once.
         if last_status.elapsed() >= Duration::from_secs(3) {
             last_status = Instant::now();
@@ -463,6 +481,29 @@ fn run(args: Vec<String>) -> Result<(), String> {
         "buy" => cmd_buy(&ctx, &rest.join(" ")),
         "peek" => cmd_peek(&ctx, rest),
         "playtime" => cmd_playtime(&ctx, rest),
+        "ra" => match rest.first().map(String::as_str) {
+            Some("connect") => {
+                let (user, key) = match (rest.get(1), rest.get(2)) {
+                    (Some(u), Some(k)) => (u.clone(), k.clone()),
+                    _ => return Err("use: kwezt-games ra connect <your RetroAchievements user name> <web API key>".into()),
+                };
+                // Check the key works before saving it.
+                let body = http_get(&achievements::ra_url(&user, &key, 1))?;
+                achievements::parse_ra(&body)?;
+                save_ra(&ctx.dir, &RaLink { user: user.clone(), key, since_ms: kwezt_core::ledger::now_ms() })?;
+                println!("Linked RetroAchievements as {user}. Unlocks from now on pay a Favor bonus (max {} a day).", ctx.settings.achievements.daily_cap);
+                println!("kwezt-games watch checks every 5 minutes; kwezt-games ra pull checks now.");
+                Ok(())
+            }
+            Some("pull") => {
+                let n = ra_pull(&ctx)?;
+                if n == 0 {
+                    println!("No new achievements.");
+                }
+                Ok(())
+            }
+            _ => Err("use: kwezt-games ra connect <user> <key>, or kwezt-games ra pull".into()),
+        },
         "steam-line" => {
             let exe = std::env::current_exe().map_err(|e| e.to_string())?;
             println!("Paste this into Steam > right-click the game > Properties > Launch Options:");
@@ -506,6 +547,77 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// RetroAchievements.
+
+#[derive(Serialize, Deserialize)]
+struct RaLink {
+    user: String,
+    key: String,
+    /// Only unlocks after this time count (when linked, then the last pull).
+    since_ms: i64,
+}
+
+fn ra_path(dir: &Path) -> PathBuf {
+    dir.join("retroachievements.json")
+}
+
+fn load_ra(dir: &Path) -> Option<RaLink> {
+    serde_json::from_str(&std::fs::read_to_string(ra_path(dir)).ok()?).ok()
+}
+
+/// Saved readable by this user only: the file holds the API key.
+fn save_ra(dir: &Path, link: &RaLink) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let path = ra_path(dir);
+    std::fs::write(&path, serde_json::to_string_pretty(link).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+    }
+    Ok(())
+}
+
+fn http_get(url: &str) -> Result<String, String> {
+    // Tests point this at a local fake server.
+    let url = match std::env::var("KWEZT_RA_BASE") {
+        Ok(base) => url.replacen("https://retroachievements.org", &base, 1),
+        Err(_) => url.to_string(),
+    };
+    let resp = ureq::get(&url).timeout(Duration::from_secs(20)).call().map_err(|e| match e {
+        ureq::Error::Status(401, _) | ureq::Error::Status(403, _) => "RetroAchievements refused the key: copy the Web API Key from your RetroAchievements settings page".to_string(),
+        ureq::Error::Status(code, _) => format!("RetroAchievements answered with error {code}"),
+        other => format!("could not reach RetroAchievements: {other}"),
+    })?;
+    resp.into_string().map_err(|e| e.to_string())
+}
+
+/// Fetches unlocks since the last pull and pays them. Returns how many were new.
+fn ra_pull(ctx: &Ctx) -> Result<usize, String> {
+    let mut link = load_ra(&ctx.dir).ok_or("RetroAchievements is not linked: kwezt-games ra connect <user> <key>")?;
+    let now = kwezt_core::ledger::now_ms();
+    // Look back to the last pull (plus 5 min slack), at most a week.
+    let minutes = (((now - link.since_ms).max(0) / 60_000) + 5).min(7 * 24 * 60) as u32;
+    let unlocks = achievements::parse_ra(&http_get(&achievements::ra_url(&link.user, &link.key, minutes))?)?;
+    let unlocks: Vec<_> = unlocks.into_iter().filter(|u| achievements_time(&u.date) >= link.since_ms - 60_000).collect();
+    let existing = ctx.ledger.events().map_err(|e| e.to_string())?;
+    let new = achievements::plan_ra(&unlocks, &existing, &ctx.cfg.device_id, &ctx.settings.achievements, now);
+    for e in &new {
+        ctx.ledger.append(e).map_err(|e| e.to_string())?;
+        if let EventKind::TaskDone { title, favor, .. } = &e.kind {
+            println!("{title}  +{favor} Favor");
+        }
+    }
+    link.since_ms = now - 5 * 60_000;
+    save_ra(&ctx.dir, &link)?;
+    Ok(new.len())
+}
+
+fn achievements_time(date: &str) -> i64 {
+    chrono::NaiveDateTime::parse_from_str(date, "%Y-%m-%d %H:%M:%S").map(|d| d.and_utc().timestamp_millis()).unwrap_or(i64::MAX)
 }
 
 // ---------------------------------------------------------------------------------------------

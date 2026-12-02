@@ -1,7 +1,10 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
-**New in 0.3.2:** the launcher gate for Steam, Lutris and Heroic. Games lock when your Debt reaches
+**New in 0.3.3:** Kwezt in RetroArch now works on Windows too (tested against real RetroArch for
+Windows), and RetroAchievements unlocks pay a small Favor bonus (half the points, at most 50 Favor a day).
+
+**In 0.3.2:** the launcher gate for Steam, Lutris and Heroic. Games lock when your Debt reaches
 100, with an override (wait 60 s, give a reason, +20 Debt). Optional playtime vouchers: buy game time
 with Favor and it counts down while you play. Steps under "Launcher gate" below.
 
@@ -40,7 +43,8 @@ Also since 0.1.1: Android home-screen quick-capture widget, finger scrolling.
    On a second computer do the same with the same folder; both then show the same balance.
 
 On Windows: unzip `kwezt-cli-windows-x86_64.zip`, open the folder, type `cmd` in the address bar,
-press Enter, then use `kwezt.exe help` and the same commands.
+press Enter, then use `kwezt.exe help` and the same commands. `kwezt-games.exe` works the same way with
+RetroArch for Windows (run `kwezt-games.exe setup` with RetroArch closed).
 
 ### Launcher gate with Steam (Linux Mint)
 
@@ -58,6 +62,13 @@ Do the "kwezt command" steps above first.
 Playtime vouchers (optional): create `~/.local/share/kwezt/games.json` containing `{ "gate": { "mode": "playtime" } }`,
 then `kwezt-games playtime buy 30` buys 30 minutes for 30 Favor. Gated games then need playtime, warn you
 5 minutes before it runs out, and remind you when it is up.
+
+### RetroAchievements bonus (optional)
+
+1. On retroachievements.org open your settings (Control Panel) and copy the **Web API Key**.
+2. Run `kwezt-games ra connect YOUR-USER-NAME PASTE-KEY`. *You see:* `Linked RetroAchievements as ...`.
+3. Earn an achievement, then run `kwezt-games ra pull` (or keep `kwezt-games watch` open; it checks every
+   5 minutes and shows a banner in RetroArch). *You see:* `Achievement: <name> (<game>) +N Favor`.
 
 ### Kwezt in RetroArch (Linux Mint)
 
