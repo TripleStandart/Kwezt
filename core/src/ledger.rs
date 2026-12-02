@@ -13,10 +13,23 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub enum EventKind {
     /// A task or habit was captured into the inbox.
     Captured { title: String, line: String },
-    /// Finished: pays Favor (also counts as XP).
-    TaskDone { title: String, grade: String, favor: i64 },
+    /// Finished: pays Favor (also counts as XP). `source` names the task in its source app
+    /// (e.g. `sp:<task id>`) when it came from an adapter.
+    TaskDone {
+        title: String,
+        grade: String,
+        favor: i64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        source: Option<String>,
+    },
     /// Missed: adds Debt (0 for untagged items).
-    TaskMissed { title: String, grade: String, debt: i64 },
+    TaskMissed {
+        title: String,
+        grade: String,
+        debt: i64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        source: Option<String>,
+    },
     /// Favor spent in the shop.
     FavorSpent { amount: i64, reason: String },
     /// Debt paid off or forgiven.
@@ -35,6 +48,13 @@ pub struct Event {
 impl Event {
     pub fn new(device: &str, kind: EventKind) -> Self {
         Event { id: uuid::Uuid::new_v4().to_string(), device: device.to_string(), at_ms: now_ms(), kind }
+    }
+
+    /// An event with a fixed id. Adapters use ids derived from the source (such as
+    /// `sp:done:<task id>`), so two devices importing the same task create the same event and
+    /// sync merges them into one: the reward can never be paid twice.
+    pub fn with_id(id: String, device: &str, at_ms: i64, kind: EventKind) -> Self {
+        Event { id, device: device.to_string(), at_ms, kind }
     }
 }
 
@@ -162,8 +182,8 @@ mod tests {
     #[test]
     fn balance_is_computed() {
         let events = vec![
-            ev("1", 1, EventKind::TaskDone { title: "a".into(), grade: "easy".into(), favor: 10 }),
-            ev("2", 2, EventKind::TaskMissed { title: "b".into(), grade: "hard".into(), debt: 18 }),
+            ev("1", 1, EventKind::TaskDone { title: "a".into(), grade: "easy".into(), favor: 10, source: None }),
+            ev("2", 2, EventKind::TaskMissed { title: "b".into(), grade: "hard".into(), debt: 18, source: None }),
             ev("3", 3, EventKind::FavorSpent { amount: 4, reason: "tea".into() }),
             ev("4", 4, EventKind::DebtCleared { amount: 30, reason: "late".into() }),
         ];

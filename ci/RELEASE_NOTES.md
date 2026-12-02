@@ -1,6 +1,9 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
+**New in 0.2.1:** the celebration banner now spans the screen instead of a thin strip, the
+cold-start median is calculated correctly, and the app has a new simple chest icon.
+
 **New in 0.2.0:** the `kwezt` command (Linux and Windows): grade tasks, earn Favor, record misses,
 spend Favor, and sync between computers through a shared folder. This is the first piece of the
 real Kwezt core; the app screens will use it next.

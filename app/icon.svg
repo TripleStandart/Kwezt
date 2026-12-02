@@ -1,5 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-  <rect width="256" height="256" rx="48" fill="#16141f"/>
-  <path d="M128 28 L212 62 V128 C212 178 176 212 128 230 C80 212 44 178 44 128 V62 Z" fill="#f2b84b"/>
-  <path d="M100 76 V180 M100 128 L156 76 M112 118 L160 180" stroke="#16141f" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <!-- Kwezt: a simple treasure chest. Full-bleed gold so launcher masks (circle, squircle) look right;
+       the chest stays inside the central safe zone. -->
+  <rect width="256" height="256" fill="#f2b84b"/>
+  <!-- lid -->
+  <path d="M62 112 V100 C62 78 80 66 100 66 H156 C176 66 194 78 194 100 V112 Z" fill="#16141f"/>
+  <!-- body -->
+  <path d="M62 122 H194 V176 C194 184 188 190 180 190 H76 C68 190 62 184 62 176 Z" fill="#16141f"/>
+  <!-- lock plate with keyhole -->
+  <rect x="113" y="100" width="30" height="36" rx="7" fill="#f2b84b"/>
+  <circle cx="128" cy="114" r="5" fill="#16141f"/>
+  <rect x="125.5" y="116" width="5" height="12" rx="2" fill="#16141f"/>
 </svg>
