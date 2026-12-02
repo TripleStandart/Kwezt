@@ -192,4 +192,69 @@ class KweztNativePlugin(godot: Godot) : GodotPlugin(godot) {
         }
         KweztWidgets.refreshAll(c)
     }
+
+    // ------------------------------------------------------------ phone calendar (read-only)
+
+    /** {"enabled":bool,"permission":bool,"calendars":[{id,name,account,color,shown}]} */
+    @UsedByGodot
+    fun calendarStatus(): String {
+        val c = ctx ?: return "{}"
+        return JSONObject().apply {
+            put("enabled", PhoneCalendar.enabled(c))
+            put("permission", PhoneCalendar.hasPermission(c))
+            put("calendars", PhoneCalendar.calendars(c))
+        }.toString()
+    }
+
+    /** Switches showing phone-calendar events on or off; asks for the permission when needed. */
+    @UsedByGodot
+    fun setCalendarEnabled(on: Boolean) {
+        val c = ctx ?: return
+        val s = PhoneCalendar.settings(c)
+        s.put("enabled", on)
+        PhoneCalendar.saveSettings(c, s)
+        val a = activity
+        if (on && !PhoneCalendar.hasPermission(c) && a != null) {
+            a.runOnUiThread { a.requestPermissions(arrayOf(android.Manifest.permission.READ_CALENDAR), 4712) }
+        }
+        PhoneCalendar.watch(c)
+        KweztWidgets.refreshAll(c)
+    }
+
+    /** Hides or shows one phone calendar (by its id as text) in Kwezt. */
+    @UsedByGodot
+    fun setCalendarShown(id: String, shown: Boolean) {
+        val c = ctx ?: return
+        val calId = id.toLongOrNull() ?: return
+        val s = PhoneCalendar.settings(c)
+        val old = s.optJSONArray("hidden") ?: org.json.JSONArray()
+        val ids = (0 until old.length()).map { old.optLong(it) }.toMutableSet()
+        if (shown) ids.remove(calId) else ids.add(calId)
+        s.put("hidden", org.json.JSONArray(ids.toList()))
+        PhoneCalendar.saveSettings(c, s)
+        KweztWidgets.refreshAll(c)
+    }
+
+    /** Events from the start of [fromDay] ("yyyy-MM-dd", local) for [days] days, as a JSON array. */
+    @UsedByGodot
+    fun readCalendarEvents(fromDay: String, days: Int): String {
+        val c = ctx ?: return "[]"
+        val start = try {
+            java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).parse(fromDay)!!.time
+        } catch (e: Exception) {
+            return "[]"
+        }
+        val end = start + days.coerceIn(1, 62) * 86_400_000L
+        return PhoneCalendar.toJson(PhoneCalendar.events(c, start, end))
+    }
+
+    override fun onMainRequestPermissionsResult(requestCode: Int, permissions: Array<out String>?, grantResults: IntArray?) {
+        super.onMainRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 4712) {
+            ctx?.let {
+                PhoneCalendar.watch(it)
+                KweztWidgets.refreshAll(it)
+            }
+        }
+    }
 }

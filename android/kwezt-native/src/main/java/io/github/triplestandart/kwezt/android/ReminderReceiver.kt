@@ -20,6 +20,7 @@ class ReminderReceiver : BroadcastReceiver() {
             "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" -> {
                 KweztSchedule.reschedule(context)
                 KweztWidgets.refreshAll(context)
+                PhoneCalendar.watch(context)
             }
         }
     }

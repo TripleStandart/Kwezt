@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Optional, asked only when the person switches on "Phone calendar": read-only. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
 
     <application>
         <!-- Registers the Godot plugin (v2). Godot instantiates this class when the journal starts. -->
@@ -138,5 +140,12 @@
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
+
+        <!-- Redraws the widgets shortly after the phone calendar changes. -->
+        <service
+            android:name="io.github.triplestandart.kwezt.android.CalendarWatchJob"
+            android:exported="false"
+            android:process=":capture"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>
 </manifest>

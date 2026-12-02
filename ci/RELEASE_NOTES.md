@@ -1,7 +1,14 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
-**New in 0.7.1:** the phone syncs too. The Android app now has a "Your devices" card: type the
+**New in 0.8.0:** your phone's own calendar inside Kwezt (Android). Switch on **More → Phone calendar**
+and your events (Google, Samsung, or any calendar synced to the phone) show next to your tasks on the
+Today, Week and Month screens and in the Today, Up next, Week and Month widgets, each with a dot in its
+calendar's colour. Kwezt only reads your calendar and never changes it. Tap **+** on an event to turn it
+into a Kwezt task that earns Favor. A tall Month widget now also lists today's tasks and events under the
+calendar. Steps under "Phone calendar (Android)" below.
+
+**In 0.7.1:** the phone syncs too. The Android app now has a "Your devices" card: type the
 code from `kwezt pair` on your computer to join, or show a code for another device. While the
 app is open it syncs within seconds; in the background it syncs about every 15 minutes on Wi-Fi
 and right after a quick capture. Tasks you quick-capture on the phone appear in `kwezt list` on
@@ -201,6 +208,23 @@ Tasks you finished before step 2 never pay. Untagged tasks pay (as easy) but nev
 A task with a due day or deadline that passes while still open adds Debt the next day (days
 start at 4 AM). If "Super Productivity did not answer" appears, Super Productivity is closed or
 the REST API switch from step 1 is off.
+
+### Phone calendar (Android)
+
+1. Install `kwezt-android.apk` over the old one and open Kwezt.
+2. Open **More**. At the top, tick **Show phone calendar events**. Android asks to allow calendar access:
+   tap **Allow**. *You see:* your phone's calendars listed with their colours, each with a tick box.
+3. Untick a calendar you do not want in Kwezt (for example "Holidays").
+4. Open **Today**. *You see:* today's events with a coloured stripe, mixed in time order with your tasks.
+   **Week** and **Month** show them too (in Month a small ◦ marks days with events).
+5. Tap **+** next to an event. *You see:* "Added: <event name>", and it becomes a task you can finish for Favor.
+   Your phone calendar stays unchanged.
+6. On the home screen look at the **Kwezt today**, **Kwezt up next**, **Kwezt week** and **Kwezt month** widgets.
+   *You see:* the events there too, with a dot in the calendar colour.
+7. Add an event in your phone's calendar app for later today. Within about a minute *you see* it appear in
+   the Kwezt widgets without opening Kwezt.
+8. Make the **Kwezt month** widget taller than it is wide. *You see:* today's tasks and events listed under
+   the calendar.
 
 ### Android widgets and reminders
 
