@@ -69,7 +69,7 @@ mod tests {
     use crate::ledger::{balance, EventKind};
 
     fn done(device: &str, favor: i64) -> Event {
-        Event::new(device, EventKind::TaskDone { title: "t".into(), grade: "easy".into(), favor })
+        Event::new(device, EventKind::TaskDone { title: "t".into(), grade: "easy".into(), favor, source: None })
     }
 
     #[test]
