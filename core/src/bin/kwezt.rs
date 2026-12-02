@@ -42,6 +42,9 @@ Commands:
   sync [<folder>]          Sync now: with your devices on this network, and through a shared
                            folder if you gave one (remembered after the first time)
   lan                      Keep syncing with your devices on this network (leave it running)
+  lan install              Keep syncing in the background, also after every login
+  lan uninstall            Stop syncing in the background
+  lan every <minutes>      How often to sync on its own (0 = only when you ask; default 15)
   pair                     Show a code to add another device to your profile
   join <code> [<address>]  Join the profile of the device showing that code
   peers                    Show the devices this one has synced with
@@ -63,6 +66,9 @@ struct Config {
     sync_folder: Option<PathBuf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sp: Option<SpLink>,
+    /// Settings written by the app or other commands (auto_sync_minutes, ...): kept as they are.
+    #[serde(flatten)]
+    extra: serde_json::Map<String, serde_json::Value>,
 }
 
 /// Super Productivity link. Kept in this device's config only, never in the sync folder.
@@ -92,7 +98,7 @@ fn load_config(dir: &Path) -> Result<Config, String> {
         return serde_json::from_str(&text).map_err(|e| format!("{} is damaged: {e}", path.display()));
     }
     // First run on this device: give it a permanent id.
-    let cfg = Config { device_id: uuid::Uuid::new_v4().to_string(), sync_folder: None, sp: None };
+    let cfg = Config { device_id: uuid::Uuid::new_v4().to_string(), sync_folder: None, sp: None, extra: Default::default() };
     save_config(dir, &cfg)?;
     Ok(cfg)
 }
@@ -204,6 +210,63 @@ fn lan_node(dir: &Path, cfg: &Config) -> Result<lan::Node, String> {
     })
 }
 
+const LAN_AUTOSTART: &str = "kwezt-sync.desktop";
+
+/// Runs `kwezt lan --background` now and after every login (hidden, no window).
+fn lan_install(dir: &Path) -> std::io::Result<()> {
+    let exe = std::env::current_exe()?;
+    #[cfg(target_os = "windows")]
+    {
+        let startup = dirs::config_dir().ok_or_else(|| std::io::Error::other("no AppData folder"))?.join("Microsoft\\Windows\\Start Menu\\Programs\\Startup");
+        std::fs::create_dir_all(&startup)?;
+        let vbs = startup.join("kwezt-sync.vbs");
+        std::fs::write(&vbs, format!("CreateObject(\"WScript.Shell\").Run \"\"\"{}\"\" lan --background\", 0, False\r\n", exe.display()))?;
+        std::process::Command::new("wscript").arg(&vbs).spawn()?;
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let autostart = dirs::config_dir().ok_or_else(|| std::io::Error::other("no config folder"))?.join("autostart");
+        std::fs::create_dir_all(&autostart)?;
+        let entry = format!(
+            "[Desktop Entry]\nType=Application\nName=Kwezt sync\nComment=Keeps Kwezt in step with your other devices on this network\nExec=\"{}\" lan --background\nNoDisplay=true\nTerminal=false\nX-GNOME-Autostart-enabled=true\n",
+            exe.display()
+        );
+        std::fs::write(autostart.join(LAN_AUTOSTART), entry)?;
+        if !lan::port_taken_locally(lan_port()) {
+            std::process::Command::new(&exe)
+                .args(["lan", "--background"])
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()?;
+        }
+    }
+    let m = lan::auto_sync_minutes(dir);
+    println!("Kwezt now syncs in the background with your devices on this network, also after every login.");
+    if m == 0 {
+        println!("Automatic sync is set to off, so it checks every minute only while running. Change: kwezt lan every 15");
+    } else {
+        println!("Changes go out within seconds; a full check runs every {}. Change: kwezt lan every <minutes>", plural(m as usize, "minute"));
+    }
+    println!("Turn off: kwezt lan uninstall");
+    Ok(())
+}
+
+fn lan_uninstall() {
+    if let Some(c) = dirs::config_dir() {
+        #[cfg(target_os = "windows")]
+        let _ = std::fs::remove_file(c.join("Microsoft\\Windows\\Start Menu\\Programs\\Startup\\kwezt-sync.vbs"));
+        #[cfg(not(target_os = "windows"))]
+        let _ = std::fs::remove_file(c.join("autostart").join(LAN_AUTOSTART));
+    }
+    // Stop the running background copy.
+    #[cfg(unix)]
+    let _ = std::process::Command::new("pkill").args(["-f", "kwezt lan --background"]).status();
+    #[cfg(windows)]
+    let _ = std::process::Command::new("wmic").args(["process", "where", "CommandLine like '%lan --background%' and Name='kwezt.exe'", "call", "terminate"]).status();
+    println!("Background sync is off. Sync by hand with kwezt sync, or run kwezt lan while you need it.");
+}
+
 fn lan_port() -> u16 {
     std::env::var("KWEZT_LAN_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(lan::DEFAULT_PORT)
 }
@@ -249,22 +312,55 @@ fn run_lan_cmd(cmd: &str, rest: &[String], dir: &Path, cfg: &Config, ledger: &Le
     let io = |e: std::io::Error| e.to_string();
     let node = lan_node(dir, cfg)?;
     match cmd {
-        "lan" => {
-            println!("Kwezt is syncing with {}'s devices on this network. Leave this window open; press Ctrl+C to stop.", node.profile.name);
-            let svc = lan::Service::start(node.clone(), lan_port(), |n| match n {
-                lan::Note::Listening { port } => println!("Listening on port {port}."),
-                lan::Note::Found { .. } => {}
-                lan::Note::Synced { peer, received, sent, .. } => {
-                    println!("Synced with {}: {} in, {} out.", peer.device_name, plural(received, "event"), plural(sent, "event"))
+        "lan" => match rest.first().map(String::as_str).unwrap_or("") {
+            "" | "--background" => {
+                let quiet = rest.first().map(String::as_str) == Some("--background");
+                let minutes = lan::auto_sync_minutes(dir);
+                // `kwezt lan` asked for by hand still syncs when automatic sync is off.
+                let every = std::time::Duration::from_secs(u64::from(if minutes == 0 { 1 } else { minutes }) * 60);
+                if !quiet {
+                    println!("Kwezt is syncing with {}'s devices on this network. Leave this window open; press Ctrl+C to stop.", node.profile.name);
+                    println!("Changes go out within seconds; a full check runs every {}.", plural(every.as_secs() as usize / 60, "minute"));
                 }
-                lan::Note::Failed { what, error } => eprintln!("({what}: {error})"),
-            })
-            .map_err(io)?;
-            let _ = svc.port;
-            loop {
-                std::thread::sleep(std::time::Duration::from_secs(3600));
+                if lan::port_taken_locally(lan_port()) {
+                    if quiet {
+                        return Ok(());
+                    }
+                    println!("(Another Kwezt on this computer already uses port {}; this one uses a free port.)", lan_port());
+                }
+                let svc = lan::Service::start_every(node.clone(), lan_port(), every, move |n| {
+                    if quiet {
+                        return;
+                    }
+                    match n {
+                        lan::Note::Listening { port } => println!("Listening on port {port}."),
+                        lan::Note::Found { .. } => {}
+                        lan::Note::Synced { peer, received, sent, .. } => {
+                            println!("Synced with {}: {} in, {} out.", peer.device_name, plural(received, "event"), plural(sent, "event"))
+                        }
+                        lan::Note::Failed { what, error } => eprintln!("({what}: {error})"),
+                    }
+                })
+                .map_err(io)?;
+                let _ = svc.port;
+                loop {
+                    std::thread::sleep(std::time::Duration::from_secs(3600));
+                }
             }
-        }
+            "every" => {
+                let m: u32 = rest.get(1).and_then(|m| m.parse().ok()).ok_or("use kwezt lan every <minutes>, e.g. kwezt lan every 30 (0 = only when you ask)")?;
+                lan::set_auto_sync_minutes(dir, m).map_err(io)?;
+                if m == 0 {
+                    println!("Automatic sync is off. Sync by hand with kwezt sync (or Sync now in the app).");
+                } else {
+                    println!("Kwezt syncs on its own every {} (changes still go out within seconds while it runs).", plural(m as usize, "minute"));
+                    println!("A running kwezt lan or app picks this up when it starts again.");
+                }
+            }
+            "install" => lan_install(dir).map_err(io)?,
+            "uninstall" => lan_uninstall(),
+            other => return Err(format!("unknown 'kwezt lan {other}'. Use kwezt lan, kwezt lan install, kwezt lan uninstall or kwezt lan every <minutes>")),
+        },
         "pair" => {
             let window = lan::pair::PairingWindow::open(lan::pair::Code::random()).map_err(io)?;
             let code = window.code.clone();

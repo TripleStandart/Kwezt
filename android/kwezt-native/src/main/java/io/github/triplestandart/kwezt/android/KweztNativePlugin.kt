@@ -73,7 +73,10 @@ class KweztNativePlugin(godot: Godot) : GodotPlugin(godot) {
         val c = ctx ?: return """{"ok":false,"error":"no context"}"""
         return try {
             KweztCore.ensureInit(c)
-            KweztCore.call(cmd, arg)
+            val out = KweztCore.call(cmd, arg)
+            // A new interval: re-plan the background job too.
+            if (cmd == "set_auto_sync") KweztSyncJob.schedulePeriodic(c)
+            out
         } catch (e: Throwable) {
             JSONObject().put("ok", false).put("error", e.toString()).toString()
         }

@@ -31,6 +31,45 @@ use std::time::{Duration, Instant};
 pub const DEFAULT_PORT: u16 = 47821;
 pub const PEERS_FILE: &str = "peers.json";
 
+/// Automatic sync interval when nothing is set, in minutes.
+pub const DEFAULT_AUTO_SYNC_MINUTES: u32 = 15;
+
+/// How often this device syncs on its own, in minutes; 0 = never (only "Sync now"). Kept in
+/// this device's `config.json` (`auto_sync_minutes`), never synced: each device picks its own.
+pub fn auto_sync_minutes(dir: &Path) -> u32 {
+    std::fs::read_to_string(dir.join("config.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .and_then(|v| v.get("auto_sync_minutes").and_then(serde_json::Value::as_u64))
+        .map(|m| m.min(24 * 60) as u32)
+        .unwrap_or(DEFAULT_AUTO_SYNC_MINUTES)
+}
+
+/// Saves the automatic sync interval, keeping every other setting in `config.json`.
+pub fn set_auto_sync_minutes(dir: &Path, minutes: u32) -> io::Result<()> {
+    let path = dir.join("config.json");
+    let mut cfg: serde_json::Value = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .filter(serde_json::Value::is_object)
+        .unwrap_or_else(|| serde_json::json!({}));
+    cfg["auto_sync_minutes"] = serde_json::json!(minutes.min(24 * 60));
+    std::fs::create_dir_all(dir)?;
+    std::fs::write(&path, serde_json::to_string_pretty(&cfg).map_err(io::Error::other)?)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+    }
+    Ok(())
+}
+
+/// True when another Kwezt program on this computer (usually `kwezt lan` running in the
+/// background) already holds the sync port, so a second service would only compete with it.
+pub fn port_taken_locally(port: u16) -> bool {
+    matches!(TcpListener::bind(("0.0.0.0", port)), Err(e) if e.kind() == io::ErrorKind::AddrInUse)
+}
+
 /// This device, as the LAN code needs it.
 #[derive(Clone)]
 pub struct Node {
@@ -225,7 +264,8 @@ pub enum Note {
 
 /// The background LAN service (`kwezt lan`, the desktop helper, later the Android service and
 /// the home server): listens for this profile's devices, announces itself, syncs with every
-/// device it finds, pushes new events within seconds, and re-syncs every minute.
+/// device it finds, pushes new events within seconds, and re-syncs on a timer (every minute by
+/// default; [`Service::start_every`] sets another interval).
 pub struct Service {
     stop: Arc<AtomicBool>,
     threads: Vec<std::thread::JoinHandle<()>>,
@@ -234,6 +274,12 @@ pub struct Service {
 
 impl Service {
     pub fn start(node: Node, port: u16, notify: impl Fn(Note) + Send + Sync + 'static) -> io::Result<Service> {
+        Service::start_every(node, port, Duration::from_secs(60), notify)
+    }
+
+    /// Like [`Service::start`], with a full re-sync every `every` (changes are still pushed
+    /// within seconds, and newly seen devices synced at once).
+    pub fn start_every(node: Node, port: u16, every: Duration, notify: impl Fn(Note) + Send + Sync + 'static) -> io::Result<Service> {
         let listener = TcpListener::bind(("0.0.0.0", port)).or_else(|_| TcpListener::bind(("0.0.0.0", 0)))?;
         let port = listener.local_addr()?.port();
         listener.set_nonblocking(true)?;
@@ -336,7 +382,7 @@ impl Service {
             Err(e) => notify(Note::Failed { what: "network discovery".into(), error: e.to_string() }),
         }
 
-        // Push local changes quickly; full re-sync every minute.
+        // Push local changes quickly; full re-sync every `every`.
         {
             let (node, stop) = (node.clone(), stop.clone());
             threads.push(std::thread::spawn(move || {
@@ -347,7 +393,7 @@ impl Service {
                 while !stop.load(Ordering::Relaxed) {
                     std::thread::sleep(Duration::from_millis(500));
                     let now_stamp = stamp();
-                    if now_stamp != last_stamp || last_full.elapsed() >= Duration::from_secs(60) {
+                    if now_stamp != last_stamp || last_full.elapsed() >= every {
                         // Let a burst of writes finish first.
                         std::thread::sleep(Duration::from_millis(300));
                         last_stamp = stamp();
@@ -379,6 +425,25 @@ mod tests {
 
     fn node(dir: &Path, dev: &str, profile: &Profile) -> Node {
         Node { data_dir: dir.to_path_buf(), device_id: dev.into(), device_name: format!("{dev}-pc"), profile: profile.clone(), app_version: "test".into() }
+    }
+
+    #[test]
+    fn auto_sync_setting_keeps_other_settings() {
+        let d = tempfile::tempdir().unwrap();
+        assert_eq!(auto_sync_minutes(d.path()), DEFAULT_AUTO_SYNC_MINUTES);
+        std::fs::write(d.path().join("config.json"), r#"{"device_id":"abc","sync_folder":"/x"}"#).unwrap();
+        set_auto_sync_minutes(d.path(), 30).unwrap();
+        assert_eq!(auto_sync_minutes(d.path()), 30);
+        set_auto_sync_minutes(d.path(), 0).unwrap();
+        assert_eq!(auto_sync_minutes(d.path()), 0);
+        let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(d.path().join("config.json")).unwrap()).unwrap();
+        assert_eq!((v["device_id"].as_str(), v["sync_folder"].as_str()), (Some("abc"), Some("/x")));
+    }
+
+    #[test]
+    fn taken_port_is_noticed() {
+        let l = TcpListener::bind("0.0.0.0:0").unwrap();
+        assert!(port_taken_locally(l.local_addr().unwrap().port()));
     }
 
     #[test]

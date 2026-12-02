@@ -8,7 +8,14 @@
 //! - `status`: profile, devices, balance, open tasks, service and pairing state, recent notes.
 //! - `import_inbox`: turn quick-capture inbox lines into tasks (deterministic ids, so each line
 //!   becomes exactly one task on every device).
-//! - `service_start` / `service_stop`: the LAN background service (listen, announce, push).
+//! - `service_start` / `service_stop`: the LAN background service (listen, announce, push,
+//!   re-sync every `auto_sync_minutes`). Does nothing when automatic sync is off, or when another
+//!   Kwezt program on this computer (`kwezt lan`) already syncs (`"background": true`).
+//! - `get_auto_sync`: `{"minutes": n}` without reading the ledger.
+//! - `last_change`: `{"at_ms": n}`, when events last arrived from another device (0 = not since
+//!   start). Cheap, for front ends that poll to refresh their screens.
+//! - `set_auto_sync` `{minutes}`: how often to sync on its own (0 = only "Sync now"). Local to
+//!   this device; restarts a running service with the new interval.
 //! - `sync_once` `{wait_ms?}`: look for this profile's devices and sync with each once.
 //! - `pair_start` / `pair_cancel`: show a pairing code and wait for one device to join.
 //! - `join` `{code, addr?}`: join the profile of the device showing `code`.
@@ -87,6 +94,9 @@ fn dispatch(cmd: &str, arg: &Value) -> Value {
             Ok(json!({"ok": true}))
         }
         "profile_name" => profile_name(st, arg),
+        "set_auto_sync" => set_auto_sync(st, arg),
+        "get_auto_sync" => Ok(json!({"ok": true, "minutes": lan::auto_sync_minutes(&st.node.data_dir)})),
+        "last_change" => Ok(json!({"ok": true, "at_ms": last_change(&st.notes)})),
         other => Err(format!("unknown command {other}")),
     };
     r.unwrap_or_else(err)
@@ -142,6 +152,19 @@ fn note(notes: &Mutex<VecDeque<Value>>, v: Value) {
     }
 }
 
+fn last_change(notes: &Mutex<VecDeque<Value>>) -> i64 {
+    notes
+        .lock()
+        .map(|n| {
+            n.iter()
+                .filter(|v| v.get("received").and_then(Value::as_u64).unwrap_or(0) > 0)
+                .filter_map(|v| v.get("at_ms").and_then(Value::as_i64))
+                .max()
+                .unwrap_or(0)
+        })
+        .unwrap_or(0)
+}
+
 fn status(st: &State) -> Value {
     let ledger = st.node.ledger();
     let events = ledger.events().unwrap_or_default();
@@ -162,6 +185,8 @@ fn status(st: &State) -> Value {
         "open_tasks": open,
         "events": events.len(),
         "service": st.service.as_ref().map(|s| json!({"port": s.port})),
+        "auto_sync_minutes": lan::auto_sync_minutes(&st.node.data_dir),
+        "background": st.service.is_none() && lan::port_taken_locally(lan::DEFAULT_PORT),
         "pairing": st.pairing.lock().map(|p| p.clone()).unwrap_or(Value::Null),
         "notes": st.notes.lock().map(|n| n.iter().cloned().collect::<Vec<_>>()).unwrap_or_default(),
         "app": st.node.app_version,
@@ -201,8 +226,17 @@ fn service_start(st: &mut State) -> Result<Value, String> {
     if let Some(s) = &st.service {
         return Ok(json!({"ok": true, "port": s.port}));
     }
+    let minutes = lan::auto_sync_minutes(&st.node.data_dir);
+    if minutes == 0 {
+        return Ok(json!({"ok": true, "off": true}));
+    }
+    if lan::port_taken_locally(lan::DEFAULT_PORT) {
+        // `kwezt lan` (or another copy of the app) already syncs this computer.
+        return Ok(json!({"ok": true, "background": true}));
+    }
     let notes = st.notes.clone();
-    let svc = lan::Service::start(st.node.clone(), lan::DEFAULT_PORT, move |n| {
+    let every = Duration::from_secs(u64::from(minutes) * 60);
+    let svc = lan::Service::start_every(st.node.clone(), lan::DEFAULT_PORT, every, move |n| {
         let v = match n {
             lan::Note::Synced { peer, received, sent, .. } => json!({"at_ms": now_ms(), "kind": "synced", "device": peer.device_name, "received": received, "sent": sent}),
             lan::Note::Failed { what, error } => json!({"at_ms": now_ms(), "kind": "failed", "what": what, "error": error}),
@@ -254,7 +288,7 @@ fn pair_start(st: &mut State) -> Result<Value, String> {
         let v = match res {
             Ok(o) => {
                 Peers::note(&node.data_dir, &o.peer, None);
-                note(&notes, json!({"at_ms": now_ms(), "kind": "paired", "device": o.peer.device_name}));
+                note(&notes, json!({"at_ms": now_ms(), "kind": "paired", "device": o.peer.device_name, "received": o.received}));
                 json!({"state": "done", "device": o.peer.device_name, "received": o.received, "sent": o.sent})
             }
             Err(e) => json!({"state": "failed", "error": e.to_string()}),
@@ -289,7 +323,7 @@ fn join(arg: &Value) -> Result<Value, String> {
     let (profile, o) = pair::join(addr, &code, &node.ledger(), &node.hello()).map_err(|e| e.to_string())?;
     profile.save(&node.data_dir).map_err(|e| e.to_string())?;
     Peers::note(&node.data_dir, &o.peer, Some(addr));
-    note(&notes, json!({"at_ms": now_ms(), "kind": "joined", "device": o.peer.device_name}));
+    note(&notes, json!({"at_ms": now_ms(), "kind": "joined", "device": o.peer.device_name, "received": o.received}));
     let mut guard = lock();
     if let Some(st) = guard.as_mut() {
         st.node.profile = profile.clone();
@@ -300,6 +334,19 @@ fn join(arg: &Value) -> Result<Value, String> {
         }
     }
     Ok(json!({"ok": true, "profile": profile.name, "device": o.peer.device_name, "received": o.received, "sent": o.sent}))
+}
+
+fn set_auto_sync(st: &mut State, arg: &Value) -> Result<Value, String> {
+    let minutes = arg.get("minutes").and_then(Value::as_u64).ok_or("minutes missing")?.min(24 * 60) as u32;
+    lan::set_auto_sync_minutes(&st.node.data_dir, minutes).map_err(|e| e.to_string())?;
+    let was_running = st.service.is_some();
+    if let Some(s) = st.service.take() {
+        s.stop();
+    }
+    if was_running && minutes > 0 {
+        service_start(st)?;
+    }
+    Ok(json!({"ok": true, "minutes": minutes}))
 }
 
 fn profile_name(st: &mut State, arg: &Value) -> Result<Value, String> {
@@ -371,5 +418,17 @@ mod tests {
         assert_eq!(s["devices"][0]["name"], "mint");
         // The phone's task reached the PC.
         assert_eq!(items::tasks(&pc.ledger().events().unwrap()).len(), 1);
+
+        // Automatic sync interval: stored per device, 0 switches the service off.
+        assert_eq!(s["auto_sync_minutes"], lan::DEFAULT_AUTO_SYNC_MINUTES);
+        assert_eq!(v(call("set_auto_sync", "{\"minutes\":0}"))["ok"], true);
+        assert_eq!(v(call("service_start", "{}"))["off"], true);
+        assert_eq!(v(call("status", "{}"))["auto_sync_minutes"], 0);
+        assert_eq!(v(call("set_auto_sync", "{\"minutes\":30}"))["minutes"], 30);
+        assert_eq!(v(call("status", "{}"))["auto_sync_minutes"], 30);
+        assert_eq!(v(call("set_auto_sync", "{}"))["ok"], false);
+        assert_eq!(v(call("get_auto_sync", "{}"))["minutes"], 30);
+        // The join above brought events in.
+        assert!(v(call("last_change", "{}"))["at_ms"].as_i64().unwrap() > 0);
     }
 }

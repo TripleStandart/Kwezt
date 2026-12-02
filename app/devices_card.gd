@@ -1,6 +1,7 @@
 extends VBoxContainer
-## "Your devices" card: pair this phone with your other devices and see sync status.
-## Talks to the Rust core through the KweztNative plugin (core / coreAsync / coreResult).
+## "Your devices" card: pair this device with your other devices, sync now, pick how often to
+## sync on its own, and see sync status. Talks to the Rust core through an object with
+## core / coreAsync / coreResult: the KweztNative plugin on Android, core_bridge.gd on a computer.
 
 const GOLD := Color("f2b84b")
 const TEXT := Color("ece8f5")
@@ -18,6 +19,9 @@ var timer: Timer
 var last_note_ms := 0.0
 var join_running := false
 var sync_running := false
+var auto_pick: OptionButton
+var auto_values: Array[int] = []
+var is_phone := OS.get_name() == "Android"
 
 
 func setup(native_plugin: Object, main_ui: Node) -> void:
@@ -29,20 +33,20 @@ func setup(native_plugin: Object, main_ui: Node) -> void:
 	status_label = ui._rich(self)
 
 	if native == null:
-		status_label.text = ui._muted("On a computer, use the kwezt command: kwezt pair, kwezt join <code>, kwezt lan.")
+		status_label.text = ui._muted("Device sync is not available in this build. The kwezt command does the same: kwezt pair, kwezt join <code>, kwezt lan.")
 		return
 
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	add_child(row)
 	row.add_child(ui._button("Sync now", "Look for your devices on this Wi-Fi and sync with them.", _on_sync))
-	row.add_child(ui._button("Show code", "Show a code to add another device (it types: kwezt join <code>).", _on_pair))
+	row.add_child(ui._button("Show code", "Show a code to add another device: it types the code under Join (or runs kwezt join <code>).", _on_pair))
 
 	code_label = ui._label("", GOLD, 34)
 	code_label.visible = false
 	add_child(code_label)
 
-	add_child(ui._label("Join your other device: on it run kwezt pair, then type its code here.", MUTED, 15))
+	add_child(ui._label("To join your other device: tap Show code there (or run kwezt pair on a computer), then type the code here.", MUTED, 15))
 	var jrow := HBoxContainer.new()
 	jrow.add_theme_constant_override("separation", 10)
 	add_child(jrow)
@@ -50,13 +54,32 @@ func setup(native_plugin: Object, main_ui: Node) -> void:
 	code_edit.placeholder_text = "42-381-907"
 	code_edit.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
 	code_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	code_edit.tooltip_text = "The 8-digit code shown by kwezt pair on your computer."
+	code_edit.tooltip_text = "The 8-digit code shown by Show code on your other device, or by kwezt pair."
 	jrow.add_child(code_edit)
 	jrow.add_child(ui._button("Join", "Join the profile of the device showing this code.", _on_join))
 	addr_edit = LineEdit.new()
 	addr_edit.placeholder_text = "Address, only if not found (e.g. 192.168.1.20:40123)"
-	addr_edit.tooltip_text = "kwezt pair also prints an address. Only needed when the phone can't find the computer."
+	addr_edit.tooltip_text = "kwezt pair also prints an address. Only needed when this device can't find the other one."
 	add_child(addr_edit)
+
+	var arow := HBoxContainer.new()
+	arow.add_theme_constant_override("separation", 10)
+	add_child(arow)
+	var alabel: Label = ui._label("Sync on its own:", TEXT, 17)
+	alabel.autowrap_mode = TextServer.AUTOWRAP_OFF
+	alabel.tooltip_text = "How often this device syncs with your others without you tapping Sync now."
+	arow.add_child(alabel)
+	auto_pick = OptionButton.new()
+	auto_pick.tooltip_text = ("While the app is open, changes go out within seconds. With the app closed, Android syncs at most every 15 minutes, on Wi-Fi." if is_phone
+		else "While Kwezt is open, changes go out within seconds and everything is checked at this interval. Off: only when you tap Sync now.")
+	# Android runs background jobs at most every 15 minutes, so no 5 minute choice there.
+	auto_values.assign([0, 15, 30, 60, 180] if is_phone else [0, 5, 15, 30, 60, 180])
+	for m in auto_values:
+		auto_pick.add_item(_interval_text(m))
+	auto_pick.item_selected.connect(_on_auto_pick)
+	arow.add_child(auto_pick)
+	if not is_phone:
+		add_child(ui._label("To keep syncing while Kwezt is closed: install the kwezt command, then run  kwezt lan install  once.", MUTED, 15))
 
 	message_label = ui._label("", TEXT, 17)
 	add_child(message_label)
@@ -72,6 +95,42 @@ func setup(native_plugin: Object, main_ui: Node) -> void:
 func _core(cmd: String, arg := {}) -> Dictionary:
 	var out = JSON.parse_string(native.core(cmd, JSON.stringify(arg)))
 	return out if out is Dictionary else {"ok": false, "error": "no answer"}
+
+
+func _interval_text(m: int) -> String:
+	if m <= 0:
+		return "Off"
+	if m < 60:
+		return "every %d min" % m
+	if m == 60:
+		return "every hour"
+	return "every %d hours" % (m / 60)
+
+
+func _on_auto_pick(i: int) -> void:
+	var m := auto_values[i]
+	var r := _core("set_auto_sync", {"minutes": m})
+	if not r.get("ok", false):
+		message_label.text = "Could not change it: %s" % r.get("error", "?")
+		return
+	if m > 0:
+		# Make sure the service runs now (it may have been off).
+		_core("service_start")
+		message_label.text = "Syncs on its own %s." % _interval_text(m)
+	else:
+		_core("service_stop")
+		message_label.text = "Automatic sync is off. Tap Sync now when you want to sync."
+
+
+func _show_auto(minutes: int) -> void:
+	var i := auto_values.find(minutes)
+	if i < 0:
+		# A value set with kwezt lan every N: show it as an extra choice.
+		auto_values.append(minutes)
+		auto_pick.add_item(_interval_text(minutes))
+		i = auto_values.size() - 1
+	if auto_pick.selected != i:
+		auto_pick.select(i)
 
 
 func _ago(ms: float) -> String:
@@ -96,7 +155,10 @@ func _poll() -> void:
 		return
 	var lines: Array[String] = []
 	var b: Dictionary = s.get("balance", {})
-	lines.append("Profile [b]%s[/b] · this phone: %s" % [s.get("profile", {}).get("name", "?"), s.get("device", {}).get("name", "?")])
+	lines.append("Profile [b]%s[/b] · this %s: %s" % [s.get("profile", {}).get("name", "?"), "phone" if is_phone else "computer", s.get("device", {}).get("name", "?")])
+	if s.get("background", false):
+		lines.append(ui._muted("kwezt lan is already syncing this computer in the background."))
+	_show_auto(int(s.get("auto_sync_minutes", 15)))
 	lines.append(ui._muted("Favor %d · Debt %d · %d open tasks" % [b.get("favor", 0), b.get("debt", 0), s.get("open_tasks", 0)]))
 	var devices: Array = s.get("devices", [])
 	if devices.is_empty():
@@ -132,7 +194,7 @@ func _poll() -> void:
 		"waiting":
 			code_label.visible = true
 			code_label.text = p.get("code", "")
-			message_label.text = "On the other device run:  kwezt join %s" % p.get("code", "")
+			message_label.text = "On the other device, type this code under Your devices → Join (or run:  kwezt join %s)" % p.get("code", "")
 		"done":
 			code_label.visible = false
 			message_label.text = "%s joined your profile." % p.get("device", "A device")

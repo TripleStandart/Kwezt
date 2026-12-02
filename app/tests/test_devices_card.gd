@@ -58,6 +58,26 @@ func _run() -> void:
 	card._on_join()
 	if not card.message_label.text.contains("8 digits"):
 		failures.append("short code accepted")
+	# Automatic sync interval: the status value is selected; picking Off stops the service.
+	if card.auto_pick.get_item_text(card.auto_pick.selected) != "every 15 min":
+		failures.append("interval not shown: " + card.auto_pick.get_item_text(card.auto_pick.selected))
+	card._on_auto_pick(0)
+	if not ("set_auto_sync" in main.native.calls and "service_stop" in main.native.calls):
+		failures.append("Off did not reach the core: %s" % str(main.native.calls))
+	# On a computer the app talks to the core itself (same data folder as the kwezt command).
+	if main.core != null:
+		if main.sync_api == null:
+			failures.append("desktop sync bridge missing")
+		else:
+			var st = JSON.parse_string(main.sync_api.core("status", "{}"))
+			if not (st is Dictionary and st.get("ok", false) and st.has("auto_sync_minutes")):
+				failures.append("desktop sync status: %s" % str(st))
+			var desk: VBoxContainer = load("res://devices_card.gd").new()
+			root.add_child(desk)
+			desk.setup(main.sync_api, main)
+			desk._poll()
+			if not desk.status_label.get_parsed_text().contains("this computer"):
+				failures.append("desktop card: " + desk.status_label.get_parsed_text())
 	if failures.is_empty():
 		print("PASS devices card")
 		quit(0)

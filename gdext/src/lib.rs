@@ -14,6 +14,11 @@ use std::path::PathBuf;
 
 struct KweztExtension;
 
+fn async_results() -> &'static std::sync::Mutex<std::collections::HashMap<String, String>> {
+    static R: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, String>>> = std::sync::OnceLock::new();
+    R.get_or_init(Default::default)
+}
+
 #[gdextension]
 unsafe impl ExtensionLibrary for KweztExtension {}
 
@@ -174,6 +179,33 @@ impl KweztCore {
         self.device = device.clone();
         self.dir = Some(dir.clone());
         ok(json!({ "dir": dir.display().to_string(), "device": device }))
+    }
+
+    /// Device sync and profile commands (`init`, `status`, `pair_start`, `join`, `sync_once`,
+    /// `set_auto_sync`, ...; see kwezt_core::app_api). JSON in, JSON out. On the desktop the
+    /// "Your devices" card uses this; on Android the same commands go through the Java plugin.
+    #[func]
+    fn api(&self, cmd: GString, arg: GString) -> GString {
+        GString::from(kwezt_core::app_api::call(&cmd.to_string(), &arg.to_string()).as_str())
+    }
+
+    /// Runs a slow command (`join`, `sync_once`) on a background thread. Poll [`api_result`].
+    #[func]
+    fn api_async(&self, cmd: GString, arg: GString) {
+        let (cmd, arg) = (cmd.to_string(), arg.to_string());
+        async_results().lock().unwrap_or_else(|p| p.into_inner()).insert(cmd.clone(), json!({"ok": true, "running": true}).to_string());
+        std::thread::spawn(move || {
+            let out = kwezt_core::app_api::call(&cmd, &arg);
+            async_results().lock().unwrap_or_else(|p| p.into_inner()).insert(cmd, out);
+        });
+    }
+
+    /// The last result of [`api_async`] for this command: `{"running":true}` while it runs,
+    /// empty if it never ran.
+    #[func]
+    fn api_result(&self, cmd: GString) -> GString {
+        let r = async_results().lock().unwrap_or_else(|p| p.into_inner()).get(&cmd.to_string()).cloned().unwrap_or_default();
+        GString::from(r.as_str())
     }
 
     /// Today's Kwezt day, `YYYY-MM-DD` (days start at 04:00).
