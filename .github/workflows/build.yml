@@ -1,8 +1,9 @@
 name: Build
 
 # Every push and pull request: run the rule fixtures and build Android, Linux and Windows.
-# Pushing a tag that starts with "v" or "spike" publishes a GitHub pre-release with the builds.
-# Creating a release on GitHub (Releases > Draft a new release) attaches the builds to it.
+# Releases: when main gets a new app version (config/version in app/project.godot) that has no
+# release yet, a release "v<version>" is published with the builds (pre-release if the version
+# has a "-suffix"). Pushing a "v*"/"spike*" tag or publishing a release by hand also works.
 on:
   release:
     types: [published]
@@ -124,6 +125,23 @@ jobs:
             dist/kwezt-linux-x86_64.tar.gz
             dist/kwezt-windows-x86_64.zip
             dist/SHA256SUMS.txt
+
+      - name: Publish release for a new version on main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^config\/version="\(.*\)"/\1/p' app/project.godot)
+          tag="v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists; bump config/version in app/project.godot to publish a new one."
+            exit 0
+          fi
+          pre=""; case "$version" in *-*) pre="--prerelease";; esac
+          gh release create "$tag" $pre --target "$GITHUB_SHA" \
+            --title "Kwezt $tag (test build)" \
+            --notes-file ci/RELEASE_NOTES.md \
+            dist/kwezt-android.apk dist/kwezt-linux-x86_64.tar.gz dist/kwezt-windows-x86_64.zip dist/SHA256SUMS.txt
 
       - name: Attach builds to the release
         if: github.event_name == 'release'
