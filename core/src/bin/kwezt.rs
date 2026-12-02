@@ -286,6 +286,9 @@ fn run(args: Vec<String>) -> Result<(), String> {
                     EventKind::TaskMissed { title, debt, .. } => format!("missed    {title}  +{debt} Debt"),
                     EventKind::FavorSpent { amount, reason } => format!("spent     {amount} Favor  {reason}"),
                     EventKind::DebtCleared { amount, reason } => format!("paid      {amount} Debt  {reason}"),
+                    EventKind::DebtAdded { amount, reason } => format!("debt      +{amount} Debt  {reason}"),
+                    EventKind::PlaytimeBought { minutes, cost } => format!("playtime  {minutes} min bought for {cost} Favor"),
+                    EventKind::PlaytimeUsed { seconds, game } => format!("played    {game}  {} min", (seconds + 30) / 60),
                 };
                 let mine = if e.device == cfg.device_id { "" } else { "  (other device)" };
                 println!("{}  {what}{mine}", format_time(e.at_ms));

@@ -10,10 +10,13 @@
 //! pauses and memory changes (banners still show).
 
 use kwezt_core::boons::{self, Pack};
+use kwezt_core::gate::{self, Decision, GateMode, GateRules, Tick};
 use kwezt_core::ledger::{balance, Event, EventKind, Ledger};
 use kwezt_core::retroarch::{self, CfgInfo, RetroArch, Status};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
+use std::io::{IsTerminal, Write as _};
+use std::process::{Command, Stdio};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::thread::sleep;
@@ -32,6 +35,9 @@ Usage: kwezt-games <command>
   pause <seconds>    Try a bane: pause the game for that long (default 5)
   boons              List the boons for the running game
   buy <boon>         Spend Favor on a boon and apply it now
+  gate -- <command>  Launcher gate: start a game only if Kwezt allows it (see steam-line)
+  steam-line         Print the line to paste into a Steam game's Launch Options
+  playtime           Show your playtime; playtime buy <minutes> buys more with Favor
   peek <addr> [n]    Show n bytes of game memory at a hex address (for writing boon packs)
   where              Show the folders Kwezt uses
   help               Show this text
@@ -59,11 +65,13 @@ struct GameSettings {
     pause_on_miss_secs: u64,
     /// Longest pause for many misses at once.
     pause_max_secs: u64,
+    /// Launcher gate rules (all provisional, see kwezt_core::gate).
+    gate: GateRules,
 }
 
 impl Default for GameSettings {
     fn default() -> Self {
-        GameSettings { host: "127.0.0.1".into(), port: 0, banners: true, pause_on_miss_secs: 10, pause_max_secs: 60 }
+        GameSettings { host: "127.0.0.1".into(), port: 0, banners: true, pause_on_miss_secs: 10, pause_max_secs: 60, gate: GateRules::default() }
     }
 }
 
@@ -454,6 +462,17 @@ fn run(args: Vec<String>) -> Result<(), String> {
         "boons" => cmd_boons(&ctx),
         "buy" => cmd_buy(&ctx, &rest.join(" ")),
         "peek" => cmd_peek(&ctx, rest),
+        "playtime" => cmd_playtime(&ctx, rest),
+        "steam-line" => {
+            let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+            println!("Paste this into Steam > right-click the game > Properties > Launch Options:");
+            println!();
+            println!("\"{}\" gate -- %command%", exe.display());
+            println!();
+            println!("Lutris (Configure > System options > Command prefix) and Heroic (Settings > Wrapper)");
+            println!("take the same thing without %command%: \"{}\" gate --", exe.display());
+            Ok(())
+        }
         "where" => {
             println!("Data folder:  {}", ctx.dir.display());
             println!("Boon packs:   {}", ctx.boons_dir().display());
@@ -469,13 +488,274 @@ fn run(args: Vec<String>) -> Result<(), String> {
 }
 
 fn main() -> ExitCode {
-    match run(std::env::args().skip(1).collect()) {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("gate") {
+        return match run_gate(&args[1..]) {
+            Ok(code) => code,
+            Err(e) => {
+                eprintln!("kwezt-games: {e}");
+                notify("Kwezt gate", &e);
+                ExitCode::FAILURE
+            }
+        };
+    }
+    match run(args) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("kwezt-games: {e}");
             ExitCode::FAILURE
         }
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Launcher gate and playtime.
+
+fn cmd_playtime(ctx: &Ctx, args: &[String]) -> Result<(), String> {
+    let rules = &ctx.settings.gate;
+    let b = balance(&ctx.ledger.events().map_err(|e| e.to_string())?);
+    if args.first().map(String::as_str) == Some("buy") {
+        let minutes: i64 = args
+            .get(1)
+            .and_then(|a| a.parse().ok())
+            .filter(|m| (1..=24 * 60).contains(m))
+            .ok_or("give the minutes, e.g. kwezt-games playtime buy 30")?;
+        let cost = gate::playtime_cost(minutes, rules);
+        if cost > b.favor {
+            return Err(format!("not enough Favor: {minutes} min costs {cost}, you have {}", b.favor));
+        }
+        ctx.ledger.append(&Event::new(&ctx.cfg.device_id, EventKind::PlaytimeBought { minutes, cost })).map_err(|e| e.to_string())?;
+        println!("Bought {minutes} min of playtime for {cost} Favor. Playtime left: {}.", fmt_secs(b.playtime_secs + minutes * 60));
+        return Ok(());
+    }
+    println!("Playtime left: {}   Favor {}   Debt {}", fmt_secs(b.playtime_secs), b.favor, b.debt);
+    println!("Price: {} Favor per hour. Buy with: kwezt-games playtime buy <minutes>", rules.playtime_favor_per_hour);
+    match rules.mode {
+        GateMode::DebtOnly => println!(
+            "Gate mode: debt_only (games start freely; they lock at {} Debt). For vouchers set \"gate\": {{ \"mode\": \"playtime\" }} in games.json.",
+            rules.debt_limit
+        ),
+        GateMode::Playtime => println!("Gate mode: playtime (gated games need playtime; they lock at {} Debt).", rules.debt_limit),
+    }
+    Ok(())
+}
+
+fn fmt_secs(s: i64) -> String {
+    let neg = if s < 0 { "-" } else { "" };
+    let s = s.abs();
+    if s >= 3600 {
+        format!("{neg}{} h {:02} min", s / 3600, (s % 3600) / 60)
+    } else {
+        format!("{neg}{} min", (s + 59) / 60)
+    }
+}
+
+fn have(cmd: &str) -> bool {
+    std::env::var_os("PATH").map(|p| std::env::split_paths(&p).any(|d| d.join(cmd).is_file())).unwrap_or(false)
+}
+
+/// A desktop notification (never blocks). Falls back to the terminal.
+fn notify(title: &str, text: &str) {
+    let sent = have("notify-send")
+        && Command::new("notify-send").args(["--app-name=Kwezt", title, text]).stdout(Stdio::null()).stderr(Stdio::null()).status().map(|s| s.success()).unwrap_or(false);
+    if !sent {
+        eprintln!("{title}: {text}");
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Ui {
+    Zenity,
+    Text,
+    None,
+}
+
+/// How to ask the player: zenity dialogs on a desktop (Steam starts games without a
+/// terminal), a terminal prompt, or nothing (then a block is final). KWEZT_GATE_UI overrides.
+fn gate_ui() -> Ui {
+    match std::env::var("KWEZT_GATE_UI").as_deref() {
+        Ok("zenity") => return Ui::Zenity,
+        Ok("text") => return Ui::Text,
+        Ok("none") => return Ui::None,
+        _ => {}
+    }
+    let desktop = std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some();
+    if desktop && have("zenity") {
+        Ui::Zenity
+    } else if std::io::stdin().is_terminal() {
+        Ui::Text
+    } else {
+        Ui::None
+    }
+}
+
+fn zenity(args: &[&str]) -> Option<String> {
+    let out = Command::new("zenity").args(args).stderr(Stdio::null()).output().ok()?;
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+/// The firm override: wait, then type a reason. Returns the reason, or None if given up.
+fn ask_override(ui: Ui, why: &str, rules: &GateRules) -> Option<String> {
+    let wait = rules.override_wait_secs;
+    let offer = format!("{why}\n\nOverride anyway? You wait {wait} s, type a reason, and get {} Debt.", rules.override_debt);
+    match ui {
+        Ui::None => None,
+        Ui::Zenity => {
+            zenity(&["--question", "--title=Kwezt", "--width=420", &format!("--text={offer}"), "--ok-label=Override", "--cancel-label=Not now"])?;
+            // Countdown: zenity --progress reads percentages; closing it cancels.
+            let mut p = Command::new("zenity")
+                .args(["--progress", "--title=Kwezt", "--width=420", "--auto-close", "--text=Waiting before the override..."])
+                .stdin(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()
+                .ok()?;
+            let mut stdin = p.stdin.take()?;
+            for i in 0..=wait {
+                let pct = if wait == 0 { 100 } else { i * 100 / wait };
+                if writeln!(stdin, "{pct}\n# {} s left", wait - i).is_err() {
+                    let _ = p.wait();
+                    return None;
+                }
+                if i < wait {
+                    sleep(Duration::from_secs(1));
+                }
+            }
+            drop(stdin);
+            if !p.wait().map(|s| s.success()).unwrap_or(false) {
+                return None;
+            }
+            for _ in 0..3 {
+                let r = zenity(&["--entry", "--title=Kwezt", "--width=420", "--text=Why are you overriding? (logged with the Debt)"])?;
+                if gate::reason_ok(&r) {
+                    return Some(r);
+                }
+            }
+            None
+        }
+        Ui::Text => {
+            eprintln!("{offer}");
+            eprint!("Type yes to override: ");
+            let mut line = String::new();
+            std::io::stdin().read_line(&mut line).ok()?;
+            if line.trim() != "yes" {
+                return None;
+            }
+            for i in (1..=wait).rev() {
+                eprint!("\rWaiting {i} s...   ");
+                sleep(Duration::from_secs(1));
+            }
+            eprintln!();
+            for _ in 0..3 {
+                eprint!("Why are you overriding? ");
+                let mut r = String::new();
+                std::io::stdin().read_line(&mut r).ok()?;
+                if gate::reason_ok(&r) {
+                    return Some(r.trim().to_string());
+                }
+                eprintln!("Please write a real reason (at least 10 letters).");
+            }
+            None
+        }
+    }
+}
+
+/// A short name for the game: --name, Steam's app id, or the program's file name.
+fn game_name(explicit: Option<&str>, cmd: &[String]) -> String {
+    if let Some(n) = explicit {
+        return n.to_string();
+    }
+    if let Ok(id) = std::env::var("SteamAppId") {
+        if !id.is_empty() && id != "0" {
+            return format!("Steam app {id}");
+        }
+    }
+    cmd.iter()
+        .rev()
+        .find(|a| !a.starts_with('-') && (a.contains('/') || a.contains('\\')))
+        .or(cmd.first())
+        .map(|a| a.rsplit(['/', '\\']).next().unwrap_or(a).to_string())
+        .unwrap_or_else(|| "game".into())
+}
+
+fn run_gate(args: &[String]) -> Result<ExitCode, String> {
+    let split = args.iter().position(|a| a == "--").ok_or("use: kwezt-games gate [--name NAME] -- <game command>")?;
+    let (opts, cmd) = (&args[..split], &args[split + 1..]);
+    if cmd.is_empty() {
+        return Err("no game command after --".into());
+    }
+    let name_opt = opts.iter().position(|a| a == "--name").and_then(|i| opts.get(i + 1)).map(String::as_str);
+    let name = game_name(name_opt, cmd);
+
+    let dir = data_dir();
+    let ctx = Ctx { cfg: load_config(&dir)?, settings: load_settings(&dir)?, ledger: Ledger::new(dir.join("events.jsonl")), dir };
+    let rules = ctx.settings.gate.clone();
+    let b = balance(&ctx.ledger.events().map_err(|e| e.to_string())?);
+
+    let mut playtime = match gate::decide(&b, &rules) {
+        Decision::Allow { playtime_secs } => playtime_secs,
+        Decision::Block(why) => {
+            let why = why.to_string();
+            match ask_override(gate_ui(), &why, &rules) {
+                Some(reason) => {
+                    ctx.ledger
+                        .append(&Event::new(&ctx.cfg.device_id, EventKind::DebtAdded { amount: rules.override_debt, reason: format!("Gate override ({name}): {reason}") }))
+                        .map_err(|e| e.to_string())?;
+                    notify("Kwezt", &format!("Override logged: +{} Debt. Have fun with {name}.", rules.override_debt));
+                    // An override lets the game run without counting vouchers down.
+                    None
+                }
+                None => {
+                    notify("Kwezt: game locked", &why);
+                    println!("{why}");
+                    return Ok(ExitCode::from(1));
+                }
+            }
+        }
+    };
+    if let Some(left) = playtime {
+        notify("Kwezt", &format!("{name}: {} of playtime left.", fmt_secs(left)));
+    }
+
+    let mut child = Command::new(&cmd[0]).args(&cmd[1..]).spawn().map_err(|e| format!("could not start {}: {e}", cmd[0]))?;
+    let started = Instant::now();
+    let mut last_flush = Instant::now();
+    let mut warned = false;
+    let mut last_timeup: Option<Instant> = None;
+    let flush = |secs: u64, ctx: &Ctx| {
+        if secs > 0 {
+            let _ = ctx.ledger.append(&Event::new(&ctx.cfg.device_id, EventKind::PlaytimeUsed { seconds: secs as i64, game: name.clone() }));
+        }
+    };
+    let status = loop {
+        if let Some(st) = child.try_wait().map_err(|e| e.to_string())? {
+            break st;
+        }
+        sleep(Duration::from_secs(1));
+        if let Some(left0) = playtime {
+            let left = left0 - started.elapsed().as_secs() as i64;
+            match gate::tick(left, warned, &rules) {
+                Tick::Fine => {}
+                Tick::Warn => {
+                    warned = true;
+                    notify("Kwezt", &format!("{} of playtime left in {name}. Time to find a save point.", fmt_secs(left)));
+                }
+                Tick::TimeUp => {
+                    if last_timeup.map(|t| t.elapsed() >= Duration::from_secs(300)).unwrap_or(true) {
+                        last_timeup = Some(Instant::now());
+                        notify("Kwezt: playtime is up", &format!("Please save and stop {name}. Extra time is paid from your next voucher."));
+                    }
+                }
+            }
+            if last_flush.elapsed() >= Duration::from_secs(300) {
+                flush(last_flush.elapsed().as_secs(), &ctx);
+                last_flush = Instant::now();
+            }
+        }
+    };
+    if playtime.take().is_some() {
+        flush(last_flush.elapsed().as_secs(), &ctx);
+    }
+    Ok(ExitCode::from(status.code().unwrap_or(1).clamp(0, 255) as u8))
 }
 
 #[cfg(test)]

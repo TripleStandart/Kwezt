@@ -148,6 +148,8 @@ jobs:
         run: cargo build --release
       - name: Shared fixtures against the Rust grader
         run: python3 fixtures/check.py --impl core/target/release/kwezt-grade
+      - name: Launcher gate end-to-end
+        run: games/gate_test.sh core/target/release
       - name: RetroArch end-to-end (real RetroArch 1.18 + mGBA core, as on Linux Mint 22)
         run: |
           sudo apt-get update -q
