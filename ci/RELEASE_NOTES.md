@@ -1,14 +1,31 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
-**New in 0.1.1:** a home-screen quick-capture widget, and the journal now scrolls with a finger drag.
-It installs over 0.1.0 and keeps your inbox.
+**New in 0.2.0:** the `kwezt` command (Linux and Windows): grade tasks, earn Favor, record misses,
+spend Favor, and sync between computers through a shared folder. This is the first piece of the
+real Kwezt core; the app screens will use it next.
+Also since 0.1.1: Android home-screen quick-capture widget, finger scrolling.
 
 | File | For |
 | --- | --- |
 | `kwezt-android.apk` | Android phone (Android 7 or newer, 64-bit; nearly every phone since 2017) |
 | `kwezt-linux-x86_64.tar.gz` | Linux Mint (64-bit PC) |
 | `kwezt-windows-x86_64.zip` | Windows 10/11 (64-bit PC) |
+| `kwezt-cli-linux-x86_64.tar.gz` | The `kwezt` command for Linux Mint |
+| `kwezt-cli-windows-x86_64.zip` | The `kwezt` command for Windows |
+
+### The kwezt command on Linux Mint
+
+1. Download `kwezt-cli-linux-x86_64.tar.gz`. Open a terminal (Ctrl+Alt+T) and run:
+   `cd ~/Downloads && tar -xzf kwezt-cli-linux-x86_64.tar.gz && mkdir -p ~/.local/bin && mv kwezt ~/.local/bin/`
+2. Run `kwezt help`. *You see:* the list of commands. (If it says "command not found", log out and in once.)
+3. Run `kwezt done "Fix bike #hard ~30m"`. *You see:* `Quest complete: Fix bike  +38 Favor`.
+4. Run `kwezt miss "Tax return #epic"` then `kwezt balance`. *You see:* `Favor 38   Debt 30 ...`.
+5. Optional sync: run `kwezt sync ~/Nextcloud/Kwezt` (any folder your sync app shares; create it first).
+   On a second computer do the same with the same folder; both then show the same balance.
+
+On Windows: unzip `kwezt-cli-windows-x86_64.zip`, open the folder, type `cmd` in the address bar,
+press Enter, then use `kwezt.exe help` and the same commands.
 
 ### Android
 

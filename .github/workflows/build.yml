@@ -1,15 +1,13 @@
 name: Build
 
-# Every push and pull request: run the rule fixtures and build Android, Linux and Windows.
+# Every push and pull request: run the rule fixtures, test and build the Rust core (kwezt
+# command for Linux and Windows) and build the Godot app for Android, Linux and Windows.
 # Releases: when main gets a new app version (config/version in app/project.godot) that has no
-# release yet, a release "v<version>" is published with the builds (pre-release if the version
-# has a "-suffix"). Pushing a "v*"/"spike*" tag or publishing a release by hand also works.
+# release yet, release "v<version>" is published with all builds (pre-release if the version
+# has a "-suffix").
 on:
-  release:
-    types: [published]
   push:
     branches: ["main"]
-    tags: ["v*", "spike*"]
   pull_request:
   workflow_dispatch:
 
@@ -122,7 +120,6 @@ jobs:
           chmod +x linux/kwezt.x86_64
           tar -czf kwezt-linux-x86_64.tar.gz -C linux kwezt.x86_64
           (cd windows && zip -q ../kwezt-windows-x86_64.zip Kwezt.exe)
-          sha256sum kwezt-android.apk kwezt-linux-x86_64.tar.gz kwezt-windows-x86_64.zip > SHA256SUMS.txt
           ls -la
 
       - uses: actions/upload-artifact@v4
@@ -132,10 +129,70 @@ jobs:
             dist/kwezt-android.apk
             dist/kwezt-linux-x86_64.tar.gz
             dist/kwezt-windows-x86_64.zip
-            dist/SHA256SUMS.txt
 
-      - name: Publish release for a new version on main
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+  core:
+    name: Rust core (Linux)
+    runs-on: ubuntu-24.04
+    needs: fixtures
+    steps:
+      - uses: actions/checkout@v5
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+      - name: Test
+        working-directory: core
+        run: cargo test
+      - name: Build
+        working-directory: core
+        run: cargo build --release
+      - name: Shared fixtures against the Rust grader
+        run: python3 fixtures/check.py --impl core/target/release/kwezt-grade
+      - name: Package
+        run: |
+          mkdir -p dist
+          tar -czf dist/kwezt-cli-linux-x86_64.tar.gz -C core/target/release kwezt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kwezt-cli-linux
+          path: dist/kwezt-cli-linux-x86_64.tar.gz
+
+  core-windows:
+    name: Rust core (Windows)
+    runs-on: windows-latest
+    needs: fixtures
+    steps:
+      - uses: actions/checkout@v5
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+      - name: Test and build
+        working-directory: core
+        run: |
+          cargo test
+          cargo build --release
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path core/target/release/kwezt.exe -DestinationPath dist/kwezt-cli-windows-x86_64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kwezt-cli-windows
+          path: dist/kwezt-cli-windows-x86_64.zip
+
+  release:
+    name: Publish release
+    runs-on: ubuntu-24.04
+    needs: [build, core, core-windows]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish release for a new version
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -145,27 +202,11 @@ jobs:
             echo "Release $tag already exists; bump config/version in app/project.godot to publish a new one."
             exit 0
           fi
+          cd dist
+          sha256sum kwezt-* > SHA256SUMS.txt
+          ls -la
           pre=""; case "$version" in *-*) pre="--prerelease";; esac
           gh release create "$tag" $pre --target "$GITHUB_SHA" \
             --title "Kwezt $tag (test build)" \
-            --notes-file ci/RELEASE_NOTES.md \
-            dist/kwezt-android.apk dist/kwezt-linux-x86_64.tar.gz dist/kwezt-windows-x86_64.zip dist/SHA256SUMS.txt
-
-      - name: Attach builds to the release
-        if: github.event_name == 'release'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release upload "$GITHUB_REF_NAME" --clobber \
-            dist/kwezt-android.apk dist/kwezt-linux-x86_64.tar.gz dist/kwezt-windows-x86_64.zip dist/SHA256SUMS.txt
-
-      - name: Publish pre-release
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "$GITHUB_REF_NAME" \
-            --prerelease \
-            --title "Kwezt ${GITHUB_REF_NAME} (test build)" \
-            --notes-file ci/RELEASE_NOTES.md \
-            dist/kwezt-android.apk dist/kwezt-linux-x86_64.tar.gz dist/kwezt-windows-x86_64.zip dist/SHA256SUMS.txt
+            --notes-file ../ci/RELEASE_NOTES.md \
+            kwezt-* SHA256SUMS.txt
