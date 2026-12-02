@@ -1,0 +1,283 @@
+{
+  "schema": "kwezt.habits.growth/1",
+  "tables": "tables.json",
+  "note": "Growing rewards. session: Favor = 10 x W x streak_mult x G with G = sqrt(min(minutes, cap) / min_minutes). streak_mult: 1 + rate x (streak_days - grow_after_days), capped. Streak days count the days covered by consecutive met periods.",
+  "cases": [
+    {
+      "id": "session-between",
+      "description": "Min 10, max 40, did 25 min: G = sqrt(2.5) = 1.5811; W = 2: 31.6 rounds to 32",
+      "input": {
+        "op": "session",
+        "W": 2,
+        "min_minutes": 10,
+        "max_minutes": 40,
+        "minutes": 25,
+        "streak_mult": 1
+      },
+      "expect": {
+        "counts": true,
+        "G": 1.5811,
+        "favor": 32
+      }
+    },
+    {
+      "id": "session-too-short",
+      "description": "Below the minimum: not a rep, no Favor",
+      "input": {
+        "op": "session",
+        "W": 2,
+        "min_minutes": 10,
+        "max_minutes": 40,
+        "minutes": 8,
+        "streak_mult": 1
+      },
+      "expect": {
+        "counts": false,
+        "G": 0.0,
+        "favor": 0
+      }
+    },
+    {
+      "id": "session-at-min",
+      "description": "Exactly the minimum: G = 1",
+      "input": {
+        "op": "session",
+        "W": 2,
+        "min_minutes": 10,
+        "max_minutes": 40,
+        "minutes": 10,
+        "streak_mult": 1
+      },
+      "expect": {
+        "counts": true,
+        "G": 1.0,
+        "favor": 20
+      }
+    },
+    {
+      "id": "session-over-max",
+      "description": "Longer than the maximum counts as the maximum: G = sqrt(4) = 2",
+      "input": {
+        "op": "session",
+        "W": 2,
+        "min_minutes": 10,
+        "max_minutes": 40,
+        "minutes": 60,
+        "streak_mult": 1
+      },
+      "expect": {
+        "counts": true,
+        "G": 2.0,
+        "favor": 40
+      }
+    },
+    {
+      "id": "session-no-max-capped",
+      "description": "No maximum: growth stops at 4 x the minimum",
+      "input": {
+        "op": "session",
+        "W": 1,
+        "min_minutes": 15,
+        "max_minutes": null,
+        "minutes": 120,
+        "streak_mult": 1
+      },
+      "expect": {
+        "counts": true,
+        "G": 2.0,
+        "favor": 20
+      }
+    },
+    {
+      "id": "session-no-max",
+      "description": "No maximum, double the minimum: G = 1.4142, 14.14 rounds to 14",
+      "input": {
+        "op": "session",
+        "W": 1,
+        "min_minutes": 15,
+        "max_minutes": null,
+        "minutes": 30,
+        "streak_mult": 1
+      },
+      "expect": {
+        "counts": true,
+        "G": 1.4142,
+        "favor": 14
+      }
+    },
+    {
+      "id": "session-with-streak",
+      "description": "Session factor and streak multiplier stack: 10 x 1 x 1.5 x 2 = 30",
+      "input": {
+        "op": "session",
+        "W": 1,
+        "min_minutes": 10,
+        "max_minutes": null,
+        "minutes": 40,
+        "streak_mult": 1.5
+      },
+      "expect": {
+        "counts": true,
+        "G": 2.0,
+        "favor": 30
+      }
+    },
+    {
+      "id": "streak-new",
+      "description": "No streak yet",
+      "input": {
+        "op": "streak_mult",
+        "streak_days": 0
+      },
+      "expect": {
+        "mult": 1.0
+      }
+    },
+    {
+      "id": "streak-at-start",
+      "description": "Growth starts after 7 days",
+      "input": {
+        "op": "streak_mult",
+        "streak_days": 7
+      },
+      "expect": {
+        "mult": 1.0
+      }
+    },
+    {
+      "id": "streak-growing",
+      "description": "20 days: 1 + 0.02 x 13 = 1.26",
+      "input": {
+        "op": "streak_mult",
+        "streak_days": 20
+      },
+      "expect": {
+        "mult": 1.26
+      }
+    },
+    {
+      "id": "streak-at-max",
+      "description": "32 days reaches the maximum: 1.5",
+      "input": {
+        "op": "streak_mult",
+        "streak_days": 32
+      },
+      "expect": {
+        "mult": 1.5
+      }
+    },
+    {
+      "id": "streak-past-max",
+      "description": "Stays at 1.5 after the maximum",
+      "input": {
+        "op": "streak_mult",
+        "streak_days": 100
+      },
+      "expect": {
+        "mult": 1.5
+      }
+    },
+    {
+      "id": "streak-no-max-capped",
+      "description": "No maximum declared: growth goes on until the hard cap of x2",
+      "input": {
+        "op": "streak_mult",
+        "streak_days": 100,
+        "grow_until_days": null
+      },
+      "expect": {
+        "mult": 2.0
+      }
+    },
+    {
+      "id": "streak-no-max",
+      "description": "No maximum, 40 days: 1 + 0.02 x 33 = 1.66",
+      "input": {
+        "op": "streak_mult",
+        "streak_days": 40,
+        "grow_until_days": null
+      },
+      "expect": {
+        "mult": 1.66
+      }
+    },
+    {
+      "id": "streak-custom",
+      "description": "Custom: grows from day 0 at 5 % a day until day 10",
+      "input": {
+        "op": "streak_mult",
+        "streak_days": 4,
+        "grow_after_days": 0,
+        "grow_until_days": 10,
+        "rate": 0.05
+      },
+      "expect": {
+        "mult": 1.2
+      }
+    },
+    {
+      "id": "break-shield",
+      "description": "A shield absorbs the break",
+      "input": {
+        "op": "break",
+        "streak_days": 40,
+        "shields": 1,
+        "best": 40,
+        "reset": "soft"
+      },
+      "expect": {
+        "streak_days": 40,
+        "shields": 0,
+        "best": 40
+      }
+    },
+    {
+      "id": "break-soft",
+      "description": "No shield: soft reset keeps half the streak",
+      "input": {
+        "op": "break",
+        "streak_days": 40,
+        "shields": 0,
+        "best": 50,
+        "reset": "soft"
+      },
+      "expect": {
+        "streak_days": 20,
+        "shields": 0,
+        "best": 50
+      }
+    },
+    {
+      "id": "break-soft-odd",
+      "description": "Half rounds down",
+      "input": {
+        "op": "break",
+        "streak_days": 41,
+        "shields": 0,
+        "best": 10,
+        "reset": "soft"
+      },
+      "expect": {
+        "streak_days": 20,
+        "shields": 0,
+        "best": 41
+      }
+    },
+    {
+      "id": "break-hard",
+      "description": "Hard reset (option) starts from zero",
+      "input": {
+        "op": "break",
+        "streak_days": 41,
+        "shields": 0,
+        "best": 10,
+        "reset": "hard"
+      },
+      "expect": {
+        "streak_days": 0,
+        "shields": 0,
+        "best": 41
+      }
+    }
+  ]
+}

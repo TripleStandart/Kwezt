@@ -1,0 +1,28 @@
+{
+  "schema": "kwezt.habits.tables/1",
+  "status": "provisional: proposed defaults for recurring tasks and habits, pending approval in the design doc",
+  "favor_per_w": 10,
+  "debt_per_w": 6,
+  "day_starts_at": "04:00",
+  "week_starts": "mon",
+  "late_favor_factor": 0.5,
+  "extra_rep_favor_factor": 0.25,
+  "session": {
+    "no_max_cap_times_min": 4
+  },
+  "streak_growth": {
+    "rate_per_day": 0.02,
+    "grow_after_days": 7,
+    "grow_until_days": 32,
+    "hard_cap_bonus": 1.0,
+    "reset": "soft"
+  },
+  "reduction": {
+    "baseline_days": 14,
+    "step": 0.1,
+    "review_every_days": 7,
+    "recent_days": 28,
+    "tighten_at": 0.8,
+    "relax_below": 0.5
+  }
+}

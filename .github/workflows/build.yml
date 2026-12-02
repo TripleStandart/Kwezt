@@ -29,6 +29,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: python3 fixtures/check.py -v
+      - run: python3 fixtures/check_habits.py -v
 
   build:
     name: Build apps

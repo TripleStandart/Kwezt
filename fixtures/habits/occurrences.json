@@ -1,0 +1,424 @@
+{
+  "schema": "kwezt.habits.occurrences/1",
+  "tables": "tables.json",
+  "note": "Dates are Kwezt days. open = first day it can be done; due = last day that counts as on time; close = first day it can no longer be done (null: stays open until done).",
+  "cases": [
+    {
+      "id": "fixed-weekly-relative-deadline",
+      "description": "Every Monday, due 2 days after it opens",
+      "input": {
+        "recurrence": {
+          "mode": "fixed",
+          "every": {
+            "n": 1,
+            "unit": "week"
+          },
+          "on": null,
+          "start": "2026-12-07",
+          "due_after_days": 2,
+          "ends": null
+        },
+        "from": "2026-12-07",
+        "to": "2026-12-27"
+      },
+      "expect": {
+        "occurrences": [
+          {
+            "open": "2026-12-07",
+            "due": "2026-12-09",
+            "close": "2026-12-14"
+          },
+          {
+            "open": "2026-12-14",
+            "due": "2026-12-16",
+            "close": "2026-12-21"
+          },
+          {
+            "open": "2026-12-21",
+            "due": "2026-12-23",
+            "close": "2026-12-28"
+          }
+        ]
+      }
+    },
+    {
+      "id": "fixed-biweekly-two-weekdays",
+      "description": "Every 2 weeks on Monday and Thursday, due the same day",
+      "input": {
+        "recurrence": {
+          "mode": "fixed",
+          "every": {
+            "n": 2,
+            "unit": "week"
+          },
+          "on": [
+            "mon",
+            "thu"
+          ],
+          "start": "2026-12-07",
+          "due_after_days": 0,
+          "ends": null
+        },
+        "from": "2026-12-07",
+        "to": "2026-12-31"
+      },
+      "expect": {
+        "occurrences": [
+          {
+            "open": "2026-12-07",
+            "due": "2026-12-07",
+            "close": "2026-12-10"
+          },
+          {
+            "open": "2026-12-10",
+            "due": "2026-12-10",
+            "close": "2026-12-21"
+          },
+          {
+            "open": "2026-12-21",
+            "due": "2026-12-21",
+            "close": "2026-12-24"
+          },
+          {
+            "open": "2026-12-24",
+            "due": "2026-12-24",
+            "close": "2027-01-04"
+          }
+        ]
+      }
+    },
+    {
+      "id": "fixed-monthly-31st-clamps",
+      "description": "Monthly on the 31st: short months use their last day, and the 31st comes back. No deadline = due the day before the next one opens",
+      "input": {
+        "recurrence": {
+          "mode": "fixed",
+          "every": {
+            "n": 1,
+            "unit": "month"
+          },
+          "on": null,
+          "start": "2027-01-31",
+          "due_after_days": null,
+          "ends": null
+        },
+        "from": "2027-01-01",
+        "to": "2027-05-01"
+      },
+      "expect": {
+        "occurrences": [
+          {
+            "open": "2027-01-31",
+            "due": "2027-02-27",
+            "close": "2027-02-28"
+          },
+          {
+            "open": "2027-02-28",
+            "due": "2027-03-30",
+            "close": "2027-03-31"
+          },
+          {
+            "open": "2027-03-31",
+            "due": "2027-04-29",
+            "close": "2027-04-30"
+          },
+          {
+            "open": "2027-04-30",
+            "due": "2027-05-30",
+            "close": "2027-05-31"
+          }
+        ]
+      }
+    },
+    {
+      "id": "fixed-every-two-months",
+      "description": "Once every two months, due within 13 days",
+      "input": {
+        "recurrence": {
+          "mode": "fixed",
+          "every": {
+            "n": 2,
+            "unit": "month"
+          },
+          "on": null,
+          "start": "2026-12-01",
+          "due_after_days": 13,
+          "ends": null
+        },
+        "from": "2026-12-01",
+        "to": "2027-06-30"
+      },
+      "expect": {
+        "occurrences": [
+          {
+            "open": "2026-12-01",
+            "due": "2026-12-14",
+            "close": "2027-02-01"
+          },
+          {
+            "open": "2027-02-01",
+            "due": "2027-02-14",
+            "close": "2027-04-01"
+          },
+          {
+            "open": "2027-04-01",
+            "due": "2027-04-14",
+            "close": "2027-06-01"
+          },
+          {
+            "open": "2027-06-01",
+            "due": "2027-06-14",
+            "close": "2027-08-01"
+          }
+        ]
+      }
+    },
+    {
+      "id": "fixed-daily-count-ends",
+      "description": "Daily, 3 times only; the last one keeps a normal deadline",
+      "input": {
+        "recurrence": {
+          "mode": "fixed",
+          "every": {
+            "n": 1,
+            "unit": "day"
+          },
+          "on": null,
+          "start": "2026-12-07",
+          "due_after_days": null,
+          "ends": {
+            "count": 3
+          }
+        },
+        "from": "2026-12-07",
+        "to": "2026-12-31"
+      },
+      "expect": {
+        "occurrences": [
+          {
+            "open": "2026-12-07",
+            "due": "2026-12-07",
+            "close": "2026-12-08"
+          },
+          {
+            "open": "2026-12-08",
+            "due": "2026-12-08",
+            "close": "2026-12-09"
+          },
+          {
+            "open": "2026-12-09",
+            "due": "2026-12-09",
+            "close": "2026-12-10"
+          }
+        ]
+      }
+    },
+    {
+      "id": "fixed-deadline-capped",
+      "description": "A deadline longer than the interval is cut to the day before the next opening, so occurrences never overlap",
+      "input": {
+        "recurrence": {
+          "mode": "fixed",
+          "every": {
+            "n": 1,
+            "unit": "day"
+          },
+          "on": null,
+          "start": "2026-12-07",
+          "due_after_days": 3,
+          "ends": null
+        },
+        "from": "2026-12-07",
+        "to": "2026-12-08"
+      },
+      "expect": {
+        "occurrences": [
+          {
+            "open": "2026-12-07",
+            "due": "2026-12-07",
+            "close": "2026-12-08"
+          },
+          {
+            "open": "2026-12-08",
+            "due": "2026-12-08",
+            "close": "2026-12-09"
+          }
+        ]
+      }
+    },
+    {
+      "id": "fixed-yearly-leap-day",
+      "description": "Yearly from 29 February falls back to 28 February",
+      "input": {
+        "recurrence": {
+          "mode": "fixed",
+          "every": {
+            "n": 1,
+            "unit": "year"
+          },
+          "on": null,
+          "start": "2028-02-29",
+          "due_after_days": 0,
+          "ends": null
+        },
+        "from": "2028-01-01",
+        "to": "2030-12-31"
+      },
+      "expect": {
+        "occurrences": [
+          {
+            "open": "2028-02-29",
+            "due": "2028-02-29",
+            "close": "2029-02-28"
+          },
+          {
+            "open": "2029-02-28",
+            "due": "2029-02-28",
+            "close": "2030-02-28"
+          },
+          {
+            "open": "2030-02-28",
+            "due": "2030-02-28",
+            "close": "2031-02-28"
+          }
+        ]
+      }
+    },
+    {
+      "id": "fixed-until",
+      "description": "Weekly until 20 December",
+      "input": {
+        "recurrence": {
+          "mode": "fixed",
+          "every": {
+            "n": 1,
+            "unit": "week"
+          },
+          "on": null,
+          "start": "2026-12-07",
+          "due_after_days": null,
+          "ends": {
+            "until": "2026-12-20"
+          }
+        },
+        "from": "2026-12-01",
+        "to": "2026-12-31"
+      },
+      "expect": {
+        "occurrences": [
+          {
+            "open": "2026-12-07",
+            "due": "2026-12-13",
+            "close": "2026-12-14"
+          },
+          {
+            "open": "2026-12-14",
+            "due": "2026-12-20",
+            "close": "2026-12-21"
+          }
+        ]
+      }
+    },
+    {
+      "id": "fixed-from-filters",
+      "description": "Only occurrences that open inside from..to are listed",
+      "input": {
+        "recurrence": {
+          "mode": "fixed",
+          "every": {
+            "n": 1,
+            "unit": "week"
+          },
+          "on": null,
+          "start": "2026-12-07",
+          "due_after_days": 2,
+          "ends": null
+        },
+        "from": "2026-12-10",
+        "to": "2026-12-20"
+      },
+      "expect": {
+        "occurrences": [
+          {
+            "open": "2026-12-14",
+            "due": "2026-12-16",
+            "close": "2026-12-21"
+          }
+        ]
+      }
+    },
+    {
+      "id": "after-done-30-days",
+      "description": "30 days after the last time it was done; the next one only appears once the previous one is done",
+      "input": {
+        "recurrence": {
+          "mode": "after_done",
+          "every": {
+            "n": 30,
+            "unit": "day"
+          },
+          "start": "2026-12-01",
+          "due_after_days": 3,
+          "ends": null
+        },
+        "done": [
+          "2026-12-02",
+          "2027-01-10"
+        ],
+        "from": "2026-12-01",
+        "to": "2027-03-01"
+      },
+      "expect": {
+        "occurrences": [
+          {
+            "open": "2026-12-01",
+            "due": "2026-12-04",
+            "close": null,
+            "done": "2026-12-02"
+          },
+          {
+            "open": "2027-01-01",
+            "due": "2027-01-04",
+            "close": null,
+            "done": "2027-01-10"
+          },
+          {
+            "open": "2027-02-09",
+            "due": "2027-02-12",
+            "close": null,
+            "done": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "after-done-no-deadline",
+      "description": "After-done task without a deadline is never punished, only rewarded",
+      "input": {
+        "recurrence": {
+          "mode": "after_done",
+          "every": {
+            "n": 1,
+            "unit": "month"
+          },
+          "start": "2026-12-15",
+          "due_after_days": null,
+          "ends": null
+        },
+        "done": [],
+        "from": "2026-12-01",
+        "to": "2027-12-31"
+      },
+      "expect": {
+        "occurrences": [
+          {
+            "open": "2026-12-15",
+            "due": null,
+            "close": null,
+            "done": null
+          }
+        ]
+      }
+    }
+  ]
+}

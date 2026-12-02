@@ -1,0 +1,580 @@
+{
+  "schema": "kwezt.habits.frequency/1",
+  "tables": "tables.json",
+  "note": "One period of a frequency habit: times per n units, in calendar periods counted from the anchor. W is per rep. rep_favor lists the Favor of each rep in time order.",
+  "cases": [
+    {
+      "id": "freq-2-per-day-met",
+      "description": "2 times a day, both done",
+      "input": {
+        "target": {
+          "times": 2,
+          "per": {
+            "n": 1,
+            "unit": "day"
+          },
+          "anchor": "2026-12-07",
+          "min_gap_hours": null
+        },
+        "period_containing": "2026-12-09",
+        "reps": [
+          "2026-12-09T08:00",
+          "2026-12-09T20:00"
+        ],
+        "W": 1,
+        "punishable": true,
+        "streak_mult": 1,
+        "habit_start": null,
+        "frozen": false,
+        "day_starts_at": null
+      },
+      "expect": {
+        "period_first": "2026-12-09",
+        "period_last": "2026-12-09",
+        "required": 2,
+        "counted": 2,
+        "rep_favor": [
+          10,
+          10
+        ],
+        "met": true,
+        "debt": 0
+      }
+    },
+    {
+      "id": "freq-2-per-day-half",
+      "description": "2 times a day, one done: Favor for the rep, Debt for the missing rep",
+      "input": {
+        "target": {
+          "times": 2,
+          "per": {
+            "n": 1,
+            "unit": "day"
+          },
+          "anchor": "2026-12-07",
+          "min_gap_hours": null
+        },
+        "period_containing": "2026-12-09",
+        "reps": [
+          "2026-12-09T08:00"
+        ],
+        "W": 1,
+        "punishable": true,
+        "streak_mult": 1,
+        "habit_start": null,
+        "frozen": false,
+        "day_starts_at": null
+      },
+      "expect": {
+        "period_first": "2026-12-09",
+        "period_last": "2026-12-09",
+        "required": 2,
+        "counted": 1,
+        "rep_favor": [
+          10
+        ],
+        "met": false,
+        "debt": 6
+      }
+    },
+    {
+      "id": "freq-extra-rep",
+      "description": "A third rep pays 25 % (2.5 rounds to 3)",
+      "input": {
+        "target": {
+          "times": 2,
+          "per": {
+            "n": 1,
+            "unit": "day"
+          },
+          "anchor": "2026-12-07",
+          "min_gap_hours": null
+        },
+        "period_containing": "2026-12-09",
+        "reps": [
+          "2026-12-09T08:00",
+          "2026-12-09T12:00",
+          "2026-12-09T20:00"
+        ],
+        "W": 1,
+        "punishable": true,
+        "streak_mult": 1,
+        "habit_start": null,
+        "frozen": false,
+        "day_starts_at": null
+      },
+      "expect": {
+        "period_first": "2026-12-09",
+        "period_last": "2026-12-09",
+        "required": 2,
+        "counted": 2,
+        "rep_favor": [
+          10,
+          10,
+          3
+        ],
+        "met": true,
+        "debt": 0
+      }
+    },
+    {
+      "id": "freq-extra-cap",
+      "description": "Extra reps pay up to as many as the target, then nothing",
+      "input": {
+        "target": {
+          "times": 2,
+          "per": {
+            "n": 1,
+            "unit": "day"
+          },
+          "anchor": "2026-12-07",
+          "min_gap_hours": null
+        },
+        "period_containing": "2026-12-09",
+        "reps": [
+          "2026-12-09T08:00",
+          "2026-12-09T10:00",
+          "2026-12-09T12:00",
+          "2026-12-09T14:00",
+          "2026-12-09T16:00"
+        ],
+        "W": 1,
+        "punishable": true,
+        "streak_mult": 1,
+        "habit_start": null,
+        "frozen": false,
+        "day_starts_at": null
+      },
+      "expect": {
+        "period_first": "2026-12-09",
+        "period_last": "2026-12-09",
+        "required": 2,
+        "counted": 2,
+        "rep_favor": [
+          10,
+          10,
+          3,
+          3,
+          0
+        ],
+        "met": true,
+        "debt": 0
+      }
+    },
+    {
+      "id": "freq-day-boundary",
+      "description": "A rep at 01:30 counts for the previous day",
+      "input": {
+        "target": {
+          "times": 2,
+          "per": {
+            "n": 1,
+            "unit": "day"
+          },
+          "anchor": "2026-12-07",
+          "min_gap_hours": null
+        },
+        "period_containing": "2026-12-09",
+        "reps": [
+          "2026-12-09T09:00",
+          "2026-12-10T01:30"
+        ],
+        "W": 1,
+        "punishable": true,
+        "streak_mult": 1,
+        "habit_start": null,
+        "frozen": false,
+        "day_starts_at": null
+      },
+      "expect": {
+        "period_first": "2026-12-09",
+        "period_last": "2026-12-09",
+        "required": 2,
+        "counted": 2,
+        "rep_favor": [
+          10,
+          10
+        ],
+        "met": true,
+        "debt": 0
+      }
+    },
+    {
+      "id": "freq-outside-period",
+      "description": "A rep on another day is not counted in this period",
+      "input": {
+        "target": {
+          "times": 2,
+          "per": {
+            "n": 1,
+            "unit": "day"
+          },
+          "anchor": "2026-12-07",
+          "min_gap_hours": null
+        },
+        "period_containing": "2026-12-09",
+        "reps": [
+          "2026-12-09T09:00",
+          "2026-12-10T09:00"
+        ],
+        "W": 1,
+        "punishable": true,
+        "streak_mult": 1,
+        "habit_start": null,
+        "frozen": false,
+        "day_starts_at": null
+      },
+      "expect": {
+        "period_first": "2026-12-09",
+        "period_last": "2026-12-09",
+        "required": 2,
+        "counted": 1,
+        "rep_favor": [
+          10
+        ],
+        "met": false,
+        "debt": 6
+      }
+    },
+    {
+      "id": "freq-min-gap",
+      "description": "Minimum 4 h between counted reps: a rep too soon only counts as extra",
+      "input": {
+        "target": {
+          "times": 2,
+          "per": {
+            "n": 1,
+            "unit": "day"
+          },
+          "anchor": "2026-12-07",
+          "min_gap_hours": 4
+        },
+        "period_containing": "2026-12-09",
+        "reps": [
+          "2026-12-09T08:00",
+          "2026-12-09T09:00",
+          "2026-12-09T13:00"
+        ],
+        "W": 1,
+        "punishable": true,
+        "streak_mult": 1,
+        "habit_start": null,
+        "frozen": false,
+        "day_starts_at": null
+      },
+      "expect": {
+        "period_first": "2026-12-09",
+        "period_last": "2026-12-09",
+        "required": 2,
+        "counted": 2,
+        "rep_favor": [
+          10,
+          3,
+          10
+        ],
+        "met": true,
+        "debt": 0
+      }
+    },
+    {
+      "id": "freq-once-per-two-months",
+      "description": "Once every 2 months, nothing done: one missing rep",
+      "input": {
+        "target": {
+          "times": 1,
+          "per": {
+            "n": 2,
+            "unit": "month"
+          },
+          "anchor": "2026-12-01",
+          "min_gap_hours": null
+        },
+        "period_containing": "2027-01-15",
+        "reps": [],
+        "W": 1,
+        "punishable": true,
+        "streak_mult": 1,
+        "habit_start": null,
+        "frozen": false,
+        "day_starts_at": null
+      },
+      "expect": {
+        "period_first": "2026-12-01",
+        "period_last": "2027-01-31",
+        "required": 1,
+        "counted": 0,
+        "rep_favor": [],
+        "met": false,
+        "debt": 6
+      }
+    },
+    {
+      "id": "freq-5-in-2-weeks",
+      "description": "5 times in 2 weeks, 4 done",
+      "input": {
+        "target": {
+          "times": 5,
+          "per": {
+            "n": 2,
+            "unit": "week"
+          },
+          "anchor": "2026-12-07",
+          "min_gap_hours": null
+        },
+        "period_containing": "2026-12-25",
+        "reps": [
+          "2026-12-21T10:00",
+          "2026-12-23T10:00",
+          "2026-12-26T10:00",
+          "2027-01-02T10:00"
+        ],
+        "W": 1,
+        "punishable": true,
+        "streak_mult": 1,
+        "habit_start": null,
+        "frozen": false,
+        "day_starts_at": null
+      },
+      "expect": {
+        "period_first": "2026-12-21",
+        "period_last": "2027-01-03",
+        "required": 5,
+        "counted": 4,
+        "rep_favor": [
+          10,
+          10,
+          10,
+          10
+        ],
+        "met": false,
+        "debt": 6
+      }
+    },
+    {
+      "id": "freq-prorated-start",
+      "description": "Habit starts halfway through a 2-week period: ceil(5 x 7/14) = 3 required",
+      "input": {
+        "target": {
+          "times": 5,
+          "per": {
+            "n": 2,
+            "unit": "week"
+          },
+          "anchor": "2026-12-07",
+          "min_gap_hours": null
+        },
+        "period_containing": "2026-12-14",
+        "reps": [
+          "2026-12-14T10:00",
+          "2026-12-16T10:00",
+          "2026-12-18T10:00"
+        ],
+        "W": 1,
+        "punishable": true,
+        "streak_mult": 1,
+        "habit_start": "2026-12-14",
+        "frozen": false,
+        "day_starts_at": null
+      },
+      "expect": {
+        "period_first": "2026-12-07",
+        "period_last": "2026-12-20",
+        "required": 3,
+        "counted": 3,
+        "rep_favor": [
+          10,
+          10,
+          10
+        ],
+        "met": true,
+        "debt": 0
+      }
+    },
+    {
+      "id": "freq-streak-mult",
+      "description": "3 per week, W = 2, streak multiplier 1.26: 25.2 rounds to 25; the extra rep is not multiplied",
+      "input": {
+        "target": {
+          "times": 3,
+          "per": {
+            "n": 1,
+            "unit": "week"
+          },
+          "anchor": "2026-12-07",
+          "min_gap_hours": null
+        },
+        "period_containing": "2026-12-09",
+        "reps": [
+          "2026-12-07T10:00",
+          "2026-12-08T10:00",
+          "2026-12-09T10:00",
+          "2026-12-10T10:00"
+        ],
+        "W": 2,
+        "punishable": true,
+        "streak_mult": 1.26,
+        "habit_start": null,
+        "frozen": false,
+        "day_starts_at": null
+      },
+      "expect": {
+        "period_first": "2026-12-07",
+        "period_last": "2026-12-13",
+        "required": 3,
+        "counted": 3,
+        "rep_favor": [
+          25,
+          25,
+          25,
+          5
+        ],
+        "met": true,
+        "debt": 0
+      }
+    },
+    {
+      "id": "freq-untagged",
+      "description": "Untagged habit: missing reps cost nothing",
+      "input": {
+        "target": {
+          "times": 3,
+          "per": {
+            "n": 1,
+            "unit": "week"
+          },
+          "anchor": "2026-12-07",
+          "min_gap_hours": null
+        },
+        "period_containing": "2026-12-09",
+        "reps": [
+          "2026-12-08T10:00"
+        ],
+        "W": 1,
+        "punishable": false,
+        "streak_mult": 1,
+        "habit_start": null,
+        "frozen": false,
+        "day_starts_at": null
+      },
+      "expect": {
+        "period_first": "2026-12-07",
+        "period_last": "2026-12-13",
+        "required": 3,
+        "counted": 1,
+        "rep_favor": [
+          10
+        ],
+        "met": false,
+        "debt": 0
+      }
+    },
+    {
+      "id": "freq-frozen",
+      "description": "Sick day or pause: nothing required, a rep still pays as extra",
+      "input": {
+        "target": {
+          "times": 3,
+          "per": {
+            "n": 1,
+            "unit": "week"
+          },
+          "anchor": "2026-12-07",
+          "min_gap_hours": null
+        },
+        "period_containing": "2026-12-09",
+        "reps": [
+          "2026-12-08T10:00"
+        ],
+        "W": 1,
+        "punishable": true,
+        "streak_mult": 1,
+        "habit_start": null,
+        "frozen": true,
+        "day_starts_at": null
+      },
+      "expect": {
+        "period_first": "2026-12-07",
+        "period_last": "2026-12-13",
+        "required": 0,
+        "counted": 0,
+        "rep_favor": [
+          3
+        ],
+        "met": true,
+        "debt": 0
+      }
+    },
+    {
+      "id": "freq-once-a-year",
+      "description": "Once a year, W = 3",
+      "input": {
+        "target": {
+          "times": 1,
+          "per": {
+            "n": 1,
+            "unit": "year"
+          },
+          "anchor": "2027-01-01",
+          "min_gap_hours": null
+        },
+        "period_containing": "2027-06-15",
+        "reps": [
+          "2027-06-15T10:00"
+        ],
+        "W": 3,
+        "punishable": true,
+        "streak_mult": 1,
+        "habit_start": null,
+        "frozen": false,
+        "day_starts_at": null
+      },
+      "expect": {
+        "period_first": "2027-01-01",
+        "period_last": "2027-12-31",
+        "required": 1,
+        "counted": 1,
+        "rep_favor": [
+          30
+        ],
+        "met": true,
+        "debt": 0
+      }
+    },
+    {
+      "id": "freq-rounding",
+      "description": "W = 1.25: rep 12.5 rounds to 13, one missing rep 7.5 rounds to 8",
+      "input": {
+        "target": {
+          "times": 2,
+          "per": {
+            "n": 1,
+            "unit": "day"
+          },
+          "anchor": "2026-12-07",
+          "min_gap_hours": null
+        },
+        "period_containing": "2026-12-09",
+        "reps": [
+          "2026-12-09T08:00"
+        ],
+        "W": 1.25,
+        "punishable": true,
+        "streak_mult": 1,
+        "habit_start": null,
+        "frozen": false,
+        "day_starts_at": null
+      },
+      "expect": {
+        "period_first": "2026-12-09",
+        "period_last": "2026-12-09",
+        "required": 2,
+        "counted": 1,
+        "rep_favor": [
+          13
+        ],
+        "met": false,
+        "debt": 8
+      }
+    }
+  ]
+}

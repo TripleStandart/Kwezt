@@ -1,0 +1,247 @@
+{
+  "schema": "kwezt.habits.occurrence/1",
+  "tables": "tables.json",
+  "note": "One occurrence of a recurring task. W comes from the grading rules (fixtures/grading). Untagged items are not punishable.",
+  "cases": [
+    {
+      "id": "occ-on-time",
+      "description": "Done on the due day: full 10 x W",
+      "input": {
+        "W": 2,
+        "punishable": true,
+        "open": "2026-12-07",
+        "due": "2026-12-09",
+        "close": "2026-12-14",
+        "done": "2026-12-09",
+        "evaluate_on": "2026-12-14",
+        "recharge_every_days": null
+      },
+      "expect": {
+        "state": "on_time",
+        "favor": 20,
+        "debt": 0,
+        "debt_cleared": 0
+      }
+    },
+    {
+      "id": "occ-late",
+      "description": "Done after the due day but before it closes: half Favor, and the miss Debt is cleared",
+      "input": {
+        "W": 2,
+        "punishable": true,
+        "open": "2026-12-07",
+        "due": "2026-12-09",
+        "close": "2026-12-14",
+        "done": "2026-12-11",
+        "evaluate_on": "2026-12-14",
+        "recharge_every_days": null
+      },
+      "expect": {
+        "state": "late",
+        "favor": 10,
+        "debt": 12,
+        "debt_cleared": 12
+      }
+    },
+    {
+      "id": "occ-missed",
+      "description": "Never done before it closed: 6 x W Debt stays",
+      "input": {
+        "W": 2,
+        "punishable": true,
+        "open": "2026-12-07",
+        "due": "2026-12-09",
+        "close": "2026-12-14",
+        "done": null,
+        "evaluate_on": "2026-12-14",
+        "recharge_every_days": null
+      },
+      "expect": {
+        "state": "missed",
+        "favor": 0,
+        "debt": 12,
+        "debt_cleared": 0
+      }
+    },
+    {
+      "id": "occ-open",
+      "description": "Before the deadline nothing happens",
+      "input": {
+        "W": 2,
+        "punishable": true,
+        "open": "2026-12-07",
+        "due": "2026-12-09",
+        "close": "2026-12-14",
+        "done": null,
+        "evaluate_on": "2026-12-08",
+        "recharge_every_days": null
+      },
+      "expect": {
+        "state": "open",
+        "favor": 0,
+        "debt": 0,
+        "debt_cleared": 0
+      }
+    },
+    {
+      "id": "occ-overdue",
+      "description": "Past the deadline, still open: Debt is charged once, finishing now clears it",
+      "input": {
+        "W": 2,
+        "punishable": true,
+        "open": "2026-12-07",
+        "due": "2026-12-09",
+        "close": "2026-12-14",
+        "done": null,
+        "evaluate_on": "2026-12-11",
+        "recharge_every_days": null
+      },
+      "expect": {
+        "state": "overdue",
+        "favor": 0,
+        "debt": 12,
+        "debt_cleared": 0
+      }
+    },
+    {
+      "id": "occ-done-after-close",
+      "description": "A tick on or after the close day does not count (the next occurrence is open by then)",
+      "input": {
+        "W": 2,
+        "punishable": true,
+        "open": "2026-12-07",
+        "due": "2026-12-09",
+        "close": "2026-12-14",
+        "done": "2026-12-14",
+        "evaluate_on": "2026-12-15",
+        "recharge_every_days": null
+      },
+      "expect": {
+        "state": "missed",
+        "favor": 0,
+        "debt": 12,
+        "debt_cleared": 0
+      }
+    },
+    {
+      "id": "occ-untagged-late",
+      "description": "Untagged: late still pays half Favor and never costs Debt",
+      "input": {
+        "W": 1,
+        "punishable": false,
+        "open": "2026-12-07",
+        "due": "2026-12-09",
+        "close": "2026-12-14",
+        "done": "2026-12-12",
+        "evaluate_on": "2026-12-14",
+        "recharge_every_days": null
+      },
+      "expect": {
+        "state": "late",
+        "favor": 5,
+        "debt": 0,
+        "debt_cleared": 0
+      }
+    },
+    {
+      "id": "occ-untagged-missed",
+      "description": "Untagged: a miss costs nothing",
+      "input": {
+        "W": 1,
+        "punishable": false,
+        "open": "2026-12-07",
+        "due": "2026-12-09",
+        "close": "2026-12-14",
+        "done": null,
+        "evaluate_on": "2026-12-14",
+        "recharge_every_days": null
+      },
+      "expect": {
+        "state": "missed",
+        "favor": 0,
+        "debt": 0,
+        "debt_cleared": 0
+      }
+    },
+    {
+      "id": "occ-after-done-recharge",
+      "description": "After-done task ignored past its deadline: charged again every 30 days (first on 5 Dec, again on 4 Jan)",
+      "input": {
+        "W": 2,
+        "punishable": true,
+        "open": "2026-12-01",
+        "due": "2026-12-04",
+        "close": null,
+        "done": null,
+        "evaluate_on": "2027-01-10",
+        "recharge_every_days": 30
+      },
+      "expect": {
+        "state": "overdue",
+        "favor": 0,
+        "debt": 24,
+        "debt_cleared": 0
+      }
+    },
+    {
+      "id": "occ-after-done-recharge-before-second",
+      "description": "One day before the second charge",
+      "input": {
+        "W": 2,
+        "punishable": true,
+        "open": "2026-12-01",
+        "due": "2026-12-04",
+        "close": null,
+        "done": null,
+        "evaluate_on": "2027-01-03",
+        "recharge_every_days": 30
+      },
+      "expect": {
+        "state": "overdue",
+        "favor": 0,
+        "debt": 12,
+        "debt_cleared": 0
+      }
+    },
+    {
+      "id": "occ-after-done-late-clears-all",
+      "description": "Finishing late clears every charge for that occurrence",
+      "input": {
+        "W": 2,
+        "punishable": true,
+        "open": "2026-12-01",
+        "due": "2026-12-04",
+        "close": null,
+        "done": "2027-01-10",
+        "evaluate_on": "2027-01-10",
+        "recharge_every_days": 30
+      },
+      "expect": {
+        "state": "late",
+        "favor": 10,
+        "debt": 24,
+        "debt_cleared": 24
+      }
+    },
+    {
+      "id": "occ-rounding",
+      "description": "W = 1.25: late Favor 6.25 rounds to 6, Debt 7.5 rounds up to 8",
+      "input": {
+        "W": 1.25,
+        "punishable": true,
+        "open": "2026-12-07",
+        "due": "2026-12-09",
+        "close": "2026-12-14",
+        "done": "2026-12-10",
+        "evaluate_on": "2026-12-14",
+        "recharge_every_days": null
+      },
+      "expect": {
+        "state": "late",
+        "favor": 6,
+        "debt": 8,
+        "debt_cleared": 8
+      }
+    }
+  ]
+}
