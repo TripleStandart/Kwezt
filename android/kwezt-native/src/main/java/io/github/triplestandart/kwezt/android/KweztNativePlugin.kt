@@ -1,0 +1,97 @@
+package io.github.triplestandart.kwezt.android
+
+import android.app.Activity
+import android.os.Build
+import android.os.Process
+import android.os.SystemClock
+import android.view.View
+import org.godotengine.godot.Godot
+import org.godotengine.godot.plugin.GodotPlugin
+import org.godotengine.godot.plugin.UsedByGodot
+import org.json.JSONObject
+import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.opengles.GL10
+
+/**
+ * Godot side of the bridge, available in GDScript as Engine.get_singleton("KweztNative").
+ * Records when each start-up stage happened so the journal can show where time goes.
+ * All times are SystemClock.elapsedRealtime() milliseconds.
+ */
+class KweztNativePlugin(godot: Godot) : GodotPlugin(godot) {
+
+    private val pluginCreatedAt = SystemClock.elapsedRealtime()
+    private var activityCreatedAt = -1L
+    private var setupCompletedAt = -1L
+    private var mainLoopStartedAt = -1L
+    private var firstGlFrameAt = -1L
+    private var journalMarked = false
+
+    override fun getPluginName() = "KweztNative"
+
+    override fun onMainCreate(activity: Activity?): View? {
+        activityCreatedAt = SystemClock.elapsedRealtime()
+        return super.onMainCreate(activity)
+    }
+
+    override fun onGodotSetupCompleted() {
+        setupCompletedAt = SystemClock.elapsedRealtime()
+    }
+
+    override fun onGodotMainLoopStarted() {
+        mainLoopStartedAt = SystemClock.elapsedRealtime()
+    }
+
+    override fun onGLDrawFrame(gl: GL10?) {
+        if (firstGlFrameAt < 0) firstGlFrameAt = SystemClock.elapsedRealtime()
+    }
+
+    private val ctx get() = activity ?: context
+
+    /** Called by the journal once its first frame is on screen. Returns timings as JSON. */
+    @UsedByGodot
+    fun markJournalReady(): String {
+        val now = SystemClock.elapsedRealtime()
+        val processStart = Process.getStartElapsedRealtime()
+        val created = if (activityCreatedAt > 0) activityCreatedAt else pluginCreatedAt
+        // If the process was already running (e.g. warm start), process start is meaningless.
+        val cold = created - processStart < 5000
+        val origin = if (cold) processStart else created
+        val o = JSONObject().apply {
+            put("total_ms", now - origin)
+            put("cold", cold)
+            put("process_to_activity_ms", created - processStart)
+            if (setupCompletedAt > 0) put("process_to_setup_ms", setupCompletedAt - origin)
+            if (mainLoopStartedAt > 0) put("process_to_main_loop_ms", mainLoopStartedAt - origin)
+            if (firstGlFrameAt > 0) put("process_to_first_gl_frame_ms", firstGlFrameAt - origin)
+            if (cold && Build.VERSION.SDK_INT >= 33) {
+                val requested = Process.getStartRequestedElapsedRealtime()
+                if (requested > 0) {
+                    put("tap_to_process_ms", processStart - requested)
+                    put("tap_to_journal_ms", now - requested)
+                }
+            }
+            put("android_sdk", Build.VERSION.SDK_INT)
+            put("device", "${Build.MANUFACTURER} ${Build.MODEL}")
+            put("at_ms", System.currentTimeMillis())
+        }
+        if (!journalMarked) {
+            journalMarked = true
+            ctx?.let { KweztStore.append(it, KweztStore.STARTUP_LOG, o) }
+        }
+        return o.toString()
+    }
+
+    @UsedByGodot
+    fun readStartupLog(): String = ctx?.let { KweztStore.read(it, KweztStore.STARTUP_LOG) } ?: ""
+
+    @UsedByGodot
+    fun readInbox(): String = ctx?.let { KweztStore.read(it, KweztStore.INBOX) } ?: ""
+
+    @UsedByGodot
+    fun readCaptureTimings(): String = ctx?.let { KweztStore.read(it, KweztStore.CAPTURE_TIMINGS) } ?: ""
+
+    @UsedByGodot
+    fun clearInbox() {
+        ctx?.let { KweztStore.clear(it, KweztStore.INBOX) }
+    }
+}

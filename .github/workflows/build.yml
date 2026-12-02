@@ -1,0 +1,118 @@
+name: Build
+
+# Every push and pull request: run the rule fixtures and build Android, Linux and Windows.
+# Pushing a tag that starts with "v" or "spike" also publishes a GitHub pre-release.
+on:
+  push:
+    branches: ["main", "claude/**"]
+    tags: ["v*", "spike*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: "4.7.2"
+
+jobs:
+  fixtures:
+    name: Rule fixtures
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 fixtures/check.py -v
+
+  build:
+    name: Build apps
+    runs-on: ubuntu-24.04
+    needs: fixtures
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Cache Godot and export templates
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT_VERSION }}
+
+      - name: Download Godot
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot && cd ~/godot
+          base=https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable
+          curl -fsSL -o godot.zip "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q godot.zip && rm godot.zip
+          curl -fsSL -o templates.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+
+      - name: Install Godot, templates and debug keystore
+        run: |
+          echo "GODOT=$HOME/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64" >> "$GITHUB_ENV"
+          tdir="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$tdir" && cd /tmp && unzip -q -o ~/godot/templates.tpz && mv templates/* "$tdir/"
+          # Fixed debug key, so each new APK installs over the previous one.
+          mkdir -p ~/.local/share/godot/keystores
+          cp "$GITHUB_WORKSPACE/ci/kwezt-debug.keystore" ~/.local/share/godot/keystores/debug.keystore
+
+      - name: Build native Android plugin (Kotlin)
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon copyToGodot
+          ls -la ../app/addons/kwezt_native/bin
+
+      - name: Import Godot project
+        run: $GODOT --headless --path app --import
+
+      - name: Export Android APK (debug)
+        run: |
+          mkdir -p dist
+          $GODOT --headless --path app --install-android-build-template --export-debug "Android" ../dist/kwezt-android-debug.apk
+          test -s dist/kwezt-android-debug.apk
+
+      - name: Export Linux and Windows
+        run: |
+          mkdir -p dist/linux dist/windows
+          $GODOT --headless --path app --export-release "Linux" ../dist/linux/kwezt.x86_64
+          $GODOT --headless --path app --export-release "Windows" ../dist/windows/Kwezt.exe
+          test -s dist/linux/kwezt.x86_64 && test -s dist/windows/Kwezt.exe
+
+      - name: Package
+        run: |
+          cd dist
+          chmod +x linux/kwezt.x86_64
+          tar -czf kwezt-linux-x86_64.tar.gz -C linux kwezt.x86_64
+          (cd windows && zip -q ../kwezt-windows-x86_64.zip Kwezt.exe)
+          sha256sum kwezt-android-debug.apk kwezt-linux-x86_64.tar.gz kwezt-windows-x86_64.zip > SHA256SUMS.txt
+          ls -la
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kwezt-builds
+          path: |
+            dist/kwezt-android-debug.apk
+            dist/kwezt-linux-x86_64.tar.gz
+            dist/kwezt-windows-x86_64.zip
+            dist/SHA256SUMS.txt
+
+      - name: Publish pre-release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --prerelease \
+            --title "Kwezt ${GITHUB_REF_NAME} (test build)" \
+            --notes-file ci/RELEASE_NOTES.md \
+            dist/kwezt-android-debug.apk dist/kwezt-linux-x86_64.tar.gz dist/kwezt-windows-x86_64.zip dist/SHA256SUMS.txt

@@ -36,3 +36,15 @@ config.local.*
 *.sqlite
 *.sqlite3
 sync-test/
+
+# --- Kwezt-specific ---
+# Export presets hold no secrets in Godot 4 (passwords live in .godot/), and CI needs them.
+!app/export_presets.cfg
+# Godot Android build template, installed by CI / the editor.
+app/android/
+# Native plugin binaries, built from android/ (./gradlew copyToGodot).
+app/addons/kwezt_native/bin/
+# Export output.
+dist/
+# Public debug-only signing key so every CI build can update the previous one. Never use for releases.
+!ci/kwezt-debug.keystore
