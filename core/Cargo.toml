@@ -38,6 +38,7 @@ snow = { version = "0.10", default-features = false, features = ["std", "use-cha
 spake2 = "0.4"
 sha2 = "0.11"
 getrandom = "0.4"
+ureq = { version = "2", default-features = false, features = ["tls"] }
 
 [dev-dependencies]
 tempfile = "3"

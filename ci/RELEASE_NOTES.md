@@ -9,6 +9,9 @@ On Android there are six widgets (quick capture, Today, Up next, Week, Month, In
 section under More for your own colours and corner rounding, and reminders that arrive as phone
 notifications even when the app is closed. Steps under "The app" and "Android widgets and reminders" below.
 
+**In 0.6.1:** Kwezt in RetroArch now works on Windows too (tested against real RetroArch for
+Windows), and RetroAchievements unlocks pay a small Favor bonus (half the points, at most 50 Favor a day).
+
 **In 0.6.0:** your devices sync with each other over the home network, no server or shared
 folder needed. Pair a device once with a code (`kwezt pair` on one, `kwezt join <code>` on the
 other); after that `kwezt lan` keeps them in step within seconds, and `kwezt sync` syncs once.
@@ -63,7 +66,8 @@ Also since 0.1.1: Android home-screen quick-capture widget, finger scrolling.
    On a second computer do the same with the same folder; both then show the same balance.
 
 On Windows: unzip `kwezt-cli-windows-x86_64.zip`, open the folder, type `cmd` in the address bar,
-press Enter, then use `kwezt.exe help` and the same commands.
+press Enter, then use `kwezt.exe help` and the same commands. `kwezt-games.exe` works the same way with
+RetroArch for Windows (run `kwezt-games.exe setup` with RetroArch closed).
 
 ### The app (Linux Mint first, then Android and Windows)
 
@@ -112,6 +116,13 @@ Do the "kwezt command" steps above first.
 Playtime vouchers (optional): create `~/.local/share/kwezt/games.json` containing `{ "gate": { "mode": "playtime" } }`,
 then `kwezt-games playtime buy 30` buys 30 minutes for 30 Favor. Gated games then need playtime, warn you
 5 minutes before it runs out, and remind you when it is up.
+
+### RetroAchievements bonus (optional)
+
+1. On retroachievements.org open your settings (Control Panel) and copy the **Web API Key**.
+2. Run `kwezt-games ra connect YOUR-USER-NAME PASTE-KEY`. *You see:* `Linked RetroAchievements as ...`.
+3. Earn an achievement, then run `kwezt-games ra pull` (or keep `kwezt-games watch` open; it checks every
+   5 minutes and shows a banner in RetroArch). *You see:* `Achievement: <name> (<game>) +N Favor`.
 
 ### Kwezt in RetroArch (Linux Mint)
 
