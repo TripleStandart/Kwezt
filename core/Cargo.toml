@@ -1,0 +1,34 @@
+[package]
+name = "kwezt-core"
+version = "0.1.0"
+edition = "2021"
+description = "Kwezt shared core: grading rules, event ledger, folder sync"
+license = "UNLICENSED"
+publish = false
+
+[lib]
+name = "kwezt_core"
+path = "src/lib.rs"
+
+[[bin]]
+name = "kwezt"
+path = "src/bin/kwezt.rs"
+
+[[bin]]
+name = "kwezt-grade"
+path = "src/bin/kwezt_grade.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4"] }
+dirs = "6"
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+opt-level = "z"
+lto = true
+strip = true
+codegen-units = 1

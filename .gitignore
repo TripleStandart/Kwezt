@@ -48,3 +48,4 @@ app/addons/kwezt_native/bin/
 dist/
 # Public debug-only signing key so every CI build can update the previous one. Never use for releases.
 !ci/kwezt-debug.keystore
+__pycache__/

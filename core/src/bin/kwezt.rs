@@ -1,0 +1,255 @@
+//! `kwezt`: command-line front end to the Kwezt core (Linux first; also builds on Windows).
+//!
+//! Run `kwezt help` for the commands. Data lives in ~/.local/share/kwezt on Linux and
+//! %APPDATA%\kwezt on Windows, or wherever KWEZT_DATA_DIR points.
+
+use kwezt_core::capture;
+use kwezt_core::grading::{grade, Grade, Outcome, Tables};
+use kwezt_core::ledger::{balance, Event, EventKind, Ledger};
+use kwezt_core::sync;
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+const HELP: &str = "\
+Kwezt: every task a quest, every quest pays.
+
+Usage: kwezt <command> [arguments]
+
+Quick-capture syntax for tasks:  Fix bike #hard ~30m !1 @tomorrow +Home
+  #grade   trivial, easy, medium, hard or epic (no grade = easy, reward only)
+  ~time    estimate, e.g. ~30m, ~2h, ~1h30m
+  !1..!4   priority, 1 = most urgent
+  @when    due date (kept as typed for now)
+  +Name    project
+
+Commands:
+  done \"<task>\"            Finish a task and earn Favor
+  miss \"<task>\"            Record a missed task (adds Debt if it has a grade)
+  grade \"<task>\"           Show what a task is worth, without recording anything
+  capture \"<task>\"         Put a task in the inbox for later
+  spend <amount> \"<what>\"  Spend Favor in the shop
+  pay <amount> \"<why>\"     Pay off Debt
+  balance                  Show Favor, Debt and XP
+  log [N]                  Show the last N events (default 20)
+  sync [<folder>]          Sync through a shared folder (remembered after the first time)
+  where                    Show where Kwezt keeps its data
+  help                     Show this text
+";
+
+#[derive(Serialize, Deserialize)]
+struct Config {
+    device_id: String,
+    #[serde(default)]
+    sync_folder: Option<PathBuf>,
+}
+
+fn data_dir() -> PathBuf {
+    if let Some(d) = std::env::var_os("KWEZT_DATA_DIR") {
+        return PathBuf::from(d);
+    }
+    dirs::data_dir().unwrap_or_else(|| PathBuf::from(".")).join("kwezt")
+}
+
+fn load_config(dir: &Path) -> Result<Config, String> {
+    let path = dir.join("config.json");
+    if let Ok(text) = std::fs::read_to_string(&path) {
+        return serde_json::from_str(&text).map_err(|e| format!("{} is damaged: {e}", path.display()));
+    }
+    // First run on this device: give it a permanent id.
+    let cfg = Config { device_id: uuid::Uuid::new_v4().to_string(), sync_folder: None };
+    save_config(dir, &cfg)?;
+    Ok(cfg)
+}
+
+fn save_config(dir: &Path, cfg: &Config) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let text = serde_json::to_string_pretty(cfg).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join("config.json"), text).map_err(|e| e.to_string())
+}
+
+fn describe(g: &Grade) -> String {
+    let source = match g.grade_source {
+        kwezt_core::grading::GradeSource::Override => "override",
+        kwezt_core::grading::GradeSource::Tag => "tag",
+        kwezt_core::grading::GradeSource::Bracket => "bracket word",
+        kwezt_core::grading::GradeSource::Untagged => "untagged",
+    };
+    format!("{} ({source}), W = {} x {} x {} = {}", g.grade, g.d, g.t, g.s, g.w)
+}
+
+fn joined(args: &[String]) -> Result<String, String> {
+    let line = args.join(" ");
+    if line.trim().is_empty() {
+        Err("type the task after the command, e.g. kwezt done \"Fix bike #hard ~30m\"".into())
+    } else {
+        Ok(line)
+    }
+}
+
+fn amount_and_reason(args: &[String]) -> Result<(i64, String), String> {
+    let amount: i64 = args
+        .first()
+        .and_then(|a| a.parse().ok())
+        .filter(|a| *a > 0)
+        .ok_or("give a positive whole number first, e.g. kwezt spend 50 \"Chocolate\"")?;
+    Ok((amount, args[1..].join(" ")))
+}
+
+fn run(args: Vec<String>) -> Result<(), String> {
+    let cmd = args.first().map(String::as_str).unwrap_or("help");
+    let rest = &args[args.len().min(1)..];
+    if matches!(cmd, "help" | "-h" | "--help") {
+        print!("{HELP}");
+        return Ok(());
+    }
+
+    let dir = data_dir();
+    let mut cfg = load_config(&dir)?;
+    let ledger = Ledger::new(dir.join("events.jsonl"));
+    let tables = Tables::default();
+    let io = |e: std::io::Error| e.to_string();
+
+    match cmd {
+        "done" | "miss" | "grade" => {
+            let line = joined(rest)?;
+            let c = capture::parse(&line);
+            let outcome = if cmd == "miss" { Outcome::Missed } else { Outcome::Done };
+            let g = grade(&c.to_item(), outcome, &tables).map_err(|e| e.to_string())?;
+            match cmd {
+                "grade" => {
+                    let done = grade(&c.to_item(), Outcome::Done, &tables).map_err(|e| e.to_string())?;
+                    let missed = grade(&c.to_item(), Outcome::Missed, &tables).map_err(|e| e.to_string())?;
+                    println!("{}: {}", c.title, describe(&done));
+                    println!("Finish: +{} Favor. Miss: {} Debt.", done.favor, missed.debt);
+                }
+                "done" => {
+                    ledger
+                        .append(&Event::new(&cfg.device_id, EventKind::TaskDone { title: c.title.clone(), grade: g.grade.clone(), favor: g.favor }))
+                        .map_err(io)?;
+                    println!("Quest complete: {}  +{} Favor  [{}]", c.title, g.favor, describe(&g));
+                }
+                _ => {
+                    ledger
+                        .append(&Event::new(&cfg.device_id, EventKind::TaskMissed { title: c.title.clone(), grade: g.grade.clone(), debt: g.debt }))
+                        .map_err(io)?;
+                    if g.punishable {
+                        println!("Missed: {}  +{} Debt  [{}]", c.title, g.debt, describe(&g));
+                    } else {
+                        println!("Missed: {}  no Debt (untagged tasks are never punished)", c.title);
+                    }
+                }
+            }
+        }
+        "capture" => {
+            let line = joined(rest)?;
+            let c = capture::parse(&line);
+            ledger.append(&Event::new(&cfg.device_id, EventKind::Captured { title: c.title.clone(), line })).map_err(io)?;
+            println!("Added to inbox: {}", c.title);
+        }
+        "spend" => {
+            let (amount, reason) = amount_and_reason(rest)?;
+            let b = balance(&ledger.events().map_err(io)?);
+            if amount > b.favor {
+                return Err(format!("not enough Favor: you have {}, this costs {amount}", b.favor));
+            }
+            ledger.append(&Event::new(&cfg.device_id, EventKind::FavorSpent { amount, reason: reason.clone() })).map_err(io)?;
+            println!("Spent {amount} Favor on {reason}. Favor left: {}", b.favor - amount);
+        }
+        "pay" => {
+            let (amount, reason) = amount_and_reason(rest)?;
+            ledger.append(&Event::new(&cfg.device_id, EventKind::DebtCleared { amount, reason })).map_err(io)?;
+            println!("Paid {amount} Debt. Debt now: {}", balance(&ledger.events().map_err(io)?).debt);
+        }
+        "balance" => {
+            let b = balance(&ledger.events().map_err(io)?);
+            println!("Favor {}   Debt {}   XP {}   ({} done, {} missed)", b.favor, b.debt, b.xp, b.done, b.missed);
+        }
+        "log" => {
+            let n: usize = rest.first().and_then(|a| a.parse().ok()).unwrap_or(20);
+            let events = ledger.events().map_err(io)?;
+            for e in events.iter().rev().take(n).rev() {
+                let what = match &e.kind {
+                    EventKind::Captured { title, .. } => format!("captured  {title}"),
+                    EventKind::TaskDone { title, favor, .. } => format!("done      {title}  +{favor} Favor"),
+                    EventKind::TaskMissed { title, debt, .. } => format!("missed    {title}  +{debt} Debt"),
+                    EventKind::FavorSpent { amount, reason } => format!("spent     {amount} Favor  {reason}"),
+                    EventKind::DebtCleared { amount, reason } => format!("paid      {amount} Debt  {reason}"),
+                };
+                let mine = if e.device == cfg.device_id { "" } else { "  (other device)" };
+                println!("{}  {what}{mine}", format_time(e.at_ms));
+            }
+            if events.is_empty() {
+                println!("Nothing yet. Try: kwezt done \"Water plants\"");
+            }
+        }
+        "sync" => {
+            if let Some(f) = rest.first() {
+                cfg.sync_folder = Some(PathBuf::from(f));
+                save_config(&dir, &cfg)?;
+            }
+            let folder = cfg
+                .sync_folder
+                .clone()
+                .ok_or("give the shared folder once, e.g. kwezt sync ~/Nextcloud/Kwezt")?;
+            let r = sync::sync(&ledger, &cfg.device_id, &folder).map_err(io)?;
+            println!(
+                "Synced with {}: {} new events received, {} of yours shared, {} other device(s).",
+                folder.display(),
+                r.received,
+                r.published,
+                r.peers
+            );
+            if r.skipped_lines > 0 {
+                println!("{} unreadable line(s) skipped; they are usually files still syncing. Run sync again later.", r.skipped_lines);
+            }
+        }
+        "where" => {
+            println!("Data folder: {}", dir.display());
+            println!("Device id:   {}", cfg.device_id);
+            match &cfg.sync_folder {
+                Some(f) => println!("Sync folder: {}", f.display()),
+                None => println!("Sync folder: not set (kwezt sync <folder>)"),
+            }
+        }
+        other => return Err(format!("unknown command '{other}'. Run kwezt help")),
+    }
+    Ok(())
+}
+
+/// UTC date and time, without pulling in a date library.
+fn format_time(ms: i64) -> String {
+    let secs = ms.div_euclid(1000);
+    let days = secs.div_euclid(86_400);
+    let tod = secs.rem_euclid(86_400);
+    // Civil-from-days (Howard Hinnant's algorithm).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02} {:02}:{:02} UTC", tod / 3600, (tod % 3600) / 60)
+}
+
+fn main() -> ExitCode {
+    match run(std::env::args().skip(1).collect()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("kwezt: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn time_format() {
+        assert_eq!(super::format_time(0), "1970-01-01 00:00 UTC");
+        assert_eq!(super::format_time(1_796_193_206_000), "2026-12-02 06:33 UTC");
+    }
+}
