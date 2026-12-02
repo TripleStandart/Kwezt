@@ -146,8 +146,50 @@ class KweztNativePlugin(godot: Godot) : GodotPlugin(godot) {
     @UsedByGodot
     fun readCaptureTimings(): String = ctx?.let { KweztStore.read(it, KweztStore.CAPTURE_TIMINGS) } ?: ""
 
+    /**
+     * Saves the schedule the journal computed (agenda + reminders), arms the reminder alarms
+     * and refreshes the agenda widget. Asks once for notification permission (Android 13+).
+     */
+    @UsedByGodot
+    fun updateSchedule(json: String) {
+        val c = ctx ?: return
+        KweztSchedule.ensureChannel(c)
+        KweztSchedule.update(c, json)
+        val a = activity
+        if (a != null && Build.VERSION.SDK_INT >= 33 && !permissionAsked &&
+            a.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            val hasReminders = (org.json.JSONObject(json).optJSONArray("reminders")?.length() ?: 0) > 0
+            if (hasReminders) {
+                permissionAsked = true
+                a.runOnUiThread { a.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 4711) }
+            }
+        }
+    }
+
+    private var permissionAsked = false
+
     @UsedByGodot
     fun clearInbox() {
-        ctx?.let { KweztStore.clear(it, KweztStore.INBOX) }
+        ctx?.let {
+            KweztStore.clear(it, KweztStore.INBOX)
+            KweztWidgets.refreshAll(it)
+        }
+    }
+
+    /** The widget look as JSON (colours as ARGB ints, radius in dp), or "" for the defaults. */
+    @UsedByGodot
+    fun readWidgetStyle(): String = ctx?.let { KweztStore.read(it, WidgetStyle.FILE) } ?: ""
+
+    /** Saves a new widget look and redraws every widget. */
+    @UsedByGodot
+    fun setWidgetStyle(json: String) {
+        val c = ctx ?: return
+        try {
+            WidgetStyle.save(c, json)
+        } catch (e: Exception) {
+            return
+        }
+        KweztWidgets.refreshAll(c)
     }
 }

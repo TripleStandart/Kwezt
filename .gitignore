@@ -49,6 +49,4 @@ dist/
 # Public debug-only signing key so every CI build can update the previous one. Never use for releases.
 !ci/kwezt-debug.keystore
 __pycache__/
-
-# Rust core for Android, built by CI (cargo ndk) into the plugin.
-android/kwezt-native/src/main/jniLibs/
+app/bin/

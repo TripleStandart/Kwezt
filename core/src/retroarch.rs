@@ -383,11 +383,17 @@ pub fn netplay_socket_open(port: u16) -> bool {
 }
 
 /// `netstat -an` lines look like `  TCP    0.0.0.0:55435    0.0.0.0:0    LISTENING`.
+/// Netplay means either we host (a socket LISTENING on the port) or we joined someone (a
+/// connection whose foreign side is the port). A plain outgoing connection that the system
+/// happened to give the local port 55435 (it lies in the ephemeral range) is not netplay.
 pub fn netstat_has_port(text: &str, port: u16) -> bool {
     let want = port.to_string();
+    let port_of = |a: &str| a.rsplit(':').next() == Some(want.as_str());
     text.lines().any(|l| {
         let cols: Vec<&str> = l.split_whitespace().collect();
-        cols.len() >= 3 && cols[0].starts_with("TCP") && [cols[1], cols[2]].iter().any(|a| a.rsplit(':').next() == Some(want.as_str()))
+        cols.len() >= 3
+            && cols[0].starts_with("TCP")
+            && (port_of(cols[2]) || (port_of(cols[1]) && cols.get(3).is_some_and(|s| s.eq_ignore_ascii_case("LISTENING"))))
     })
 }
 
@@ -396,7 +402,9 @@ pub fn proc_net_has_port(text: &str, port: u16) -> bool {
     let want = format!("{port:04X}");
     text.lines().skip(1).any(|l| {
         let cols: Vec<&str> = l.split_whitespace().collect();
-        cols.len() > 2 && [cols[1], cols[2]].iter().any(|a| a.rsplit(':').next() == Some(want.as_str()))
+        // Same rule as netstat: listening on the port (state 0A), or connected to it.
+        let port_of = |a: &str| a.rsplit(':').next() == Some(want.as_str());
+        cols.len() > 2 && (port_of(cols[2]) || (port_of(cols[1]) && cols.get(3) == Some(&"0A")))
     })
 }
 
@@ -455,6 +463,11 @@ mod tests {
         let t = "  sl  local_address rem_address   st\n   0: 0100007F:D88B 00000000:0000 0A 0\n";
         assert!(proc_net_has_port(t, 55435));
         assert!(!proc_net_has_port(t, 55355));
+        // An outgoing connection that merely got local port 55435 (D88B) is not netplay.
+        let out = "  sl  local_address rem_address   st\n   0: 0100007F:D88B 0100007F:01BB 01 0\n";
+        assert!(!proc_net_has_port(out, 55435));
+        let joined = "  sl  local_address rem_address   st\n   0: 0100007F:C350 0100007F:D88B 01 0\n";
+        assert!(proc_net_has_port(joined, 55435));
     }
 
     #[test]
@@ -462,6 +475,10 @@ mod tests {
         let t = "Active Connections\n\n  Proto  Local Address          Foreign Address        State\n  TCP    0.0.0.0:135            0.0.0.0:0              LISTENING\n  TCP    [::]:55435             [::]:0                 LISTENING\n";
         assert!(netstat_has_port(t, 55435));
         assert!(!netstat_has_port(t, 55355));
+        let out = "  TCP    10.1.0.4:55435         20.42.73.29:443        ESTABLISHED\n";
+        assert!(!netstat_has_port(out, 55435));
+        let joined = "  TCP    10.1.0.4:50000         20.42.73.29:55435      ESTABLISHED\n";
+        assert!(netstat_has_port(joined, 55435));
     }
 
     #[test]

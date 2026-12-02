@@ -309,6 +309,11 @@ fn profile_name(st: &mut State, arg: &Value) -> Result<Value, String> {
     Ok(json!({"ok": true, "name": name}))
 }
 
+/// The data folder given to `init`, if any.
+pub fn data_dir() -> Option<PathBuf> {
+    lock().as_ref().map(|s| s.node.data_dir.clone())
+}
+
 /// Used by the tests: the ledger of the initialised device.
 pub fn ledger_for_tests() -> Option<Ledger> {
     lock().as_ref().map(|s| s.node.ledger())

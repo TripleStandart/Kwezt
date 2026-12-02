@@ -21,7 +21,12 @@ class KweztSyncJob : JobService() {
             val lock = KweztCore.multicastLock(this)
             try {
                 KweztCore.ensureInit(this)
-                KweztCore.call("sync_once", JSONObject().put("wait_ms", 4000).toString())
+                val out = JSONObject(KweztCore.call("sync_once", JSONObject().put("wait_ms", 4000).toString()))
+                val results = out.optJSONArray("results")
+                var received = 0
+                for (i in 0 until (results?.length() ?: 0)) received += results!!.getJSONObject(i).optInt("received")
+                // New tasks or changes from another device: refresh widgets and reminders.
+                if (received > 0) refreshSchedule(this)
             } catch (e: Throwable) {
                 // Nothing to do: the next run tries again.
             } finally {
@@ -35,6 +40,12 @@ class KweztSyncJob : JobService() {
     override fun onStopJob(params: JobParameters): Boolean = true
 
     companion object {
+        /** Rewrites schedule.json from the core, re-arms reminders and redraws the widgets. */
+        fun refreshSchedule(context: Context) {
+            val json = KweztCore.call("schedule", JSONObject().put("days", 7).toString())
+            if (JSONObject(json).optBoolean("ok")) KweztSchedule.update(context, json)
+        }
+
         private const val PERIODIC_ID = 4701
         private const val NOW_ID = 4702
 

@@ -15,6 +15,7 @@ var code_edit: LineEdit
 var addr_edit: LineEdit
 var message_label: Label
 var timer: Timer
+var last_note_ms := 0.0
 var join_running := false
 var sync_running := false
 
@@ -103,6 +104,15 @@ func _poll() -> void:
 	for d in devices:
 		lines.append("• %s  [color=#%s]synced %s[/color]" % [d.get("name", "?"), MUTED.to_html(false), _ago(float(d.get("last_sync_ms", 0)))])
 	var notes: Array = s.get("notes", [])
+	# Something arrived from another device: update the balance and the widgets' schedule.
+	for n in notes:
+		var at := float(n.get("at_ms", 0))
+		if at > last_note_ms:
+			if last_note_ms > 0 and int(n.get("received", 0)) > 0:
+				for m in ["_update_balance", "_push_schedule"]:
+					if ui.has_method(m):
+						ui.call_deferred(m)
+			last_note_ms = at
 	if not notes.is_empty():
 		var n: Dictionary = notes[-1]
 		var what := ""

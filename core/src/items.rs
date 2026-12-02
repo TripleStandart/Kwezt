@@ -486,6 +486,69 @@ pub fn agenda(list: &[Task], from: NaiveDate, to: NaiveDate) -> Vec<AgendaEntry>
     out
 }
 
+/// Why a task is near the top of "what to do now".
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Urgency {
+    /// Missed and not yet finished (finishing gives the Debt back).
+    Overdue,
+    /// Due today.
+    Today,
+    /// Priority 1 or 2 with no date, or due tomorrow.
+    Important,
+    /// Due within the next week.
+    Soon,
+    /// Everything else (later, or no date and no priority).
+    Later,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct FocusEntry {
+    pub task_id: String,
+    pub title: String,
+    pub urgency: Urgency,
+    pub day: Option<NaiveDate>,
+    pub time: Option<NaiveTime>,
+    pub priority: Option<u8>,
+    pub repeating: bool,
+}
+
+/// Open tasks in the order to do them: overdue, due today (by time, then priority), important,
+/// soon, later. Within a group, higher priority first, then earlier day and time, then title.
+pub fn focus(list: &[Task], today: NaiveDate) -> Vec<FocusEntry> {
+    let mut out: Vec<FocusEntry> = list
+        .iter()
+        .filter(|t| !t.deleted && !t.is_finished())
+        .filter_map(|t| {
+            let overdue = t.missed.keys().any(|k| !t.done.contains_key(k));
+            let next = t.current(today);
+            let day = if t.due_day.is_some() { next.as_ref().map(|(_, d)| *d) } else { None };
+            if !overdue && next.is_none() {
+                return None;
+            }
+            let urgent_prio = t.priority.is_some_and(|p| p <= 2);
+            let urgency = match day {
+                _ if overdue => Urgency::Overdue,
+                Some(d) if d <= today => Urgency::Today,
+                Some(d) if d == today + Duration::days(1) => Urgency::Important,
+                None if urgent_prio => Urgency::Important,
+                Some(d) if d <= today + Duration::days(7) => Urgency::Soon,
+                _ => Urgency::Later,
+            };
+            Some(FocusEntry { task_id: t.id.clone(), title: t.title.clone(), urgency, day, time: t.due_time, priority: t.priority, repeating: t.repeat.is_some() })
+        })
+        .collect();
+    out.sort_by(|a, b| {
+        a.urgency
+            .cmp(&b.urgency)
+            .then_with(|| a.priority.unwrap_or(9).cmp(&b.priority.unwrap_or(9)))
+            .then_with(|| a.day.is_none().cmp(&b.day.is_none()).then_with(|| a.day.cmp(&b.day)))
+            .then_with(|| a.time.is_none().cmp(&b.time.is_none()).then_with(|| a.time.cmp(&b.time)))
+            .then_with(|| a.title.cmp(&b.title))
+    });
+    out
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Reminder {
     /// Stable key, so each reminder fires once per device.
@@ -520,6 +583,28 @@ pub fn due_reminders(list: &[Task], now: NaiveDateTime, lookback: Duration, sent
         }
     }
     out.sort_by_key(|r| r.fire_at);
+    out
+}
+
+/// Every reminder that fires in `(from, to]`, in time order (for scheduling phone alarms).
+pub fn upcoming_reminders(list: &[Task], from: NaiveDateTime, to: NaiveDateTime) -> Vec<Reminder> {
+    let mut out = Vec::new();
+    for t in list.iter().filter(|t| !t.deleted && !t.reminders.is_empty() && !t.is_finished()) {
+        let max_before = *t.reminders.iter().max().unwrap_or(&0) as i64;
+        for (key, day) in t.occurrences(from.date() - Duration::days(1), to.date() + Duration::days(max_before / 1440 + 1)) {
+            if t.done.contains_key(&key) {
+                continue;
+            }
+            let due = t.due_at(day);
+            for m in &t.reminders {
+                let fire_at = due - Duration::minutes(*m as i64);
+                if fire_at > from && fire_at <= to {
+                    out.push(Reminder { key: format!("{}:{key}:{m}", t.id), task_id: t.id.clone(), title: t.title.clone(), due, fire_at, minutes_before: *m });
+                }
+            }
+        }
+    }
+    out.sort_by(|a, b| a.fire_at.cmp(&b.fire_at).then_with(|| a.key.cmp(&b.key)));
     out
 }
 
@@ -681,6 +766,24 @@ mod tests {
         assert_eq!(n.fire_at, at("2026-12-04 13:00"));
         // The computer was off at 13:00; it fires when it is back at 13:40.
         assert_eq!(due_reminders(&list, at("2026-12-04 13:40"), look, &sent).len(), 1);
+        let up = upcoming_reminders(&list, at("2026-12-02 00:00"), at("2026-12-09 00:00"));
+        assert_eq!(up.iter().map(|r| r.fire_at).collect::<Vec<_>>(), [at("2026-12-03 14:00"), at("2026-12-04 13:00")]);
+    }
+
+    #[test]
+    fn focus_order() {
+        let mut ev = Vec::new();
+        add(&mut ev, "Someday", 0);
+        add(&mut ev, "Urgent thing !1", 0);
+        add(&mut ev, "Dentist @fri", 0);
+        add(&mut ev, "Call @today @18:00", 0);
+        add(&mut ev, "Pay @today !2", 0);
+        add(&mut ev, "Tomorrow thing @tomorrow", 0);
+        add(&mut ev, "Next month @2027-01-10", 0);
+        let f = focus(&tasks(&ev), day(TODAY));
+        let titles: Vec<&str> = f.iter().map(|e| e.title.as_str()).collect();
+        assert_eq!(titles, ["Pay", "Call", "Urgent thing", "Tomorrow thing", "Dentist", "Next month", "Someday"]);
+        assert_eq!(f[0].urgency, Urgency::Today);
     }
 
     #[test]

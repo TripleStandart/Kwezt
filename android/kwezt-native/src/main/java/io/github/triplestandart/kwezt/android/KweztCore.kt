@@ -8,15 +8,16 @@ import org.json.JSONObject
 import java.io.File
 
 /**
- * The Rust core (libkwezt_android.so) inside the app. One call: command name + JSON in, JSON out
- * (see core/src/app_api.rs). Loaded only by the journal process and the sync job, never by quick
- * capture, so capture stays fast.
+ * The Rust core inside the app, without Godot: the same libkwezt_gdext.so the journal uses as a
+ * GDExtension also answers one JNI call (gdext/src/android_jni.rs): command name + JSON in, JSON
+ * out (see core/src/app_api.rs). Loaded by the journal process and the sync job, never by quick
+ * capture, so capture stays fast. Uses the same data folder as the journal (filesDir).
  */
 object KweztCore {
     @Volatile private var ready = false
 
     init {
-        System.loadLibrary("kwezt_android")
+        System.loadLibrary("kwezt_gdext")
     }
 
     @JvmStatic
@@ -28,7 +29,8 @@ object KweztCore {
         if (ready) return call("status", "{}")
         val files = context.applicationContext.filesDir
         val arg = JSONObject().apply {
-            put("data_dir", File(files, "kwezt").absolutePath)
+            // Same folder the journal opens (OS.get_user_data_dir() is filesDir on Android).
+            put("data_dir", files.absolutePath)
             put("inbox", File(files, KweztStore.INBOX).absolutePath)
             put("device_name", deviceName(context))
         }
