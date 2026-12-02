@@ -19,6 +19,10 @@ name = "kwezt-games"
 path = "src/bin/kwezt_games.rs"
 
 [[bin]]
+name = "kwezt-habits"
+path = "src/bin/kwezt_habits.rs"
+
+[[bin]]
 name = "kwezt-grade"
 path = "src/bin/kwezt_grade.rs"
 
@@ -27,7 +31,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 uuid = { version = "1", features = ["v4"] }
 dirs = "6"
-chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std", "serde"] }
 # LAN sync: discovery (mDNS/DNS-SD), encrypted sessions (Noise), pairing by code (SPAKE2).
 mdns-sd = { version = "0.22", default-features = false }
 snow = { version = "0.10", default-features = false, features = ["std", "use-chacha20poly1305", "use-sha2", "use-curve25519", "use-getrandom"] }

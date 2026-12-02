@@ -34,6 +34,12 @@ pub enum EventKind {
     FavorSpent { amount: i64, reason: String },
     /// Debt paid off or forgiven.
     DebtCleared { amount: i64, reason: String },
+    /// Debt added outside a task, e.g. overriding a gate (the reason is the typed excuse).
+    DebtAdded { amount: i64, reason: String },
+    /// Playtime voucher bought: `cost` Favor for `minutes` of game time.
+    PlaytimeBought { minutes: i64, cost: i64 },
+    /// Game time used up (written every few minutes while a gated game runs).
+    PlaytimeUsed { seconds: i64, game: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -72,6 +78,9 @@ pub struct Balance {
     pub xp: i64,
     pub done: u32,
     pub missed: u32,
+    /// Playtime bought minus playtime used, in seconds. Below 0 when a game ran past its
+    /// voucher; the next voucher pays that back first.
+    pub playtime_secs: i64,
 }
 
 /// Balances are always computed from the events, never stored.
@@ -91,6 +100,12 @@ pub fn balance(events: &[Event]) -> Balance {
             }
             EventKind::FavorSpent { amount, .. } => b.favor -= amount,
             EventKind::DebtCleared { amount, .. } => debt = (debt - amount).max(0),
+            EventKind::DebtAdded { amount, .. } => debt += amount,
+            EventKind::PlaytimeBought { minutes, cost } => {
+                b.favor -= cost;
+                b.playtime_secs += minutes * 60;
+            }
+            EventKind::PlaytimeUsed { seconds, .. } => b.playtime_secs -= seconds,
             EventKind::Captured { .. } => {}
         }
     }
@@ -341,6 +356,18 @@ mod tests {
         l.append(&e).unwrap();
         l.append(&e).unwrap();
         assert_eq!(balance(&l.events().unwrap()).favor, 10);
+    }
+
+    #[test]
+    fn playtime_and_added_debt() {
+        let events = vec![
+            ev("1", 1, EventKind::TaskDone { title: "a".into(), grade: "hard".into(), favor: 100, source: None }),
+            ev("2", 2, EventKind::PlaytimeBought { minutes: 30, cost: 30 }),
+            ev("3", 3, EventKind::PlaytimeUsed { seconds: 600, game: "g".into() }),
+            ev("4", 4, EventKind::DebtAdded { amount: 20, reason: "override".into() }),
+        ];
+        let b = balance(&events);
+        assert_eq!((b.favor, b.playtime_secs, b.debt, b.xp), (70, 1200, 20, 100));
     }
 
     #[test]
