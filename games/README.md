@@ -3,6 +3,26 @@
 Tier 1.5: game integration with no per-game code. Kwezt never touches online play:
 RetroAchievements hardcore mode or a netplay session turn pauses and boons off (banners still show).
 
+## Launcher gate (`kwezt-games gate`)
+
+Wraps any game's start command: Steam Launch Options `"/path/kwezt-games" gate -- %command%`
+(`kwezt-games steam-line` prints it), Lutris "Command prefix", Heroic "Wrapper". The gate only decides
+and then starts the game normally; it never touches the game, so it is safe for online games.
+
+- Debt at or above `debt_limit` (Debt tier 3, provisional 100) locks games.
+- Mode `debt_only` (default): otherwise games start freely. Mode `playtime`: gated games also need
+  playtime vouchers (`kwezt-games playtime buy 30`, provisional 60 Favor per hour). Time counts down
+  while the game runs (written to the ledger every 5 min and at exit), with a warning 5 min before
+  the end and a reminder when it runs out. Games are never closed by force; overtime is paid from
+  the next voucher.
+- Firm override: wait 60 s, type a reason, +20 Debt (provisional), logged as `debt_added`.
+- Dialogs use zenity (installed on Linux Mint), since Steam starts games without a terminal;
+  a terminal prompt otherwise. Only the regular Steam can run it; Flatpak Steam cannot see
+  programs in your home folder.
+
+Settings in `games.json`: `{ "gate": { "mode": "playtime", "debt_limit": 100, "override_wait_secs": 60,
+"override_debt": 20, "playtime_favor_per_hour": 60, "warn_before_secs": 300 } }`. Tested by `gate_test.sh`.
+
 ## RetroArch (`kwezt-games`)
 
 Uses RetroArch's Network Control Interface (UDP port 55355). Tested end to end in CI against

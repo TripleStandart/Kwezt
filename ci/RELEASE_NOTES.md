@@ -1,7 +1,11 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
-**New in 0.3.1:** Kwezt inside games, starting with RetroArch on Linux (`kwezt-games`, in the
+**New in 0.3.2:** the launcher gate for Steam, Lutris and Heroic. Games lock when your Debt reaches
+100, with an override (wait 60 s, give a reason, +20 Debt). Optional playtime vouchers: buy game time
+with Favor and it counts down while you play. Steps under "Launcher gate" below.
+
+**In 0.3.1:** Kwezt inside games, starting with RetroArch on Linux (`kwezt-games`, in the
 Linux command download). Finished quests show a banner in the running game, a missed graded quest
 pauses it for 10 seconds, and Favor buys boons that change the game. See "Kwezt in RetroArch" below.
 
@@ -37,6 +41,23 @@ Also since 0.1.1: Android home-screen quick-capture widget, finger scrolling.
 
 On Windows: unzip `kwezt-cli-windows-x86_64.zip`, open the folder, type `cmd` in the address bar,
 press Enter, then use `kwezt.exe help` and the same commands.
+
+### Launcher gate with Steam (Linux Mint)
+
+Do the "kwezt command" steps above first.
+
+1. Run `kwezt-games steam-line`. *You see:* a line like `"/home/you/.local/bin/kwezt-games" gate -- %command%`.
+2. In Steam, right-click a single-player game → **Properties** → **Launch Options**, paste that line, close the window.
+3. Start the game from Steam. *You see:* it starts as usual (your Debt is below 100).
+4. Quit the game. In a terminal run `kwezt miss "Test lock #epic ~5h !1"` twice (each adds 113 Debt).
+5. Start the game again. *You see:* a Kwezt window saying games are locked. Click **Not now**: the game does not start.
+6. Start it once more, click **Override**, wait for the 60-second bar, type a reason. *You see:* the game starts,
+   and `kwezt log 3` shows `Gate override` with your reason and +20 Debt.
+7. Clean up: `kwezt pay 300 "gate test"`, and remove the launch option in Steam if you do not want the gate yet.
+
+Playtime vouchers (optional): create `~/.local/share/kwezt/games.json` containing `{ "gate": { "mode": "playtime" } }`,
+then `kwezt-games playtime buy 30` buys 30 minutes for 30 Favor. Gated games then need playtime, warn you
+5 minutes before it runs out, and remind you when it is up.
 
 ### Kwezt in RetroArch (Linux Mint)
 
