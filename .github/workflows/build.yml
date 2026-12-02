@@ -114,6 +114,18 @@ jobs:
           $GODOT --headless --path app --export-release "Windows" ../dist/windows/Kwezt.exe
           test -s dist/linux/kwezt.x86_64 && test -s dist/windows/Kwezt.exe
 
+      - name: Desktop overlay (test and export)
+        run: |
+          $GODOT --headless --path overlay --import
+          $GODOT --headless --path overlay -s res://tests/test_overlay_state.gd
+          mkdir -p dist/overlay
+          $GODOT --headless --path overlay --export-release "Linux" ../dist/overlay/kwezt-overlay.x86_64
+          $GODOT --headless --path overlay --export-release "Windows" ../dist/overlay/KweztOverlay.exe
+          test -s dist/overlay/kwezt-overlay.x86_64 && test -s dist/overlay/KweztOverlay.exe
+          chmod +x dist/overlay/kwezt-overlay.x86_64
+          tar -czf dist/kwezt-overlay-linux-x86_64.tar.gz -C dist/overlay kwezt-overlay.x86_64
+          (cd dist/overlay && zip -q ../kwezt-overlay-windows-x86_64.zip KweztOverlay.exe)
+
       - name: Package
         run: |
           cd dist
@@ -129,6 +141,8 @@ jobs:
             dist/kwezt-android.apk
             dist/kwezt-linux-x86_64.tar.gz
             dist/kwezt-windows-x86_64.zip
+            dist/kwezt-overlay-linux-x86_64.tar.gz
+            dist/kwezt-overlay-windows-x86_64.zip
 
 
   core:

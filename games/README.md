@@ -3,6 +3,19 @@
 Tier 1.5: game integration with no per-game code. Kwezt never touches online play:
 RetroAchievements hardcore mode or a netplay session turn pauses and boons off (banners still show).
 
+## Desktop overlay (`overlay/`, `kwezt-games overlay`)
+
+A small Godot program: a transparent, borderless, always-on-top window over the whole screen that
+lets every click through. It starts `kwezt-games watch --feed` and draws what that prints (one JSON
+object per line: `hud` with Favor/Debt/playtime, `banner` with kind and text): a 4-second banner at
+the top centre and a small HUD in a corner. Banners RetroArch already showed in the game are not
+repeated. `kwezt-games overlay start|stop|autostart on|off`; the overlay must sit next to
+kwezt-games. Settings (optional) in `overlay.json` in the data folder:
+`{ "hud": true, "corner": "top_right" }` (top_left, bottom_left, bottom_right).
+Transparency needs a compositor (Cinnamon on Linux Mint has one; Windows always does). Games in
+exclusive fullscreen hide every desktop window, so the overlay shows only over windowed or
+borderless games. Tested: `overlay/tests/test_overlay_state.gd` in CI, and rendered under Xvfb.
+
 ## Launcher gate (`kwezt-games gate`)
 
 Wraps any game's start command: Steam Launch Options `"/path/kwezt-games" gate -- %command%`

@@ -1,7 +1,10 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
-**New in 0.6.1:** Kwezt in RetroArch now works on Windows too (tested against real RetroArch for
+**New in 0.6.2:** the desktop overlay: Kwezt banners and your Favor, Debt and playtime float over
+your games (windowed or borderless) without ever taking a click. Steps under "Desktop overlay" below.
+
+**In 0.6.1:** Kwezt in RetroArch now works on Windows too (tested against real RetroArch for
 Windows), and RetroAchievements unlocks pay a small Favor bonus (half the points, at most 50 Favor a day).
 
 **In 0.6.0:** your devices sync with each other over the home network, no server or shared
@@ -45,6 +48,8 @@ Also since 0.1.1: Android home-screen quick-capture widget, finger scrolling.
 | `kwezt-linux-x86_64.tar.gz` | Linux Mint (64-bit PC) |
 | `kwezt-windows-x86_64.zip` | Windows 10/11 (64-bit PC) |
 | `kwezt-cli-linux-x86_64.tar.gz` | The `kwezt` and `kwezt-games` commands for Linux Mint, plus a RetroArch test kit |
+| `kwezt-overlay-linux-x86_64.tar.gz` | The desktop overlay for Linux Mint (put it next to `kwezt-games`) |
+| `kwezt-overlay-windows-x86_64.zip` | The desktop overlay for Windows (put it next to `kwezt-games.exe`) |
 | `kwezt-cli-windows-x86_64.zip` | The `kwezt` and `kwezt-games` commands for Windows |
 
 ### The kwezt command on Linux Mint
@@ -77,6 +82,23 @@ RetroArch for Windows (run `kwezt-games.exe setup` with RetroArch closed).
 
 A graded task whose day passes unfinished adds its Debt the next day; finishing it late pays half
 and gives the Debt back. Untagged tasks never cost Debt. `kwezt help` lists every marker.
+
+### Desktop overlay (Linux Mint)
+
+Do the "kwezt command" steps above first.
+
+1. Download `kwezt-overlay-linux-x86_64.tar.gz`, then run
+   `cd ~/Downloads && tar -xzf kwezt-overlay-linux-x86_64.tar.gz && mv kwezt-overlay.x86_64 ~/.local/bin/`
+2. Run `kwezt-games overlay start`. *You see:* your Favor in small white letters in the top-right corner
+   of the screen. Clicking anywhere still works as usual.
+3. Run `kwezt done "Stretch #easy"`. *You see:* within 2 seconds a dark banner at the top,
+   `Quest complete! Stretch +10 Favor`, for about 4 seconds, and the corner number goes up by 10.
+4. Start a game in a window (or borderless). *You see:* the corner number stays on top of the game.
+5. Run `kwezt-games overlay stop`. *You see:* the corner number disappears.
+   Optional: `kwezt-games overlay autostart on` starts it every time you log in.
+
+On Windows: unzip `kwezt-overlay-windows-x86_64.zip` into the same folder as `kwezt-games.exe`, then
+use `kwezt-games.exe overlay start` and the same steps.
 
 ### Launcher gate with Steam (Linux Mint)
 

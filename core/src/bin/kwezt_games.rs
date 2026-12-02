@@ -39,6 +39,10 @@ Usage: kwezt-games <command>
   gate -- <command>  Launcher gate: start a game only if Kwezt allows it (see steam-line)
   steam-line         Print the line to paste into a Steam game's Launch Options
   playtime           Show your playtime; playtime buy <minutes> buys more with Favor
+  overlay start      Show Kwezt banners and a small HUD over your games (desktop overlay)
+  overlay stop       Close the overlay
+  overlay autostart on|off
+                     Start the overlay when you log in (Linux) or not
   ra connect <user> <web API key>
                      Link RetroAchievements: unlocks pay a small Favor bonus (max 50 a day)
   ra pull            Fetch new RetroAchievements unlocks now (watch does it every 5 min)
@@ -369,10 +373,58 @@ fn react(new: &[&Event], now_ms: i64) -> Round {
     r
 }
 
-fn cmd_watch(ctx: &Ctx) -> Result<(), String> {
-    println!("Watching for finished and missed quests. Leave this open; Ctrl+C stops it.");
-    println!("Ledger: {}", ctx.ledger.path.display());
-    let mut seen: HashSet<String> = ctx.ledger.events().map_err(|e| e.to_string())?.into_iter().map(|e| e.id).collect();
+/// Where `watch` reports. With `--feed` (used by the desktop overlay) stdout carries one JSON
+/// object per line and the human messages go to stderr.
+struct Out {
+    feed: bool,
+}
+
+impl Out {
+    fn say(&self, msg: &str) {
+        if self.feed {
+            // Never panic if the overlay closed its side of the pipe.
+            let _ = writeln!(std::io::stderr(), "{msg}");
+        } else {
+            println!("{msg}");
+        }
+    }
+
+    fn emit(&self, v: serde_json::Value) {
+        if self.feed {
+            let mut o = std::io::stdout();
+            let _ = writeln!(o, "{v}");
+            let _ = o.flush();
+        }
+    }
+
+    fn hud(&self, b: &kwezt_core::ledger::Balance, game: Option<&str>) {
+        self.emit(serde_json::json!({"type": "hud", "favor": b.favor, "debt": b.debt, "playtime_secs": b.playtime_secs, "game": game}));
+    }
+}
+
+/// Banner kind for the overlay's colours, from the banner's first word.
+fn banner_kind(text: &str) -> &'static str {
+    if text.starts_with("Quest complete") {
+        "done"
+    } else if text.starts_with("Bonus") {
+        "bonus"
+    } else if text.starts_with("Bane") {
+        "bane"
+    } else if text.starts_with("Missed") {
+        "missed"
+    } else {
+        "info"
+    }
+}
+
+fn cmd_watch(ctx: &Ctx, feed: bool) -> Result<(), String> {
+    let out = Out { feed };
+    out.say("Watching for finished and missed quests. Leave this open; Ctrl+C stops it.");
+    out.say(&format!("Ledger: {}", ctx.ledger.path.display()));
+    let start = ctx.ledger.events().map_err(|e| e.to_string())?;
+    let mut seen: HashSet<String> = start.iter().map(|e| e.id.clone()).collect();
+    let mut last_balance = balance(&start);
+    out.hud(&last_balance, None);
     let mut last_game: Option<String> = None;
     let mut connected = None;
     let mut last_status = Instant::now() - Duration::from_secs(60);
@@ -384,7 +436,7 @@ fn cmd_watch(ctx: &Ctx) -> Result<(), String> {
             last_ra = Instant::now();
             if load_ra(&ctx.dir).is_some() {
                 if let Err(e) = ra_pull(ctx) {
-                    println!("RetroAchievements: {e}");
+                    out.say(&format!("RetroAchievements: {e}"));
                 }
             }
         }
@@ -395,20 +447,22 @@ fn cmd_watch(ctx: &Ctx) -> Result<(), String> {
             let st = ra.status().ok();
             let now_connected = st.is_some();
             if connected != Some(now_connected) {
-                println!("{}", if now_connected { "RetroArch connected." } else { "Waiting for RetroArch (with network commands on)..." });
+                out.say(if now_connected { "RetroArch connected." } else { "Waiting for RetroArch (with network commands on)..." });
                 connected = Some(now_connected);
             }
             let game = match &st {
                 Some(Status::Running { game, .. }) => Some(game.clone()),
                 _ => None,
             };
-            if game.is_some() && game != last_game {
+            if game != last_game {
                 let b = balance(&ctx.ledger.events().unwrap_or_default());
-                let g = game.clone().unwrap_or_default();
-                println!("Game started: {g}");
-                if ctx.settings.banners {
-                    let _ = ra.show_message(&format!("Kwezt: {} Favor, {} Debt", b.favor, b.debt));
+                if let Some(g) = &game {
+                    out.say(&format!("Game started: {g}"));
+                    if ctx.settings.banners {
+                        let _ = ra.show_message(&format!("Kwezt: {} Favor, {} Debt", b.favor, b.debt));
+                    }
                 }
+                out.hud(&b, game.as_deref());
             }
             last_game = game;
         }
@@ -420,11 +474,18 @@ fn cmd_watch(ctx: &Ctx) -> Result<(), String> {
             for e in &new {
                 seen.insert(e.id.clone());
             }
+            let b = balance(&events);
+            if b != last_balance {
+                out.hud(&b, last_game.as_deref());
+                last_balance = b;
+            }
             let ra = ctx.ra()?;
             if ctx.settings.banners {
-                for (i, b) in round.banners.iter().enumerate() {
-                    println!("{b}");
-                    if ra.show_message(b).is_ok() && i + 1 < round.banners.len() {
+                for (i, text) in round.banners.iter().enumerate() {
+                    out.say(text);
+                    let in_game = ra.show_message(text).is_ok() && last_game.is_some();
+                    out.emit(serde_json::json!({"type": "banner", "kind": banner_kind(text), "text": text, "in_retroarch": in_game}));
+                    if i + 1 < round.banners.len() {
                         sleep(Duration::from_millis(2500)); // let each banner be read
                     }
                 }
@@ -432,7 +493,7 @@ fn cmd_watch(ctx: &Ctx) -> Result<(), String> {
             if round.punished > 0 && ctx.settings.pause_on_miss_secs > 0 {
                 let secs = (ctx.settings.pause_on_miss_secs * round.punished).min(ctx.settings.pause_max_secs.max(1));
                 if matches!(ra.status(), Ok(Status::Running { .. })) {
-                    println!("Pausing the game for {secs} s.");
+                    out.say(&format!("Pausing the game for {secs} s."));
                     let _ = pause_for(&ra, secs);
                 }
             }
@@ -456,7 +517,7 @@ fn run(args: Vec<String>) -> Result<(), String> {
     let ctx = Ctx { cfg: load_config(&dir)?, settings: load_settings(&dir)?, ledger: Ledger::new(dir.join("events.jsonl")), dir };
     match cmd {
         "status" => cmd_status(&ctx),
-        "watch" => cmd_watch(&ctx),
+        "watch" => cmd_watch(&ctx, rest.iter().any(|a| a == "--feed")),
         "say" => {
             let text = rest.join(" ");
             if text.trim().is_empty() {
@@ -481,6 +542,7 @@ fn run(args: Vec<String>) -> Result<(), String> {
         "buy" => cmd_buy(&ctx, &rest.join(" ")),
         "peek" => cmd_peek(&ctx, rest),
         "playtime" => cmd_playtime(&ctx, rest),
+        "overlay" => cmd_overlay(rest),
         "ra" => match rest.first().map(String::as_str) {
             Some("connect") => {
                 let (user, key) = match (rest.get(1), rest.get(2)) {
@@ -546,6 +608,95 @@ fn main() -> ExitCode {
             eprintln!("kwezt-games: {e}");
             ExitCode::FAILURE
         }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Desktop overlay (a separate Godot program next to kwezt-games).
+
+const OVERLAY_EXE: &str = if cfg!(windows) { "KweztOverlay.exe" } else { "kwezt-overlay.x86_64" };
+
+fn overlay_path() -> Result<PathBuf, String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let p = exe.with_file_name(OVERLAY_EXE);
+    if p.is_file() {
+        Ok(p)
+    } else {
+        Err(format!("{OVERLAY_EXE} not found next to kwezt-games ({}). Download the overlay from the release and put it there.", p.display()))
+    }
+}
+
+fn overlay_running() -> bool {
+    if cfg!(windows) {
+        return Command::new("tasklist")
+            .args(["/FI", &format!("IMAGENAME eq {OVERLAY_EXE}"), "/NH"])
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).contains(OVERLAY_EXE))
+            .unwrap_or(false);
+    }
+    overlay_pids().next().is_some()
+}
+
+/// Linux: processes whose program is the overlay.
+fn overlay_pids() -> impl Iterator<Item = u32> {
+    std::fs::read_dir("/proc").into_iter().flatten().flatten().filter_map(|e| {
+        let pid: u32 = e.file_name().to_str()?.parse().ok()?;
+        let cmd = std::fs::read(e.path().join("cmdline")).ok()?;
+        let first = cmd.split(|b| *b == 0).next()?;
+        String::from_utf8_lossy(first).ends_with(OVERLAY_EXE).then_some(pid)
+    })
+}
+
+fn cmd_overlay(args: &[String]) -> Result<(), String> {
+    match args.first().map(String::as_str) {
+        Some("start") | None => {
+            if overlay_running() {
+                println!("The overlay is already running.");
+                return Ok(());
+            }
+            let p = overlay_path()?;
+            Command::new(&p).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|e| format!("could not start the overlay: {e}"))?;
+            println!("Overlay started. Banners and your Favor show over games; it never takes clicks. Stop it with: kwezt-games overlay stop");
+            Ok(())
+        }
+        Some("stop") => {
+            if cfg!(windows) {
+                let _ = Command::new("taskkill").args(["/IM", OVERLAY_EXE, "/F"]).output();
+            } else {
+                for pid in overlay_pids().collect::<Vec<_>>() {
+                    let _ = Command::new("kill").arg(pid.to_string()).status();
+                }
+            }
+            println!("Overlay stopped.");
+            Ok(())
+        }
+        Some("autostart") => {
+            let on = match args.get(1).map(String::as_str) {
+                Some("on") => true,
+                Some("off") => false,
+                _ => return Err("use: kwezt-games overlay autostart on (or off)".into()),
+            };
+            if cfg!(windows) {
+                return Err("autostart is Linux-only for now; on Windows put a shortcut to KweztOverlay.exe in shell:startup".into());
+            }
+            let dir = dirs::config_dir().ok_or("no config folder")?.join("autostart");
+            let file = dir.join("kwezt-overlay.desktop");
+            if on {
+                let p = overlay_path()?;
+                std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+                let entry = format!(
+                    "[Desktop Entry]\nType=Application\nName=Kwezt overlay\nComment=Kwezt banners and HUD over games\nExec=\"{}\"\nX-GNOME-Autostart-enabled=true\nNoDisplay=false\n",
+                    p.display()
+                );
+                std::fs::write(&file, entry).map_err(|e| e.to_string())?;
+                println!("The overlay will start when you log in ({}).", file.display());
+            } else {
+                let _ = std::fs::remove_file(&file);
+                println!("The overlay will no longer start when you log in.");
+            }
+            Ok(())
+        }
+        _ => Err("use: kwezt-games overlay start | stop | autostart on|off".into()),
     }
 }
 
