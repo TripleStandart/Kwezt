@@ -15,7 +15,11 @@ const MUTED := Color("9a94ad")
 const GOOD := Color("7bd88f")
 const BAD := Color("ff7a7a")
 
-const TABS := ["Today", "Week", "Month", "Tasks", "Focus", "More"]
+const TABS := ["Today", "Calendar", "Tasks", "Habits", "Focus", "More"]
+const KTheme := preload("res://ui/kwezt_theme.gd")
+const TaskEditor := preload("res://ui/task_editor.gd")
+const Guide := preload("res://ui/guide.gd")
+const ADD_HINT := "Add a task: Dentist @fri @14:00 ^1h #medium"
 const WEEKDAY_NAMES := ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 const MONTH_NAMES := ["January", "February", "March", "April", "May", "June", "July",
 	"August", "September", "October", "November", "December"]
@@ -28,6 +32,9 @@ var tab := 0
 var week_shift := 0
 var month_shift := 0
 var month_selected := ""
+var cal_mode := "week"           # Calendar tab: "week" or "month"
+var chips_flow: HFlowContainer   # what the quick-add line means, word by word (coloured)
+var suggest_flow: HFlowContainer # tap-to-complete suggestions for the word being typed
 
 var balance_label: Label
 var add_field: LineEdit
@@ -61,6 +68,7 @@ var cal_status := {}
 
 
 func _ready() -> void:
+	get_tree().quit_on_go_back = false
 	if Engine.has_singleton("KweztNative"):
 		native = Engine.get_singleton("KweztNative")
 	_open_core()
@@ -72,6 +80,14 @@ func _ready() -> void:
 
 
 func _notification(what: int) -> void:
+	# Android back button: close the editor or guide first; only quit from the main screen.
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		var overlays := get_tree().get_nodes_in_group("kwezt_overlay")
+		if overlays.is_empty():
+			get_tree().quit()
+		else:
+			(overlays[-1] as Node).queue_free()
+		return
 	if what == NOTIFICATION_APPLICATION_FOCUS_IN or what == NOTIFICATION_APPLICATION_RESUMED:
 		if content:
 			_import_inbox()
@@ -99,9 +115,7 @@ func _call(json_text: String) -> Dictionary:
 # ------------------------------------------------------------------ layout
 
 func _build_ui() -> void:
-	var t := Theme.new()
-	t.default_font_size = 20
-	theme = t
+	theme = KTheme.build()
 
 	var bg := ColorRect.new()
 	bg.color = BG
@@ -130,19 +144,37 @@ func _build_ui() -> void:
 	balance_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	balance_label.tooltip_text = "Favor you can spend, Debt you owe. Finish tasks to earn Favor."
 	balance_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	balance_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(balance_label)
+	var help := _button("?", "Guide: how dates, times, repeats, reminders, habits and Favor work.", _open_guide)
+	help.custom_minimum_size = Vector2(48, 48)
+	head.add_child(help)
 
 	var add_row := HBoxContainer.new()
 	add_row.add_theme_constant_override("separation", 8)
 	top_col.add_child(add_row)
 	add_field = LineEdit.new()
-	add_field.placeholder_text = "Add a task: Dentist @fri @14:00 ^1h #medium"
-	add_field.tooltip_text = "@fri @14:00 due day and time · *weekly repeat · ^1h reminder · #hard grade · ~30m estimate · +Home project"
+	add_field.placeholder_text = ADD_HINT
+	add_field.tooltip_text = "@fri or @24.12 day · @14:00 time · *weekly repeat · ^1h reminder · #hard difficulty · !1 urgent · ~30m length. Tap ? for the guide."
 	add_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_field.custom_minimum_size = Vector2(0, 48)
 	add_field.text_submitted.connect(func(_t): _on_add())
+	add_field.text_changed.connect(_on_add_text)
 	add_row.add_child(add_field)
 	add_row.add_child(_button("Add", "Add the task (or press Enter).", _on_add))
+	var more := _button("⋯", "More options: pick day, time, repeat, reminder, difficulty and importance with buttons.", func(): _open_editor({}, _preset_from_line()))
+	more.custom_minimum_size = Vector2(52, 48)
+	add_row.add_child(more)
+
+	chips_flow = HFlowContainer.new()
+	chips_flow.add_theme_constant_override("h_separation", 6)
+	chips_flow.add_theme_constant_override("v_separation", 6)
+	top_col.add_child(chips_flow)
+	suggest_flow = HFlowContainer.new()
+	suggest_flow.add_theme_constant_override("h_separation", 6)
+	suggest_flow.add_theme_constant_override("v_separation", 6)
+	top_col.add_child(suggest_flow)
+	_on_add_text("")
 
 	tab_bar = HBoxContainer.new()
 	tab_bar.add_theme_constant_override("separation", 4)
@@ -199,10 +231,10 @@ func _build_ui() -> void:
 
 
 func _tab_tip(i: int) -> String:
-	return ["Overdue tasks and today's tasks. Tap the box to finish one.",
-		"This week day by day.",
-		"The month at a glance. Tap a day to see its tasks.",
+	return ["Overdue tasks and today's tasks. Tap the circle to finish one.",
+		"Your week day by day, or the month at a glance.",
 		"Every open task, with or without a date.",
+		"Habits: things you repeat, with streaks and reminders.",
 		"A focus (pomodoro) timer: 25 minutes of focus, 5 minutes of break.",
 		"Phone calendar, widget look, start-up time, quick-capture time and the quick-capture inbox."][i]
 
@@ -225,9 +257,9 @@ func _refresh() -> void:
 	else:
 		match tab:
 			0: _build_today()
-			1: _build_week()
-			2: _build_month()
-			3: _build_tasks()
+			1: _build_calendar()
+			2: _build_tasks()
+			3: _build_habits()
 			4: _build_focus()
 			5: _build_stats()
 	# Touch scrolling: ScrollContainer only sees a finger drag if nothing above it stops the
@@ -274,6 +306,7 @@ func _on_add() -> void:
 		_flash(str(r.get("error", "Could not add the task")), BAD)
 		return
 	add_field.text = ""
+	_on_add_text("")
 	var unclear: Array = r.get("unclear", [])
 	var task: Dictionary = r.get("task", {})
 	var msg := "Added: %s" % task.get("title", "")
@@ -295,46 +328,24 @@ func _finish(id: String) -> void:
 	_refresh()
 
 
-func _delete(id: String, title: String) -> void:
-	var dlg := ConfirmationDialog.new()
-	dlg.dialog_text = "Delete \"%s\"? Favor and Debt it already earned stay." % title
-	dlg.ok_button_text = "Delete"
-	dlg.confirmed.connect(func():
-		core.delete(id)
-		_refresh()
-		dlg.queue_free())
-	dlg.canceled.connect(dlg.queue_free)
-	add_child(dlg)
-	dlg.popup_centered()
-
-
 func _edit(task: Dictionary) -> void:
-	var dlg := AcceptDialog.new()
-	dlg.title = "Change task"
-	dlg.ok_button_text = "Save"
-	var col := VBoxContainer.new()
-	col.add_child(_label(task.get("title", ""), GOLD, 20))
-	col.add_child(_label("Type only what changes: a new name, @mon @15:00, *weekly, ^1h, #hard", MUTED, 15))
-	var field := LineEdit.new()
-	field.custom_minimum_size = Vector2(420, 48)
-	col.add_child(field)
-	var clear := CheckBox.new()
-	clear.text = "Remove date, time, repeat and reminders"
-	col.add_child(clear)
-	dlg.add_child(col)
-	dlg.confirmed.connect(func():
-		if clear.button_pressed:
-			core.clear_schedule(task["id"])
-		if not field.text.strip_edges().is_empty():
-			var r := _call(core.edit(task["id"], field.text))
-			if not r.get("ok", false):
-				_flash(str(r.get("error", "")), BAD)
-		_refresh()
-		dlg.queue_free())
-	dlg.canceled.connect(dlg.queue_free)
-	add_child(dlg)
-	dlg.popup_centered()
-	field.grab_focus()
+	_open_editor(task, {})
+
+
+## The editor overlay (buttons for every option). preset: fields to start a new task with.
+func _open_editor(task: Dictionary, preset: Dictionary) -> void:
+	if core == null:
+		return
+	var ed: Control = TaskEditor.new()
+	ed.add_to_group("kwezt_overlay")
+	add_child(ed)
+	ed.open(core, task, preset)
+	ed.saved.connect(func(msg):
+		if task.is_empty():
+			add_field.text = ""
+			_on_add_text("")
+		_flash(msg, GOOD)
+		_refresh())
 
 
 func _task_row(parent: Control, task: Dictionary, show_day := false) -> void:
@@ -354,8 +365,10 @@ func _task_row(parent: Control, task: Dictionary, show_day := false) -> void:
 		bits.append(_nice_day(task["next_day"]))
 	if task.get("due_time") != null:
 		bits.append(task["due_time"])
-	if task.get("repeating", false):
-		bits.append("repeats")
+	if task.get("habit", false):
+		bits.append("habit · streak %d" % int(task.get("streak", 0)))
+	elif task.get("repeat_text") != null:
+		bits.append(str(task["repeat_text"]))
 	if not (task.get("reminders", []) as Array).is_empty():
 		bits.append("reminder")
 	var worth := "+%d" % int(task.get("favor", 0))
@@ -365,8 +378,9 @@ func _task_row(parent: Control, task: Dictionary, show_day := false) -> void:
 	if int(task.get("overdue", 0)) > 0:
 		bits.append("overdue: half Favor, Debt back")
 	col.add_child(_label(" · ".join(bits), BAD if int(task.get("overdue", 0)) > 0 else MUTED, 15))
-	row.add_child(_button("✎", "Change this task.", _edit.bind(task)))
-	row.add_child(_button("✕", "Delete this task.", _delete.bind(task["id"], task.get("title", ""))))
+	var edit := _button("✎", "Change or delete this task: day, time, repeat, reminder, difficulty, importance.", _edit.bind(task))
+	edit.custom_minimum_size = Vector2(48, 48)
+	row.add_child(edit)
 
 
 func _tasks() -> Array:
@@ -396,8 +410,8 @@ func _build_today() -> void:
 		var c := _card("Overdue", "Finish these for half Favor, and the Debt they cost comes back.")
 		for t in groups["overdue"]:
 			_task_row(c, t)
-	var c2 := _card("Today, %s" % _nice_day(today), "Tap the circle to finish a task. Dots are events from your phone calendar.")
 	var today_events := _events_on(_events(today, 1), today)
+	var c2 := _card("Today, %s" % _nice_day(today), "Tap the circle to finish a task, ✎ to change it." + (" Coloured stripes are events from your phone calendar." if not today_events.is_empty() else ""))
 	if groups["today"].is_empty() and today_events.is_empty():
 		c2.add_child(_label("Nothing due today. Add a task above, e.g. \"Water plants @today #easy\".", MUTED, 16))
 	# Events and tasks in one time line: all-day events, untimed tasks, then by time.
@@ -418,7 +432,278 @@ func _build_today() -> void:
 		for t in groups["important"]:
 			_task_row(c3, t, true)
 	if later > 0:
-		content.add_child(_label("%d more task(s) under Week and Tasks." % later, MUTED, 15))
+		content.add_child(_label("%d more task(s) under Calendar and Tasks." % later, MUTED, 15))
+
+
+func _build_calendar() -> void:
+	var seg := HBoxContainer.new()
+	seg.add_theme_constant_override("separation", 6)
+	content.add_child(seg)
+	for pair in [["Week", "week"], ["Month", "month"]]:
+		var mode: String = pair[1]
+		var b := _button(pair[0], "Show the %s." % mode, func(): cal_mode = mode; _refresh())
+		b.toggle_mode = true
+		b.button_pressed = cal_mode == mode
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		seg.add_child(b)
+	if cal_mode == "week":
+		_build_week()
+	else:
+		_build_month()
+
+
+func _build_habits() -> void:
+	var today := str(core.today())
+	var habits := []
+	for t in _tasks():
+		if t.get("habit", false):
+			habits.append(t)
+	var top := HBoxContainer.new()
+	content.add_child(top)
+	var l := _label("Habits", GOLD, 24)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(l)
+	top.add_child(_button("+ New habit", "Something you want to do regularly, with a streak and an optional daily reminder.",
+		func(): _open_editor({}, {"habit": true, "repeat": "daily", "day": today})))
+	if habits.is_empty():
+		var c := _card("No habits yet", "A habit repeats (every day, on weekdays, or days you pick) and counts your streak. Give it a time and a reminder and your phone reminds you.")
+		c.add_child(_label("Start with one of these, or tap + New habit:", TEXT, 16))
+		var flow := HFlowContainer.new()
+		flow.add_theme_constant_override("h_separation", 8)
+		flow.add_theme_constant_override("v_separation", 8)
+		c.add_child(flow)
+		for ex in [["Meditate", "07:30", 0, "easy"], ["Drink water", "", -1, "trivial"], ["Walk 30 minutes", "18:00", 0, "medium"], ["Read", "21:00", 10, "easy"]]:
+			var preset := {"habit": true, "repeat": "daily", "day": today, "title": ex[0], "time": ex[1], "reminder": ex[2], "grade": ex[3]}
+			flow.add_child(_button(ex[0], "Start a daily \"%s\" habit (you can change everything before saving)." % ex[0], func(): _open_editor({}, preset)))
+		return
+	var c := _card("Your habits", "Tap the circle when you have done it today. The streak counts the days in a row.")
+	for h in habits:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		c.add_child(row)
+		var done: bool = h.get("done_today", false)
+		var check := _button("✓" if done else "○", "Done for today." if done else "Mark as done today: +%d Favor." % int(h.get("favor", 0)), _finish.bind(h["id"]))
+		check.custom_minimum_size = Vector2(48, 48)
+		check.disabled = done
+		row.add_child(check)
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_theme_constant_override("separation", 0)
+		row.add_child(col)
+		col.add_child(_label(h.get("title", ""), MUTED if done else TEXT, 20))
+		var bits: Array[String] = []
+		if h.get("repeat_text") != null:
+			bits.append(str(h["repeat_text"]))
+		if h.get("due_time") != null:
+			bits.append("at " + str(h["due_time"]))
+		if not (h.get("reminders", []) as Array).is_empty():
+			bits.append("reminder")
+		if h.get("next_day") != null and str(h["next_day"]) > today and not done:
+			bits.append("next " + _nice_day(str(h["next_day"])))
+		col.add_child(_label(" · ".join(bits), MUTED, 15))
+		var streak := int(h.get("streak", 0))
+		var best := int(h.get("best_streak", 0))
+		var sl := _label("Streak %d%s" % [streak, "  (best %d)" % best if best > streak else ""], GOLD if streak > 0 else MUTED, 15)
+		col.add_child(sl)
+		var edit := _button("✎", "Change or delete this habit.", _edit.bind(h))
+		edit.custom_minimum_size = Vector2(48, 48)
+		row.add_child(edit)
+
+
+# ------------------------------------------------------------------ quick add: live meaning and suggestions
+
+## Called on every keystroke: colours each recognised word and suggests how to finish the
+## word being typed.
+func _on_add_text(text: String) -> void:
+	if chips_flow == null:
+		return
+	for c in chips_flow.get_children():
+		c.queue_free()
+	for c in suggest_flow.get_children():
+		c.queue_free()
+	if text.strip_edges().is_empty():
+		chips_flow.add_child(_label("Markers: @ day or time · * repeat · ^ reminder · # difficulty · ! importance. Tap ⋯ for buttons, ? for help.", MUTED, 14))
+		return
+	if core == null:
+		return
+	var r := _call(core.explain(text))
+	var tokens: Array = r.get("tokens", [])
+	var title_words: Array[String] = []
+	var kinds := {}
+	var typing_last := not text.ends_with(" ")
+	for i in tokens.size():
+		var tok: Dictionary = tokens[i]
+		# The word still being typed is not an error yet (suggestions below help finish it).
+		if typing_last and i == tokens.size() - 1 and not tok["ok"]:
+			continue
+		if tok["kind"] == "title":
+			title_words.append(tok["text"])
+			continue
+		kinds[tok["kind"]] = true
+		var col: Color = KTheme.TOKEN_COLORS.get(tok["kind"], MUTED) if tok["ok"] else BAD
+		chips_flow.add_child(_token_chip(tok["text"], tok["meaning"], col))
+	if not title_words.is_empty():
+		chips_flow.add_child(_token_chip("Name", " ".join(title_words), TEXT))
+		chips_flow.move_child(chips_flow.get_child(chips_flow.get_child_count() - 1), 0)
+	# Suggestions for the word being typed, or the next marker after a space.
+	var last := "" if text.ends_with(" ") else text.split(" ")[-1]
+	var sugg: Array = _suggestions(last) if not last.is_empty() else _starters(kinds)
+	for sg in sugg:
+		var b := _button(sg[1], "Tap to use %s" % sg[0], _apply_suggestion.bind(sg[0]))
+		b.custom_minimum_size = Vector2(0, 40)
+		b.add_theme_font_size_override("font_size", 15)
+		suggest_flow.add_child(b)
+
+
+func _token_chip(word: String, meaning: String, col: Color) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", KTheme.box(Color(col, 0.18), 10, Color(col, 0.7), 1, 10, 4))
+	p.mouse_filter = Control.MOUSE_FILTER_PASS
+	var l := _label("%s  %s" % [word, meaning] if not meaning.is_empty() else word, col.lerp(TEXT, 0.25), 15)
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	p.add_child(l)
+	return p
+
+
+## [inserted word, button text] for the word being typed.
+func _suggestions(word: String) -> Array:
+	var m := word.substr(0, 1)
+	var rest := word.substr(1).to_lower()
+	var cands := []
+	match m:
+		"@":
+			if rest.is_valid_int() and rest.length() <= 2 and int(rest) < 24:
+				cands = [["@%s:00" % rest, "@%s:00  time" % rest], ["@%s:30" % rest, "@%s:30  time" % rest]]
+				if int(rest) >= 1 and int(rest) <= 31:
+					cands.append(["@%s.%d" % [rest, int(Time.get_datetime_dict_from_system()["month"])], "@%s.%d  date (day.month)" % [rest, int(Time.get_datetime_dict_from_system()["month"])]])
+			else:
+				for c in [["today", "today"], ["tomorrow", "tomorrow"], ["mon", "Monday"], ["tue", "Tuesday"], ["wed", "Wednesday"],
+						["thu", "Thursday"], ["fri", "Friday"], ["sat", "Saturday"], ["sun", "Sunday"], ["+1w", "in a week"],
+						["9:00", "9:00"], ["12:00", "12:00"], ["18:00", "18:00"]]:
+					if c[0].begins_with(rest) or (c[1].to_lower().begins_with(rest) and not rest.is_empty()):
+						cands.append(["@" + c[0], "@%s  %s" % [c[0], c[1]] if c[0] != c[1] else "@" + c[0]])
+		"*":
+			for c in [["daily", "every day"], ["weekdays", "Mon to Fri"], ["weekly", "every week"], ["2w", "every 2 weeks"],
+					["monthly", "every month"], ["mon,thu", "Mon and Thu"], ["yearly", "every year"]]:
+				if c[0].begins_with(rest):
+					cands.append(["*" + c[0], "*%s  %s" % c])
+		"^":
+			for c in [["0", "at the time"], ["10m", "10 min before"], ["1h", "1 h before"], ["1d", "1 day before"]]:
+				if c[0].begins_with(rest):
+					cands.append(["^" + c[0], "^%s  %s" % c])
+		"#":
+			for g in ["trivial", "easy", "medium", "hard", "epic"]:
+				if g.begins_with(rest):
+					cands.append(["#" + g, "#" + g])
+		"!":
+			for c in [["1", "urgent"], ["2", "important"], ["3", "normal"], ["4", "low"]]:
+				if c[0].begins_with(rest):
+					cands.append(["!" + c[0], "!%s  %s" % c])
+		"~":
+			for c in [["15m", "15 min"], ["30m", "30 min"], ["1h", "1 hour"], ["2h", "2 hours"]]:
+				if c[0].begins_with(rest):
+					cands.append(["~" + c[0], "~%s  %s" % c])
+	if cands.size() == 1 and cands[0][0] == word:
+		return []
+	return cands
+
+
+## After a space: one starter per kind of detail not added yet.
+func _starters(kinds: Dictionary) -> Array:
+	var out := []
+	if not kinds.has("day"):
+		out.append(["@today", "+ day: @today"])
+		out.append(["@tomorrow", "@tomorrow"])
+	if not kinds.has("time"):
+		out.append(["@18:00", "+ time: @18:00"])
+	if not kinds.has("repeat"):
+		out.append(["*daily", "+ repeat: *daily"])
+	if not kinds.has("remind"):
+		out.append(["^1h", "+ reminder: ^1h"])
+	if not kinds.has("grade"):
+		out.append(["#medium", "+ difficulty: #medium"])
+	if not kinds.has("priority"):
+		out.append(["!1", "+ urgent: !1"])
+	return out
+
+
+func _apply_suggestion(word: String) -> void:
+	var text := add_field.text
+	if not text.ends_with(" ") and not text.is_empty():
+		var cut := text.rfind(" ")
+		text = text.substr(0, cut + 1) if cut >= 0 else ""
+	add_field.text = text + word + " "
+	add_field.caret_column = add_field.text.length()
+	add_field.grab_focus()
+	_on_add_text(add_field.text)
+
+
+## What the quick-add line says so far, as editor fields (so ⋯ keeps what you typed).
+func _preset_from_line() -> Dictionary:
+	var out := {}
+	if core == null or add_field.text.strip_edges().is_empty():
+		return out
+	var words: Array[String] = []
+	for tok in _call(core.explain(add_field.text)).get("tokens", []):
+		if not tok["ok"]:
+			continue
+		var v: String = tok.get("value", "")
+		match tok["kind"]:
+			"title": words.append(tok["text"])
+			"day": out["day"] = v
+			"time": out["time"] = v
+			"repeat": out["repeat"] = v
+			"remind": out["reminder"] = int(v)
+			"grade": out["grade"] = v
+			"priority": out["priority"] = int(v)
+			"estimate": out["estimate"] = int(v)
+	out["title"] = " ".join(words)
+	return out
+
+
+# ------------------------------------------------------------------ guide
+
+func _open_guide() -> void:
+	var layer := Control.new()
+	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_to_group("kwezt_overlay")
+	add_child(layer)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.55)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(dim)
+	var frame := MarginContainer.new()
+	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for side in ["left", "right", "top", "bottom"]:
+		frame.add_theme_constant_override("margin_" + side, 10)
+	layer.add_child(frame)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", KTheme.box(BG, 18, KTheme.LINE, 1, 16, 16))
+	frame.add_child(panel)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 10)
+	panel.add_child(col)
+	var head := HBoxContainer.new()
+	col.add_child(head)
+	var t := _label("Guide", GOLD, 26)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(t)
+	head.add_child(_button("Close", "Back to the app.", layer.queue_free))
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	col.add_child(sc)
+	var r := RichTextLabel.new()
+	r.bbcode_enabled = true
+	r.fit_content = true
+	r.scroll_active = false
+	r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	r.add_theme_color_override("default_color", TEXT)
+	r.add_theme_font_size_override("normal_font_size", 18)
+	r.add_theme_font_size_override("bold_font_size", 18)
+	r.text = Guide.bbcode()
+	r.mouse_filter = Control.MOUSE_FILTER_PASS
+	sc.add_child(r)
 
 
 func _build_week() -> void:
@@ -547,6 +832,8 @@ func _build_focus() -> void:
 
 
 func _build_stats() -> void:
+	var g := _card("Guide", "How days, times, repeats, reminders, habits, Favor and Debt work, with examples.")
+	g.add_child(_button("Open the guide", "Every marker and rule on one page.", _open_guide))
 	if native != null and native.has_method("calendarStatus"):
 		_build_calendar_settings()
 	var cd := _card("Your devices", "Your phone and computers on the same Wi-Fi keep each other up to date. Pair once with a code.")

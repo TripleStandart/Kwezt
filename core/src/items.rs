@@ -55,6 +55,8 @@ pub struct Task {
     pub reminders: Vec<u32>,
     pub repeat: Option<Repeat>,
     pub grade_override: Option<String>,
+    /// A habit: a repeating task shown under Habits with its streak.
+    pub habit: bool,
     pub deleted: bool,
     pub created_ms: i64,
     /// Finished occurrences: occurrence key (`once` or the open day) -> finish time.
@@ -146,6 +148,25 @@ impl Task {
         self.occurrences(today + Duration::days(1), today + Duration::days(800)).into_iter().next()
     }
 
+    /// Habit streak: (current, best). Counts finished occurrences in a row up to today; an
+    /// unfinished occurrence before today breaks it, today's open one does not (yet).
+    pub fn streak(&self, today: NaiveDate) -> (u32, u32) {
+        let Some(start) = self.due_day else { return (0, 0) };
+        if self.repeat.is_none() {
+            return (0, 0);
+        }
+        let (mut cur, mut best) = (0u32, 0u32);
+        for (key, day) in self.occurrences(start.max(today - Duration::days(800)), today) {
+            if self.done.contains_key(&key) {
+                cur += 1;
+                best = best.max(cur);
+            } else if day < today {
+                cur = 0;
+            }
+        }
+        (cur, best)
+    }
+
     /// When the task (occurrence on `day`) is due as a wall-clock time.
     pub fn due_at(&self, day: NaiveDate) -> NaiveDateTime {
         let (h, m) = DEFAULT_REMIND_AT;
@@ -169,6 +190,7 @@ fn apply(t: &mut Task, key: &str, v: &Value) {
         "repeat" => t.repeat = serde_json::from_value(v.clone()).ok(),
         "grade_override" => t.grade_override = s(),
         "deleted" => t.deleted = v.as_bool().unwrap_or(false),
+        "habit" => t.habit = v.as_bool().unwrap_or(false),
         _ => {}
     }
 }
@@ -234,6 +256,20 @@ pub fn resolve_day(word: &str, today: NaiveDate) -> Option<NaiveDate> {
     }
     if let Ok(d) = NaiveDate::parse_from_str(&format!("{}-{w}", today.year()), "%Y-%m-%d") {
         return Some(if d < today { NaiveDate::from_ymd_opt(d.year() + 1, d.month(), d.day()).unwrap_or(d) } else { d });
+    }
+    // Day first, as written in most of Europe: 24.12, 24.12.2026, 24/12.
+    for sep in ['.', '/'] {
+        let parts: Vec<&str> = w.trim_end_matches(sep).split(sep).collect();
+        if (parts.len() == 2 || parts.len() == 3) && parts.iter().all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit())) {
+            let (d, m) = (parts[0].parse::<u32>().ok()?, parts[1].parse::<u32>().ok()?);
+            if parts.len() == 3 {
+                let y: i32 = parts[2].parse().ok()?;
+                let y = if y < 100 { 2000 + y } else { y };
+                return NaiveDate::from_ymd_opt(y, m, d);
+            }
+            let this = NaiveDate::from_ymd_opt(today.year(), m, d)?;
+            return Some(if this < today { NaiveDate::from_ymd_opt(today.year() + 1, m, d).unwrap_or(this) } else { this });
+        }
     }
     if let Some(rest) = w.strip_prefix('+') {
         let (num, unit) = rest.split_at(rest.find(|c: char| !c.is_ascii_digit()).unwrap_or(rest.len()));
@@ -787,10 +823,157 @@ mod tests {
     }
 
     #[test]
+    fn habit_streaks() {
+        let mut ev = Vec::new();
+        let id = add(&mut ev, "Meditate @2026-11-28 *daily", 0);
+        for d in ["2026-11-28", "2026-11-29", "2026-11-30", "2026-12-02"] {
+            ev.push(Event::with_id(format!("kw:done:{id}:{d}"), "dev", 1, EventKind::TaskDone {
+                title: "Meditate".into(), grade: "easy".into(), favor: 10, source: Some(format!("{SOURCE_PREFIX}{id}")),
+            }));
+        }
+        let t = &tasks(&ev)[0];
+        assert_eq!(t.streak(day(TODAY)), (1, 3));
+        // Today still open does not break yesterday's run.
+        let t2 = &tasks(&ev[..4])[0]; // done 28, 29, 30; 1 Dec missed
+        assert_eq!(t2.streak(day("2026-11-30")), (3, 3));
+    }
+
+    #[test]
+    fn explains_tokens() {
+        let toks = explain("Dentist @fri @14:00 ^1h #medium #work !1 ~30m *weekly @blub", day(TODAY));
+        let kinds: Vec<(&str, bool)> = toks.iter().map(|t| (t.kind, t.ok)).collect();
+        assert_eq!(kinds, [("title", true), ("day", true), ("time", true), ("remind", true), ("grade", true), ("tag", true),
+            ("priority", true), ("estimate", true), ("repeat", true), ("day", false)]);
+        assert_eq!(toks[1].meaning, "Fri 4 Dec");
+        assert_eq!(toks[3].meaning, "remind 1 h before");
+        assert_eq!(toks[8].meaning, "every week");
+        assert_eq!(explain("x @tomorrow", day(TODAY))[1].meaning, "tomorrow (Thu 3 Dec)");
+        assert_eq!(resolve_day("24.12", day(TODAY)), Some(day("2026-12-24")));
+        assert_eq!(resolve_day("3.1.", day(TODAY)), Some(day("2027-01-03")));
+        assert_eq!(resolve_day("1/2/2027", day(TODAY)), Some(day("2027-02-01")));
+        assert_eq!(resolve_day("12-24", day(TODAY)), Some(day("2026-12-24")));
+    }
+
+    #[test]
     fn untimed_reminders_use_nine_am() {
         let mut ev = Vec::new();
         add(&mut ev, "Pay rent @tomorrow ^0", 0);
         let n = next_reminder(&tasks(&ev), at("2026-12-02 20:00")).unwrap();
         assert_eq!(n.fire_at, at("2026-12-03 09:00"));
+    }
+}
+
+
+/// Repeat in plain words: "every day", "every 2 weeks", "Mon, Thu", "every week after done".
+pub fn describe_repeat(r: &Repeat) -> String {
+    let unit = match r.unit {
+        Unit::Day => "day",
+        Unit::Week => "week",
+        Unit::Month => "month",
+        Unit::Year => "year",
+    };
+    let mut s = if !r.on.is_empty() {
+        let days: Vec<String> = r.on.iter().map(|d| {
+            let mut c = d.chars();
+            c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+        }).collect();
+        if r.on.len() == 5 && ["mon", "tue", "wed", "thu", "fri"].iter().all(|d| r.on.iter().any(|x| x == d)) {
+            "every weekday".to_string()
+        } else {
+            format!("every {}", days.join(", "))
+        }
+    } else if r.n == 1 {
+        format!("every {unit}")
+    } else {
+        format!("every {} {unit}s", r.n)
+    };
+    if r.after_done {
+        s.push_str(" after done");
+    }
+    s
+}
+
+/// One word of a quick-capture line, as the app shows it: what it means, or that it was not
+/// understood. `kind` is title, day, time, repeat, remind, grade, tag, priority, estimate,
+/// project or unknown.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Token {
+    pub text: String,
+    pub kind: &'static str,
+    pub ok: bool,
+    pub meaning: String,
+    /// Machine value for the editor: ISO day, HH:MM, repeat word, minutes, grade, priority.
+    pub value: String,
+}
+
+pub const GRADE_WORDS: [&str; 5] = ["trivial", "easy", "medium", "hard", "epic"];
+
+/// Explains every word of a capture line (used for live colouring while typing).
+pub fn explain(line: &str, today: NaiveDate) -> Vec<Token> {
+    let mut out = Vec::new();
+    for tok in line.split_whitespace() {
+        let first = tok.chars().next().unwrap_or(' ');
+        let rest: String = tok.chars().skip(1).collect();
+        let mk = |kind: &'static str, ok: bool, meaning: String| Token { text: tok.to_string(), kind, ok, meaning, value: String::new() };
+        let val = |mut t: Token, v: String| { t.value = v; t };
+        let t = match first {
+            '@' if capture::is_clock(&rest) => {
+                let v = NaiveTime::parse_from_str(&rest, "%H:%M").map(|t| t.format("%H:%M").to_string()).unwrap_or_default();
+                val(mk("time", true, format!("at {v}")), v)
+            }
+            '@' if !rest.is_empty() => match resolve_day(&rest, today) {
+                Some(d) => val(mk("day", true, nice_day(d, today)), d.format("%Y-%m-%d").to_string()),
+                None => mk("day", false, "day not understood: try @today, @fri, @24.12 or @+3d".into()),
+            },
+            '*' if rest.len() > 1 => match parse_repeat(&rest.to_lowercase()) {
+                Some(r) => val(mk("repeat", true, describe_repeat(&r)), rest.to_lowercase()),
+                None => mk("repeat", false, "repeat not understood: try *daily, *weekly or *mon,thu".into()),
+            },
+            '^' if !rest.is_empty() => match capture::parse_offset(&rest.to_lowercase()) {
+                Some(0) => val(mk("remind", true, "remind at the time".into()), "0".into()),
+                Some(m) => val(mk("remind", true, format!("remind {} before", nice_minutes(m))), m.to_string()),
+                None => mk("remind", false, "reminder not understood: try ^0, ^15m or ^1h".into()),
+            },
+            '#' if !rest.is_empty() => {
+                let w = rest.to_lowercase();
+                if GRADE_WORDS.contains(&w.as_str()) {
+                    val(mk("grade", true, format!("difficulty {w}")), w.clone())
+                } else {
+                    mk("tag", true, format!("tag {w}"))
+                }
+            }
+            '!' => match rest.parse::<u8>() {
+                Ok(p @ 1..=4) => val(mk("priority", true, ["urgent", "important", "normal", "low"][(p - 1) as usize].to_string()), p.to_string()),
+                _ => mk("priority", false, "importance not understood: try !1 (urgent) to !4 (low)".into()),
+            },
+            '~' => match capture::parse_duration(&rest) {
+                Some(m) => val(mk("estimate", true, format!("takes about {}", nice_minutes(m))), m.to_string()),
+                None => mk("estimate", false, "time estimate not understood: try ~30m or ~2h".into()),
+            },
+            '+' if rest.len() > 0 => mk("project", true, format!("project {rest}")),
+            _ => mk("title", true, String::new()),
+        };
+        out.push(t);
+    }
+    out
+}
+
+fn nice_minutes(m: u32) -> String {
+    match m {
+        m if m >= 1440 && m % 1440 == 0 => { let d = m / 1440; if d == 1 { "1 day".into() } else { format!("{d} days") } }
+        m if m >= 60 && m % 60 == 0 => format!("{} h", m / 60),
+        m if m >= 60 => format!("{} h {} min", m / 60, m % 60),
+        m => format!("{m} min"),
+    }
+}
+
+fn nice_day(d: NaiveDate, today: NaiveDate) -> String {
+    let rel = (d - today).num_days();
+    let name = d.format("%a %-d %b").to_string();
+    match rel {
+        0 => format!("today ({name})"),
+        1 => format!("tomorrow ({name})"),
+        -1 => format!("yesterday ({name})"),
+        _ => name,
     }
 }
