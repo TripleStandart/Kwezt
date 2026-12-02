@@ -1,0 +1,43 @@
+extends RefCounted
+## The Guide: every rule and every marker on one page, with examples. Shown from the "?"
+## button and from More. Text in BBCode for a RichTextLabel.
+
+const SECTIONS := [
+	["Adding a task", """Type a task in the box at the top and press [b]Add[/b] (or Enter). Plain words are the name. Words that start with a marker add details. Under the box you see each marker in colour with what Kwezt understood, so you know right away. Tap a suggestion to finish a word.
+
+Prefer buttons? Tap [b]⋯[/b] next to Add (or ✎ on any task). The editor has buttons for every option and shows the typed form at the bottom, so you learn the markers as you go."""],
+	["Day: @", """[color=#5aa9ff]@today[/color]  [color=#5aa9ff]@tomorrow[/color] (or @tom)
+[color=#5aa9ff]@mon[/color] … [color=#5aa9ff]@sun[/color]  the next such day (today counts)
+[color=#5aa9ff]@24.12[/color]  24 December (day first). Also [color=#5aa9ff]@24.12.2027[/color], [color=#5aa9ff]@24/12[/color] or [color=#5aa9ff]@2026-12-24[/color]
+[color=#5aa9ff]@+3d[/color]  in 3 days, [color=#5aa9ff]@+2w[/color] in 2 weeks, [color=#5aa9ff]@+1m[/color] in a month
+Kwezt days start at 4 AM, so 1 AM still counts as yesterday."""],
+	["Time: @ with a clock", """[color=#5aa9ff]@14:00[/color]  [color=#5aa9ff]@9:30[/color]  24-hour clock. A time without a day means today.
+Example: [b]Dentist @fri @14:00[/b]"""],
+	["Repeat: *", """[color=#b48cff]*daily[/color]  [color=#b48cff]*weekdays[/color] (Mon to Fri)  [color=#b48cff]*weekly[/color]  [color=#b48cff]*monthly[/color]  [color=#b48cff]*yearly[/color]
+[color=#b48cff]*2d[/color] every 2 days, [color=#b48cff]*3w[/color] every 3 weeks
+[color=#b48cff]*mon,thu[/color]  on those weekdays
+[color=#b48cff]*after-weekly[/color]  a week after you last finished it
+Example: [b]Bins out @mon *weekly[/b]"""],
+	["Reminder: ^", """[color=#ffb35a]^0[/color] at the time, [color=#ffb35a]^15m[/color] 15 minutes before, [color=#ffb35a]^1h[/color] an hour before, [color=#ffb35a]^1d[/color] a day before.
+Without a time the reminder counts from 9:00. On the phone it is a notification, also when Kwezt is closed."""],
+	["Difficulty: #", """[color=#7bd88f]#trivial[/color]  [color=#7bd88f]#easy[/color]  [color=#7bd88f]#medium[/color]  [color=#7bd88f]#hard[/color]  [color=#7bd88f]#epic[/color]
+Harder pays more Favor, and a missed graded task adds Debt. No difficulty = easy, and it never costs Debt. Any other #word is a tag."""],
+	["Importance and length: ! and ~", """[color=#ff7a7a]!1[/color] urgent, [color=#ff7a7a]!2[/color] important, !3 normal, !4 low. Urgent and important tasks go to the top and pay a bit more.
+[color=#4fd1c5]~30m[/color]  [color=#4fd1c5]~2h[/color]  how long it takes; longer tasks pay more.
+[color=#e58fd6]+Home[/color]  a project."""],
+	["Habits", """A habit is a task that repeats and counts your streak. Open [b]Habits[/b] and tap [b]New habit[/b], or tick "Track as a habit" in the editor. Give it a time and a reminder (for example 07:30, at the time) and your phone reminds you every day.
+The streak grows by one each time you finish it on its day, and a missed day starts it again."""],
+	["Favor and Debt", """Finishing a task earns [color=#f2b84b]Favor[/color]: 10 × difficulty × length × importance. A graded task still open when its day ends adds Debt the next day. Finishing it late pays half and gives the Debt back.
+Spend Favor on rewards and game time; too much Debt locks games until you catch up."""],
+	["Screens and widgets", """[b]Today[/b]: overdue first, then today (your phone calendar too, when switched on), then important.
+[b]Calendar[/b]: week or month. [b]Tasks[/b]: everything open. [b]Focus[/b]: a 25/5 timer.
+[b]More[/b]: phone calendar, widget colours and corners, your devices, start-up times.
+Home-screen widgets (long-press the home screen, Widgets, Kwezt): quick capture, today, up next, week, month, inbox."""],
+]
+
+
+static func bbcode() -> String:
+	var out := ""
+	for s in SECTIONS:
+		out += "[font_size=22][color=#f2b84b]%s[/color][/font_size]\n%s\n\n" % [s[0], s[1]]
+	return out

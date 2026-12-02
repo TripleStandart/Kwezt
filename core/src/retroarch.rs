@@ -167,7 +167,9 @@ impl RetroArch {
         s.send_to(cmd.as_bytes(), self.addr)?;
         let mut buf = [0u8; 4096];
         let (n, _) = s.recv_from(&mut buf).map_err(|e| match e.kind() {
-            io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut => io::Error::new(
+            // Windows reports "nothing listens on that port" (ICMP port unreachable) as
+            // ConnectionReset (error 10054): same meaning as no answer.
+            io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut | io::ErrorKind::ConnectionReset => io::Error::new(
                 io::ErrorKind::TimedOut,
                 "RetroArch did not answer: is it running, with Settings > Network > Network Commands on?",
             ),

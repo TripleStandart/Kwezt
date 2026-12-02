@@ -47,7 +47,8 @@ cleanup() {
 }
 trap cleanup EXIT
 W=""
-for _ in $(seq 40); do "$G" status > "$T/out" 2>&1 && break; sleep 0.5; done
+# Up to 60 s: RetroArch on a CI runner can be slow to start (it passed in 20 s most times).
+for _ in $(seq 120); do "$G" status > "$T/out" 2>&1 && break; sleep 0.5; done
 cat "$T/out"
 grep -q "Game: kwezt-test" "$T/out" || fail "status shows the game"
 grep -q "Memory boons work" "$T/out" || fail "memory boons available"

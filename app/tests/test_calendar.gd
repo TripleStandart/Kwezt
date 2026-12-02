@@ -43,13 +43,15 @@ func _run() -> void:
 	var fake := FakeNative.new()
 	fake.today = str(main.core.today())
 	main.native = fake
-	for i in [0, 1, 2]:
-		main._show_tab(i)
+	for view in [[0, "week"], [1, "week"], [1, "month"]]:
+		main.cal_mode = view[1]
+		main._show_tab(view[0])
 		await process_frame
+		var name: String = main.TABS[view[0]] + ("" if view[0] == 0 else " " + view[1])
 		if not _has_text(main.content, "Team call"):
-			failures.append("event missing on %s" % main.TABS[i])
+			failures.append("event missing on %s" % name)
 		if not _has_text(main.content, "Birthday Ana"):
-			failures.append("all-day event missing on %s" % main.TABS[i])
+			failures.append("all-day event missing on %s" % name)
 	main._show_tab(5)
 	await process_frame
 	if not _has_text(main.content, "Phone calendar"):

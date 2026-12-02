@@ -1,10 +1,18 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
-**New in 0.8.1:** games no longer pay Favor. Favor only comes from your tasks and habits, so
+**New in 0.9.1:** games no longer pay Favor. Favor only comes from your tasks and habits, so
 Steam achievements and RetroAchievements unlocks earn nothing any more (the old bonus stays as a test
 mode for development, off by default). Everything else about games stays: banners, the overlay, the
 launcher gate, playtime and RetroArch boons you buy with Favor you earned from tasks.
+
+**In 0.9.0:** a friendlier app. Kwezt has its own look now instead of the plain Godot style.
+Tap ✎ on any task (or **⋯** next to Add) for an editor with buttons for the day, time, repeat,
+reminder, difficulty, importance and length, and a **Save** button (the old "Change task" window had
+none). While you type in the box at the top, each marker shows up as a coloured chip with what Kwezt
+understood (red when it did not), and suggestions finish the word for you. New **Habits** tab with
+streaks and daily reminders. A **Guide** (the **?** button) explains every marker with examples, and
+dates can now be written day first: `@24.12`. Steps under "The new editor, habits and guide" below.
 
 **In 0.8.0:** your phone's own calendar inside Kwezt (Android). Switch on **More → Phone calendar**
 and your events (Google, Samsung, or any calendar synced to the phone) show next to your tasks on the
@@ -27,13 +35,13 @@ On Android there are six widgets (quick capture, Today, Up next, Week, Month, In
 section under More for your own colours and corner rounding, and reminders that arrive as phone
 notifications even when the app is closed. Steps under "The app" and "Android widgets and reminders" below.
 
-**In 0.6.3:** a Steam achievements bonus (removed again in 0.8.1: games never pay Favor).
+**In 0.6.3:** a Steam achievements bonus (removed again in 0.9.1: games never pay Favor).
 
 **In 0.6.2:** the desktop overlay: Kwezt banners and your Favor, Debt and playtime float over
 your games (windowed or borderless) without ever taking a click. Steps under "Desktop overlay" below.
 
 **In 0.6.1:** Kwezt in RetroArch now works on Windows too (tested against real RetroArch for
-Windows). (0.6.1 also added a RetroAchievements bonus, removed in 0.8.1.)
+Windows). (0.6.1 also added a RetroAchievements bonus, removed in 0.9.1.)
 
 **In 0.6.0:** your devices sync with each other over the home network, no server or shared
 folder needed. Pair a device once with a code (`kwezt pair` on one, `kwezt join <code>` on the
@@ -195,6 +203,27 @@ Tasks you finished before step 2 never pay. Untagged tasks pay (as easy) but nev
 A task with a due day or deadline that passes while still open adds Debt the next day (days
 start at 4 AM). If "Super Productivity did not answer" appears, Super Productivity is closed or
 the REST API switch from step 1 is off.
+
+### The new editor, habits and guide (Android, also works on Linux and Windows)
+
+1. Install `kwezt-android.apk` over the old one and open Kwezt. *You see:* rounded dark buttons with gold
+   highlights, and the tabs Today, Calendar, Tasks, Habits, Focus, More.
+2. Type `Dentist @fr` in the box at the top. *You see:* a chip "Name Dentist", and under it suggestion
+   buttons such as `@fri Friday`. Tap it. *You see:* the text becomes `Dentist @fri ` and a blue chip
+   says which Friday.
+3. Keep typing `@14` and tap the `@14:00 time` suggestion, then type `#med` and tap `#medium`.
+   Type `@blub ` (with a space). *You see:* a red chip "day not understood". Delete that word again.
+4. Tap **⋯**. *You see:* the editor with Dentist, Friday, 14:00 and Medium already picked. Tap
+   **1 h before** under Reminder and **Important** under Importance, then **Save**.
+   *You see:* "Added: Dentist", and the line at the bottom of the editor showed the typed form.
+5. Tap ✎ next to Dentist, tap **Tomorrow** and **Save**. *You see:* "Saved: Dentist" and the new day.
+   (This is the bug from your screenshot: changes now save.) ✎ also has **Delete** (tap it twice).
+6. Open **Habits** and tap **Meditate** under "Start with one of these". Set the time to a few minutes
+   from now with the −/+ buttons, keep "At the time", and tap **Save**. *You see:* Meditate with
+   "every day · at HH:MM · reminder · Streak 0". At that time a reminder notification arrives.
+7. Tap the circle next to Meditate. *You see:* the gold banner, and the habit shows ✓ and "Streak 1".
+8. Tap **?** at the top right. *You see:* the Guide with all markers and examples. The phone's back
+   button closes it (and the editor) instead of closing Kwezt.
 
 ### Phone calendar (Android)
 
