@@ -1,9 +1,13 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
-**New in 0.2.2:** Kwezt inside games, starting with RetroArch on Linux (`kwezt-games`, in the
+**New in 0.3.1:** Kwezt inside games, starting with RetroArch on Linux (`kwezt-games`, in the
 Linux command download). Finished quests show a banner in the running game, a missed graded quest
 pauses it for 10 seconds, and Favor buys boons that change the game. See "Kwezt in RetroArch" below.
+
+**In 0.3.0:** `kwezt sp` links Super Productivity (desktop app). Tasks you finish there earn
+Favor, overdue tagged tasks add Debt, and a late finish pays half and clears that Debt. Kwezt only
+reads from Super Productivity; it never changes your tasks. Steps below.
 
 **In 0.2.1:** the celebration banner now spans the screen instead of a thin strip, the
 cold-start median is calculated correctly, and the app has a new simple chest icon.
@@ -53,6 +57,23 @@ Do the "kwezt command" steps above first.
    again. *You see:* `Boon applied`, then `09`: the "lives" went from 3 to 9 for 10 Favor.
 
 For real games, put a boon pack (JSON) for that game in the same `boons` folder.
+
+### Super Productivity on Linux Mint (needs the kwezt command from above)
+
+1. Open Super Productivity, go to Settings > Misc and switch on **Enable local REST API**.
+   Copy the **Access Token** shown there.
+2. In a terminal run `kwezt sp connect PASTE-TOKEN-HERE`.
+   *You see:* `Connected to Super Productivity: N open task(s).`
+3. In Super Productivity add a task `Water plants`, give it the tag `hard`, and run `kwezt sp list`.
+   *You see:* `Water plants  [hard] +30 Favor, miss -18 Debt`.
+4. Tick the task done in Super Productivity, then run `kwezt sp pull`.
+   *You see:* `Quest complete: Water plants  +30 Favor` and your new balance. Running it again says
+   `Nothing new`, so nothing is ever paid twice.
+
+Tasks you finished before step 2 never pay. Untagged tasks pay (as easy) but never cost Debt.
+A task with a due day or deadline that passes while still open adds Debt the next day (days
+start at 4 AM). If "Super Productivity did not answer" appears, Super Productivity is closed or
+the REST API switch from step 1 is off.
 
 ### Android
 

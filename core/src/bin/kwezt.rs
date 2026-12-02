@@ -6,6 +6,7 @@
 use kwezt_core::capture;
 use kwezt_core::grading::{grade, Grade, Outcome, Tables};
 use kwezt_core::ledger::{balance, Event, EventKind, Ledger};
+use kwezt_core::sp;
 use kwezt_core::sync;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -33,6 +34,10 @@ Commands:
   balance                  Show Favor, Debt and XP
   log [N]                  Show the last N events (default 20)
   sync [<folder>]          Sync through a shared folder (remembered after the first time)
+  sp connect <token>       Link Super Productivity (desktop app, local REST API)
+  sp pull                  Earn Favor for tasks finished in Super Productivity, Debt for overdue ones
+  sp list                  Show open Super Productivity tasks and what each is worth
+  sp disconnect            Forget the Super Productivity link
   where                    Show where Kwezt keeps its data
   help                     Show this text
 ";
@@ -42,6 +47,22 @@ struct Config {
     device_id: String,
     #[serde(default)]
     sync_folder: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sp: Option<SpLink>,
+}
+
+/// Super Productivity link. Kept in this device's config only, never in the sync folder.
+#[derive(Serialize, Deserialize)]
+struct SpLink {
+    token: String,
+    #[serde(default = "default_sp_addr")]
+    addr: String,
+    /// Connect time: tasks finished before it are history, not rewards.
+    since_ms: i64,
+}
+
+fn default_sp_addr() -> String {
+    sp::DEFAULT_ADDR.to_string()
 }
 
 fn data_dir() -> PathBuf {
@@ -57,7 +78,7 @@ fn load_config(dir: &Path) -> Result<Config, String> {
         return serde_json::from_str(&text).map_err(|e| format!("{} is damaged: {e}", path.display()));
     }
     // First run on this device: give it a permanent id.
-    let cfg = Config { device_id: uuid::Uuid::new_v4().to_string(), sync_folder: None };
+    let cfg = Config { device_id: uuid::Uuid::new_v4().to_string(), sync_folder: None, sp: None };
     save_config(dir, &cfg)?;
     Ok(cfg)
 }
@@ -65,7 +86,97 @@ fn load_config(dir: &Path) -> Result<Config, String> {
 fn save_config(dir: &Path, cfg: &Config) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let text = serde_json::to_string_pretty(cfg).map_err(|e| e.to_string())?;
-    std::fs::write(dir.join("config.json"), text).map_err(|e| e.to_string())
+    let path = dir.join("config.json");
+    std::fs::write(&path, text).map_err(|e| e.to_string())?;
+    // The file can hold the Super Productivity token: readable by this user only.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+    }
+    Ok(())
+}
+
+/// The Kwezt day (`YYYY-MM-DD`) of a moment: days start at 04:00 local time, so a task
+/// finished at 1 AM still counts for the evening before.
+fn kwezt_day(ms: i64) -> String {
+    use chrono::{Local, TimeZone};
+    let t = Local.timestamp_millis_opt(ms).single().unwrap_or_else(Local::now) - chrono::Duration::hours(4);
+    t.format("%Y-%m-%d").to_string()
+}
+
+/// The address to reach SP at. KWEZT_SP_ADDR overrides it (used by tests).
+fn sp_addr(link: &SpLink) -> String {
+    std::env::var("KWEZT_SP_ADDR").unwrap_or_else(|_| link.addr.clone())
+}
+
+fn run_sp(rest: &[String], dir: &Path, cfg: &mut Config, ledger: &Ledger, tables: &Tables) -> Result<(), String> {
+    let sub = rest.first().map(String::as_str).unwrap_or("");
+    let not_linked = "Super Productivity is not linked yet. Run: kwezt sp connect <token>";
+    match sub {
+        "connect" => {
+            let token = rest.get(1).map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).ok_or(
+                "give the token: in Super Productivity open Settings > Misc, switch on \
+                 Enable local REST API, copy the Access Token, then run kwezt sp connect <token>",
+            )?;
+            let link = SpLink { token, addr: default_sp_addr(), since_ms: kwezt_core::ledger::now_ms() };
+            let snap = sp::fetch(&sp_addr(&link), &link.token).map_err(|e| e.to_string())?;
+            let open = snap.tasks.iter().filter(|t| !t.is_done && t.is_leaf()).count();
+            cfg.sp = Some(link);
+            save_config(dir, cfg)?;
+            println!("Connected to Super Productivity: {open} open task(s).");
+            println!("Tasks you finish from now on earn Favor; overdue ones from tomorrow on add Debt.");
+            println!("Run kwezt sp pull whenever you want to collect.");
+        }
+        "pull" => {
+            let link = cfg.sp.as_ref().ok_or(not_linked)?;
+            let snap = sp::fetch(&sp_addr(link), &link.token).map_err(|e| e.to_string())?;
+            let now = kwezt_core::ledger::now_ms();
+            let win = sp::Window { since_ms: link.since_ms, since_day: kwezt_day(link.since_ms), today: kwezt_day(now), now_ms: now };
+            let existing = ledger.events().map_err(|e| e.to_string())?;
+            let new = sp::plan(&snap, &existing, &cfg.device_id, &win, tables);
+            for e in &new {
+                ledger.append(e).map_err(|e| e.to_string())?;
+                match &e.kind {
+                    EventKind::TaskDone { title, favor, .. } => println!("Quest complete: {title}  +{favor} Favor"),
+                    EventKind::TaskMissed { title, debt, .. } if *debt > 0 => println!("Missed: {title}  +{debt} Debt"),
+                    EventKind::TaskMissed { title, .. } => println!("Missed: {title}  no Debt (untagged)"),
+                    EventKind::DebtCleared { amount, .. } => println!("  finished late: half Favor, {amount} Debt cleared"),
+                    _ => {}
+                }
+            }
+            if new.is_empty() {
+                println!("Nothing new from Super Productivity.");
+            }
+            let b = balance(&ledger.events().map_err(|e| e.to_string())?);
+            println!("Favor {}   Debt {}   XP {}", b.favor, b.debt, b.xp);
+        }
+        "list" => {
+            let link = cfg.sp.as_ref().ok_or(not_linked)?;
+            let snap = sp::fetch(&sp_addr(link), &link.token).map_err(|e| e.to_string())?;
+            let mut shown = 0;
+            for t in snap.tasks.iter().filter(|t| !t.is_done && t.is_leaf()) {
+                let item = t.to_item(&snap.tags);
+                let (Ok(done), Ok(missed)) = (grade(&item, Outcome::Done, tables), grade(&item, Outcome::Missed, tables)) else {
+                    continue;
+                };
+                let due = t.due().map(|d| format!("  due {d}")).unwrap_or_default();
+                let risk = if missed.punishable { format!(", miss -{} Debt", missed.debt) } else { String::new() };
+                println!("{}  [{}] +{} Favor{risk}{due}", t.title, done.grade, done.favor);
+                shown += 1;
+            }
+            if shown == 0 {
+                println!("No open tasks in Super Productivity.");
+            }
+        }
+        "disconnect" => {
+            cfg.sp = None;
+            save_config(dir, cfg)?;
+            println!("Super Productivity link removed. Events already earned stay in your ledger.");
+        }
+        _ => return Err("use kwezt sp connect <token>, kwezt sp pull, kwezt sp list or kwezt sp disconnect".into()),
+    }
+    Ok(())
 }
 
 fn describe(g: &Grade) -> String {
@@ -204,12 +315,17 @@ fn run(args: Vec<String>) -> Result<(), String> {
                 println!("{} unreadable line(s) skipped; they are usually files still syncing. Run sync again later.", r.skipped_lines);
             }
         }
+        "sp" => run_sp(rest, &dir, &mut cfg, &ledger, &tables)?,
         "where" => {
             println!("Data folder: {}", dir.display());
             println!("Device id:   {}", cfg.device_id);
             match &cfg.sync_folder {
                 Some(f) => println!("Sync folder: {}", f.display()),
                 None => println!("Sync folder: not set (kwezt sync <folder>)"),
+            }
+            match &cfg.sp {
+                Some(l) => println!("Super Productivity: linked at {}", l.addr),
+                None => println!("Super Productivity: not linked (kwezt sp connect <token>)"),
             }
         }
         other => return Err(format!("unknown command '{other}'. Run kwezt help")),
