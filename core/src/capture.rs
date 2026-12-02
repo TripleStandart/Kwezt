@@ -4,8 +4,13 @@
 //! - `#word`  tag (grade words like `#hard` grade the task)
 //! - `~30m`, `~2h`, `~1h30m`, `~45`  time estimate (bare number = minutes)
 //! - `!1`..`!4`  priority, 1 = most urgent
-//! - `@when`  due date, kept as typed for now (dates are resolved later)
+//! - `@when`  due day: `@today`, `@tomorrow`, `@fri`, `@2026-12-24`; a second `@14:30` sets the time
+//! - `*repeat` repeat: `*daily`, `*weekly`, `*monthly`, `*yearly`, `*2d`, `*3w`, `*mon,thu`;
+//!   `*after-1w` repeats one week after you finish it
+//! - `^before` reminder before the due time: `^15m`, `^1h`, `^1d`, `^0` (at the due time); several allowed
 //! - `+Name`  project
+//!
+//! Day words are resolved to dates by [`crate::items`], which knows today's date.
 //!
 //! Anything that does not parse stays part of the title, so nothing typed is lost.
 
@@ -19,6 +24,12 @@ pub struct Captured {
     pub estimate_minutes: Option<u32>,
     pub priority: Option<u8>,
     pub due: Option<String>,
+    #[serde(default)]
+    pub due_time: Option<String>,
+    #[serde(default)]
+    pub repeat: Option<String>,
+    #[serde(default)]
+    pub reminders: Vec<String>,
     pub project: Option<String>,
 }
 
@@ -60,8 +71,20 @@ pub fn parse(line: &str) -> Captured {
                 }
                 _ => false,
             },
+            Some('@') if c.due_time.is_none() && is_clock(&rest) => {
+                c.due_time = Some(rest.clone());
+                true
+            }
             Some('@') if c.due.is_none() && !rest.is_empty() => {
                 c.due = Some(rest.clone());
+                true
+            }
+            Some('*') if c.repeat.is_none() && rest.len() > 1 => {
+                c.repeat = Some(rest.to_lowercase());
+                true
+            }
+            Some('^') if !rest.is_empty() && (rest == "0" || parse_offset(&rest).is_some()) => {
+                c.reminders.push(rest.to_lowercase());
                 true
             }
             Some('+') if c.project.is_none() && is_word(&rest) => {
@@ -76,6 +99,27 @@ pub fn parse(line: &str) -> Captured {
     }
     c.title = words.join(" ");
     c
+}
+
+/// `14:30`, `9:05`.
+pub fn is_clock(s: &str) -> bool {
+    match s.split_once(':') {
+        Some((h, m)) => {
+            h.len() <= 2 && m.len() == 2 && h.parse::<u32>().is_ok_and(|h| h < 24) && m.parse::<u32>().is_ok_and(|m| m < 60)
+        }
+        None => false,
+    }
+}
+
+/// Reminder offsets: `15m`, `2h`, `1d`, `1h30m`, `0` -> minutes before.
+pub fn parse_offset(s: &str) -> Option<u32> {
+    if s == "0" {
+        return Some(0);
+    }
+    match s.to_lowercase().strip_suffix('d') {
+        Some(days) => days.parse::<u32>().ok().filter(|d| *d > 0).map(|d| d * 1440),
+        None => parse_duration(s),
+    }
 }
 
 fn is_word(s: &str) -> bool {
@@ -113,6 +157,21 @@ mod tests {
         assert_eq!(c.priority, Some(1));
         assert_eq!(c.due.as_deref(), Some("tomorrow"));
         assert_eq!(c.project.as_deref(), Some("Home"));
+    }
+
+    #[test]
+    fn schedule_markers() {
+        let c = parse("Call mum @fri @18:30 *weekly ^15m ^1d");
+        assert_eq!(c.title, "Call mum");
+        assert_eq!(c.due.as_deref(), Some("fri"));
+        assert_eq!(c.due_time.as_deref(), Some("18:30"));
+        assert_eq!(c.repeat.as_deref(), Some("weekly"));
+        assert_eq!(c.reminders, vec!["15m", "1d"]);
+        assert_eq!(parse_offset("1d"), Some(1440));
+        assert_eq!(parse_offset("0"), Some(0));
+        assert!(!is_clock("25:00") && is_clock("9:05"));
+        // A lone star or caret stays in the title.
+        assert_eq!(parse("5 * 3 ^ x").title, "5 * 3 ^ x");
     }
 
     #[test]

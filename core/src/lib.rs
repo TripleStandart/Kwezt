@@ -20,5 +20,6 @@ pub mod habits;
 pub mod ledger;
 pub mod retroarch;
 pub mod http;
+pub mod items;
 pub mod sp;
 pub mod sync;

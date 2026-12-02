@@ -40,6 +40,16 @@ pub enum EventKind {
     PlaytimeBought { minutes: i64, cost: i64 },
     /// Game time used up (written every few minutes while a gated game runs).
     PlaytimeUsed { seconds: i64, game: String },
+    /// Creates or edits a built-in task: each field is last-writer-wins (see `items`).
+    ItemSet { item: String, fields: serde_json::Map<String, serde_json::Value> },
+    /// A finished timer or pomodoro session. `kind` is `focus`, `break` or `timer`.
+    TimeLogged {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        item: Option<String>,
+        start_ms: i64,
+        minutes: i64,
+        kind: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -106,7 +116,7 @@ pub fn balance(events: &[Event]) -> Balance {
                 b.playtime_secs += minutes * 60;
             }
             EventKind::PlaytimeUsed { seconds, .. } => b.playtime_secs -= seconds,
-            EventKind::Captured { .. } => {}
+            EventKind::Captured { .. } | EventKind::ItemSet { .. } | EventKind::TimeLogged { .. } => {}
         }
     }
     b.debt = debt.max(0);

@@ -1,7 +1,12 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
-**New in 0.4.0:** the core now knows the rules for recurring tasks and habits (repeat schedules,
+**New in 0.5.0:** your own to-do list in the `kwezt` command: add and edit tasks with due days,
+times and repeats, a list, day, week and month calendar views, reminders as desktop notifications,
+a timer and a pomodoro timer. Steps under "Tasks, calendar and reminders" below. The app screens
+for this come next.
+
+**In 0.4.0:** the core now knows the rules for recurring tasks and habits (repeat schedules,
 "N times per week" habits, streak bonuses, timed sessions, cutting down bad habits). Nothing to
 try yet: the habit lists and commands that use these rules come next.
 
@@ -45,6 +50,23 @@ Also since 0.1.1: Android home-screen quick-capture widget, finger scrolling.
 
 On Windows: unzip `kwezt-cli-windows-x86_64.zip`, open the folder, type `cmd` in the address bar,
 press Enter, then use `kwezt.exe help` and the same commands.
+
+### Tasks, calendar and reminders (Linux Mint; needs the kwezt command from above)
+
+1. Run `kwezt add "Dentist @fri @14:00 ^1h #medium"`.
+   *You see:* `Added: Dentist  (Fri .. 14:00, reminder 1h before)  [medium] +20 / -12`.
+2. Run `kwezt add "Bins out @mon *weekly #easy"`, then `kwezt week`.
+   *You see:* this week day by day, with Dentist on Friday at 14:00. Try `kwezt month` too.
+3. Run `kwezt add "Test reminder @18:00 ^0"`, but use a time two minutes from now instead of 18:00.
+   Then run `kwezt remind install`.
+   *You see:* a notification "Kwezt reminders are on", and two minutes later "Test reminder".
+   Reminders keep working after you log in again; `kwezt remind uninstall` turns them off.
+4. Run `kwezt pomodoro dentist 25 5 4`. *You see:* a countdown; a notification at the end of each
+   round. Press Ctrl+C to stop early.
+5. Run `kwezt done dentist`. *You see:* `Quest complete: Dentist  +20 Favor`.
+
+A graded task whose day passes unfinished adds its Debt the next day; finishing it late pays half
+and gives the Debt back. Untagged tasks never cost Debt. `kwezt help` lists every marker.
 
 ### Launcher gate with Steam (Linux Mint)
 
