@@ -1,0 +1,38 @@
+# --- Rust (core/, helper/, server/, handheld/) ---
+target/
+**/*.rs.bk
+
+# --- Godot 4 (app/) ---
+.godot/
+*.import.bak
+export_presets.cfg
+app/build/
+*.translation
+
+# --- Android / Kotlin (android/) ---
+.gradle/
+build/
+local.properties
+*.apk
+*.aab
+*.keystore
+*.jks
+captures/
+.externalNativeBuild/
+.cxx/
+
+# --- IDEs and OS clutter ---
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# --- Secrets and local data: never commit ---
+.env
+*.token
+secrets/
+config.local.*
+*.sqlite
+*.sqlite3
+sync-test/
