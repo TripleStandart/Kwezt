@@ -49,3 +49,4 @@ dist/
 # Public debug-only signing key so every CI build can update the previous one. Never use for releases.
 !ci/kwezt-debug.keystore
 __pycache__/
+app/bin/

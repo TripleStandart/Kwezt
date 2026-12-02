@@ -1,7 +1,13 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
-**New in 0.5.0:** your own to-do list in the `kwezt` command: add and edit tasks with due days,
+**New in 0.7.0:** the app is now a real to-do app. It has Today, Week, Month, Tasks and Focus screens,
+a box at the top that adds tasks with the same markers as the command line (`Dentist @fri @14:00 ^1h #medium`),
+a tap to finish a task with the celebration banner, and a 25/5 focus timer. On a computer the app and the
+`kwezt` command share the same tasks. On Android, texts from the quick-capture tile and widget move into
+your tasks when the app opens. Steps under "The app" below.
+
+**In 0.5.0:** your own to-do list in the `kwezt` command: add and edit tasks with due days,
 times and repeats, a list, day, week and month calendar views, reminders as desktop notifications,
 a timer and a pomodoro timer. Steps under "Tasks, calendar and reminders" below. The app screens
 for this come next.
@@ -50,6 +56,20 @@ Also since 0.1.1: Android home-screen quick-capture widget, finger scrolling.
 
 On Windows: unzip `kwezt-cli-windows-x86_64.zip`, open the folder, type `cmd` in the address bar,
 press Enter, then use `kwezt.exe help` and the same commands.
+
+### The app (Linux Mint first, then Android and Windows)
+
+1. Download `kwezt-linux-x86_64.tar.gz`, then in a terminal run
+   `cd ~/Downloads && tar -xzf kwezt-linux-x86_64.tar.gz && ./kwezt.x86_64`.
+   *You see:* the Kwezt window on the Today screen. Tasks you added with the `kwezt` command are there.
+2. Type `Water plants @today #easy` in the box at the top and press Enter.
+   *You see:* "Water plants" under Today.
+3. Tap the circle next to it. *You see:* the gold banner "Quest complete! +10 Favor", and the Favor at the
+   top right goes up.
+4. Open Month and tap a day. *You see:* that day's tasks under the calendar. Week shows day by day.
+5. Open Focus, pick a task and tap Start focus. *You see:* a 25:00 countdown.
+6. Android: install `kwezt-android.apk` over the old one, tap the Kwezt tile or widget, type a task,
+   then open the app. *You see:* the task on the Tasks screen.
 
 ### Tasks, calendar and reminders (Linux Mint; needs the kwezt command from above)
 

@@ -1,0 +1,12 @@
+[configuration]
+entry_symbol = "gdext_rust_init"
+compatibility_minimum = 4.1
+reloadable = true
+
+[libraries]
+linux.debug.x86_64 = "res://bin/linux/libkwezt_gdext.so"
+linux.release.x86_64 = "res://bin/linux/libkwezt_gdext.so"
+windows.debug.x86_64 = "res://bin/windows/kwezt_gdext.dll"
+windows.release.x86_64 = "res://bin/windows/kwezt_gdext.dll"
+android.debug.arm64 = "res://bin/android/libkwezt_gdext.so"
+android.release.arm64 = "res://bin/android/libkwezt_gdext.so"
