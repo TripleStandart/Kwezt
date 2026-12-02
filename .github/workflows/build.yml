@@ -155,6 +155,8 @@ jobs:
         run: python3 fixtures/check_habits.py --impl core/target/release/kwezt-habits
       - name: Launcher gate end-to-end
         run: games/gate_test.sh core/target/release
+      - name: RetroAchievements bonus end-to-end (fake API server)
+        run: games/achievements_test.sh core/target/release
       - name: RetroArch end-to-end (real RetroArch 1.18 + mGBA core, as on Linux Mint 22)
         run: |
           sudo apt-get update -q
@@ -185,6 +187,17 @@ jobs:
         run: |
           cargo test
           cargo build --release
+      - name: RetroArch end-to-end (real RetroArch for Windows + mGBA core)
+        shell: bash
+        run: |
+          mkdir -p /c/ra && cd /c/ra
+          curl -fsSL -o ra.7z https://buildbot.libretro.com/stable/1.19.1/windows/x86_64/RetroArch.7z
+          7z x -y ra.7z > /dev/null
+          curl -fsSL -o mgba.zip https://buildbot.libretro.com/nightly/windows/x86_64/latest/mgba_libretro.dll.zip
+          7z x -y mgba.zip > /dev/null
+          ra=$(find /c/ra -iname retroarch.exe | head -1); echo "RetroArch: $ra"
+          cd "$GITHUB_WORKSPACE"
+          RA_BIN="$ra" games/retroarch/integration_test.sh core/target/release /c/ra/mgba_libretro.dll
       - name: Package
         shell: pwsh
         run: |

@@ -23,10 +23,19 @@ and then starts the game normally; it never touches the game, so it is safe for 
 Settings in `games.json`: `{ "gate": { "mode": "playtime", "debt_limit": 100, "override_wait_secs": 60,
 "override_debt": 20, "playtime_favor_per_hour": 60, "warn_before_secs": 300 } }`. Tested by `gate_test.sh`.
 
+## RetroAchievements (`kwezt-games ra`)
+
+`kwezt-games ra connect <user> <web API key>` links your account (key from your RetroAchievements
+settings page; stored in `retroachievements.json`, readable only by you). `watch` checks every 5 min,
+`ra pull` checks now. Each unlock after linking pays half its points in Favor (at least 1), at most
+50 Favor a day (provisional, `games.json` → `achievements`). Fixed event ids (`ra:ach:<id>`) mean
+an unlock is never paid twice, even across devices. Tested by `achievements_test.sh`.
+
 ## RetroArch (`kwezt-games`)
 
 Uses RetroArch's Network Control Interface (UDP port 55355). Tested end to end in CI against
-RetroArch 1.18 (the Linux Mint 22 version) with the mGBA core: `retroarch/integration_test.sh`.
+RetroArch 1.18 (the Linux Mint 22 version) and RetroArch 1.19.1 for Windows, both with the mGBA
+core: `retroarch/integration_test.sh`.
 
 | What | How |
 | --- | --- |
@@ -52,4 +61,5 @@ Nestopia has none: `kwezt-games status` says so.
   selected cheat without saying whether it is on, so boons use direct memory writes instead.
 - RetroArch's own cheat-search addresses (`cheatN_address`) are offsets into its memory buffer,
   not the addresses `WRITE_CORE_MEMORY` uses, so they cannot be copied into packs as they are.
-- Netplay is detected from open sockets on the netplay port (Linux only for now).
+- Netplay is detected from open sockets on the netplay port (`/proc/net/tcp` on Linux, `netstat` on
+  Windows). If the check cannot run, pauses and boons stay off.

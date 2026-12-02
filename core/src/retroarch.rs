@@ -216,6 +216,10 @@ impl RetroArch {
 /// Where RetroArch keeps its settings on Linux: normal install, Flatpak, Snap.
 pub fn config_candidates() -> Vec<PathBuf> {
     let mut v = Vec::new();
+    // Set by tests, or by people with RetroArch in an unusual place (e.g. a portable copy).
+    if let Some(p) = std::env::var_os("KWEZT_RETROARCH_CFG") {
+        v.push(PathBuf::from(p));
+    }
     if let Some(c) = dirs::config_dir() {
         v.push(c.join("retroarch/retroarch.cfg"));
     }
@@ -226,6 +230,14 @@ pub fn config_candidates() -> Vec<PathBuf> {
     }
     if let Some(a) = std::env::var_os("APPDATA") {
         v.push(PathBuf::from(a).join("RetroArch/retroarch.cfg"));
+    }
+    // Windows: the installer's default folder, Scoop, and the Steam version.
+    if cfg!(windows) {
+        v.push(PathBuf::from(r"C:\RetroArch-Win64\retroarch.cfg"));
+        if let Some(h) = dirs::home_dir() {
+            v.push(h.join(r"scoop\apps\retroarch\current\retroarch.cfg"));
+        }
+        v.push(PathBuf::from(r"C:\Program Files (x86)\Steam\steamapps\common\RetroArch\retroarch.cfg"));
     }
     let mut seen = std::collections::HashSet::new();
     v.retain(|p| seen.insert(p.clone()));
@@ -306,6 +318,13 @@ pub fn enable_network_commands(path: &Path) -> io::Result<bool> {
 
 /// Is a RetroArch process running? (Linux: looks through /proc. Elsewhere: unknown = false.)
 pub fn retroarch_running() -> bool {
+    if cfg!(windows) {
+        return std::process::Command::new("tasklist")
+            .args(["/FI", "IMAGENAME eq retroarch.exe", "/NH"])
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).to_ascii_lowercase().contains("retroarch.exe"))
+            .unwrap_or(false);
+    }
     let Ok(dir) = fs::read_dir("/proc") else { return false };
     dir.flatten().any(|e| {
         fs::read(e.path().join("cmdline"))
@@ -340,8 +359,36 @@ impl std::fmt::Display for Block {
 }
 
 /// Linux: is any TCP socket using the netplay port? Reads /proc/net/tcp and tcp6.
+/// Windows: reads `netstat -an -p TCP` (and TCPv6). If the check cannot run, Kwezt assumes
+/// netplay may be on, so it blocks rather than risk touching online play.
 pub fn netplay_socket_open(port: u16) -> bool {
+    if cfg!(windows) {
+        let mut any_ok = false;
+        for proto in ["TCP", "TCPv6"] {
+            if let Ok(o) = std::process::Command::new("netstat").args(["-an", "-p", proto]).output() {
+                if o.status.success() {
+                    any_ok = true;
+                    if netstat_has_port(&String::from_utf8_lossy(&o.stdout), port) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return !any_ok;
+    }
+    if !Path::new("/proc/net/tcp").exists() {
+        return true; // unknown system: be safe
+    }
     ["/proc/net/tcp", "/proc/net/tcp6"].iter().any(|p| fs::read_to_string(p).map(|t| proc_net_has_port(&t, port)).unwrap_or(false))
+}
+
+/// `netstat -an` lines look like `  TCP    0.0.0.0:55435    0.0.0.0:0    LISTENING`.
+pub fn netstat_has_port(text: &str, port: u16) -> bool {
+    let want = port.to_string();
+    text.lines().any(|l| {
+        let cols: Vec<&str> = l.split_whitespace().collect();
+        cols.len() >= 3 && cols[0].starts_with("TCP") && [cols[1], cols[2]].iter().any(|a| a.rsplit(':').next() == Some(want.as_str()))
+    })
 }
 
 /// `/proc/net/tcp` lines look like `0: 0100007F:D88B 00000000:0000 0A ...`.
@@ -408,6 +455,13 @@ mod tests {
         let t = "  sl  local_address rem_address   st\n   0: 0100007F:D88B 00000000:0000 0A 0\n";
         assert!(proc_net_has_port(t, 55435));
         assert!(!proc_net_has_port(t, 55355));
+    }
+
+    #[test]
+    fn netplay_port_in_netstat() {
+        let t = "Active Connections\n\n  Proto  Local Address          Foreign Address        State\n  TCP    0.0.0.0:135            0.0.0.0:0              LISTENING\n  TCP    [::]:55435             [::]:0                 LISTENING\n";
+        assert!(netstat_has_port(t, 55435));
+        assert!(!netstat_has_port(t, 55355));
     }
 
     #[test]
