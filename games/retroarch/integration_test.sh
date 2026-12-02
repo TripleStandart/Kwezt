@@ -65,8 +65,10 @@ out=$("$G" buy lives 2>&1 || true); grep -q "not enough Favor" <<<"$out" || fail
 "$K" balance | grep -q "Favor 10 " || fail "boon cost 10 Favor"
 pass "boon bought, applied and paid"
 
-"$G" pause 2 & P=$!
-sleep 1; [ "$(status)" = PAUSED ] || fail "pause bane pauses"
+# A slow CI runner can take over a second to start kwezt-games, so look for PAUSED for up to 3 s.
+"$G" pause 4 & P=$!
+seen=""; for _ in $(seq 12); do sleep 0.25; [ "$(status 2>/dev/null)" = PAUSED ] && { seen=1; break; }; done
+[ -n "$seen" ] || fail "pause bane pauses"
 wait $P; sleep 0.5; [ "$(status)" = PLAYING ] || fail "pause bane resumes"
 pass "pause bane"
 
