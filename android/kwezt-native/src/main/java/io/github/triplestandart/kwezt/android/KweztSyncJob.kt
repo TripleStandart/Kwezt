@@ -21,6 +21,8 @@ class KweztSyncJob : JobService() {
             val lock = KweztCore.multicastLock(this)
             try {
                 KweztCore.ensureInit(this)
+                // Automatic sync switched off (e.g. the job after a quick capture): do nothing.
+                if (JSONObject(KweztCore.call("get_auto_sync", "{}")).optInt("minutes", 15) <= 0) return@Thread
                 val out = JSONObject(KweztCore.call("sync_once", JSONObject().put("wait_ms", 4000).toString()))
                 val results = out.optJSONArray("results")
                 var received = 0
@@ -51,14 +53,30 @@ class KweztSyncJob : JobService() {
 
         private fun component(context: Context) = ComponentName(context, KweztSyncJob::class.java)
 
-        /** Every ~15 minutes on Wi-Fi, kept across reboots. Safe to call often. */
+        /**
+         * On Wi-Fi at the interval chosen under More -> Your devices (auto_sync_minutes in the
+         * core's config.json; Android runs periodic jobs at most every 15 minutes), kept across
+         * reboots. Off cancels it. Safe to call often: an unchanged schedule is left alone.
+         * Needs KweztCore.ensureInit first.
+         */
         fun schedulePeriodic(context: Context) {
             val js = context.getSystemService(JobScheduler::class.java) ?: return
-            if (js.getPendingJob(PERIODIC_ID) != null) return
+            val minutes = try {
+                JSONObject(KweztCore.call("get_auto_sync", "{}")).optInt("minutes", 15)
+            } catch (e: Throwable) {
+                15
+            }
+            if (minutes <= 0) {
+                js.cancel(PERIODIC_ID)
+                return
+            }
+            val period = maxOf(15, minutes) * 60 * 1000L
+            val pending = js.getPendingJob(PERIODIC_ID)
+            if (pending != null && pending.intervalMillis == period) return
             js.schedule(
                 JobInfo.Builder(PERIODIC_ID, component(context))
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
-                    .setPeriodic(15 * 60 * 1000L)
+                    .setPeriodic(period)
                     .setPersisted(true)
                     .build()
             )

@@ -147,3 +147,18 @@ fn discovery_finds_devices_and_pushes_live() {
     assert!(out.contains("1 event out"), "{out}");
     let _ = sa.kill();
 }
+
+#[test]
+fn sync_interval_is_kept_with_other_settings() {
+    let d = tempfile::tempdir().unwrap();
+    let (ok, out) = kwezt(d.path(), &["lan", "every", "30"]);
+    assert!(ok && out.contains("every 30 minutes"), "{out}");
+    let (ok, _) = kwezt(d.path(), &["sync", d.path().join("folder").to_str().unwrap()]);
+    assert!(ok);
+    let cfg = std::fs::read_to_string(d.path().join("config.json")).unwrap();
+    assert!(cfg.contains("\"auto_sync_minutes\": 30"), "{cfg}");
+    let (ok, out) = kwezt(d.path(), &["lan", "every", "0"]);
+    assert!(ok && out.contains("off"), "{out}");
+    let (ok, out) = kwezt(d.path(), &["lan", "nonsense"]);
+    assert!(!ok && out.contains("kwezt lan install"), "{out}");
+}

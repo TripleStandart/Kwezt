@@ -27,6 +27,8 @@ const MONTH_NAMES := ["January", "February", "March", "April", "May", "June", "J
 var native: Object = null      # Android helper (quick capture, start-up timing)
 var core: Object = null        # Rust core (tasks, calendar, economy)
 var core_error := ""
+var sync_api: Object = null    # desktop: device sync through the core (core_bridge.gd)
+var last_change_ms := -1.0     # when events last arrived from another device
 
 var tab := 0
 var week_shift := 0
@@ -75,6 +77,12 @@ func _ready() -> void:
 	_open_core()
 	_build_ui()
 	_show_tab(0)
+	# Events from another device: refresh what is on screen (cheap check every 3 s).
+	var t := Timer.new()
+	t.wait_time = 3.0
+	t.timeout.connect(_check_sync_changes)
+	add_child(t)
+	t.start()
 	# Wait until the first frame of this screen has really been drawn, then stop the clock.
 	await RenderingServer.frame_post_draw
 	_record_startup()
@@ -95,6 +103,12 @@ func _notification(what: int) -> void:
 			_refresh()
 
 
+func _exit_tree() -> void:
+	# Stop the sync threads before Godot unloads the core library underneath them.
+	if sync_api != null:
+		sync_api.core("service_stop", "{}")
+
+
 func _open_core() -> void:
 	if not ClassDB.class_exists("KweztCore"):
 		core_error = "The Kwezt core library is missing from this build."
@@ -106,6 +120,15 @@ func _open_core() -> void:
 	if not r.get("ok", false):
 		core_error = str(r.get("error", "could not open the data folder"))
 		core = null
+		return
+	# Desktop: sync with your other devices from inside the app (same profile and pairing as
+	# the kwezt command, since both use this data folder). Android does this in its plugin.
+	if OS.get_name() != "Android" and core.has_method("api"):
+		var b: RefCounted = load("res://core_bridge.gd").new(core)
+		var ri := _call(b.core("init", JSON.stringify({"data_dir": str(r.get("dir", ""))})))
+		if ri.get("ok", false):
+			sync_api = b
+			b.core("service_start", "{}")
 
 
 func _call(json_text: String) -> Dictionary:
@@ -273,6 +296,34 @@ func _refresh() -> void:
 	let_touch_through(scroll)
 	_push_schedule()
 
+
+
+## Where the "Your devices" card sends its commands: the Android plugin, or on a computer the
+## core inside the app. null when neither is there.
+func _sync_target() -> Object:
+	if _native_has("core"):
+		return native
+	return sync_api
+
+
+func _check_sync_changes() -> void:
+	var api := _sync_target()
+	if api == null:
+		return
+	var at := float(_call(api.core("last_change", "{}")).get("at_ms", 0))
+	if last_change_ms < 0:
+		last_change_ms = at
+		return
+	if at <= last_change_ms:
+		return
+	last_change_ms = at
+	# Don't rebuild a screen under the person's fingers: More (pairing code being typed) or an
+	# open editor only get the new balance; the rest redraws.
+	if tab != 5 and get_tree().get_nodes_in_group("kwezt_overlay").is_empty():
+		_refresh()
+	else:
+		_update_balance()
+		_push_schedule()
 
 
 ## True when the Android helper offers this method. Java plugin methods are not visible to
@@ -857,7 +908,7 @@ func _build_stats() -> void:
 	var cd := _card("Your devices", "Your phone and computers on the same Wi-Fi keep each other up to date. Pair once with a code.")
 	var devices: VBoxContainer = preload("res://devices_card.gd").new()
 	cd.add_child(devices)
-	devices.setup(native if _native_has("core") else null, self)
+	devices.setup(_sync_target(), self)
 	if _native_has("setWidgetStyle"):
 		_build_widget_look()
 	var c1 := _card("Start-up", "How long this screen took to appear. Budget on a 2019 mid-range phone: %d ms." % JOURNAL_BUDGET_MS)

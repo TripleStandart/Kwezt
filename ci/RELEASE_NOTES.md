@@ -1,7 +1,16 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
-**New in 0.9.3:** the phone's "Your devices" card works. On Android it only showed "use the kwezt
+**New in 0.10.0:** pair and sync from the computer app too. **More → Your devices** now works in
+the Linux and Windows app as well as on the phone. You can show a code, join with a code, tap Sync
+now and see your devices. The app uses the same profile as the `kwezt` command, so devices you
+paired there show up at once. New **Sync on its own** choice on both: Off, or every 5 min (computer
+only), 15 min, 30 min, 1 hour or 3 hours. While the app is open, changes go out within seconds
+anyway. To keep a computer syncing while the app is closed, run `kwezt lan install` once. It
+starts hidden after every login, and `kwezt lan uninstall` turns it off. Steps in "Pair and sync
+from the apps" below.
+
+**In 0.9.3:** the phone's "Your devices" card works. On Android it only showed "use the kwezt
 command" with no Join field and no code, because the app could not see its own Android helper. The
 same fault kept the phone from handing reminders and the week to the widgets, from showing the
 **Phone calendar** switch and widget style options, and from moving quick-capture notes into your
@@ -321,6 +330,25 @@ You need the `kwezt` command (see above) on both computers, both on the same hom
 5. On the second computer run: `kwezt done "Test sync #easy"`, then `kwezt sync`
    *You see:* `Synced with <first computer>: 0 events in, 1 event out.` and the first computer's window shows it too.
 6. `kwezt peers` lists the devices you have synced with; `kwezt profile name "Your name"` sets the name others see when pairing.
+
+### Pair and sync from the apps (0.10.0)
+
+Phone and computer on the same Wi-Fi.
+
+1. On the computer, open the Kwezt app and click **More**.
+   *You see:* the card "Your devices" with "this computer: <name>", the **Sync now** and **Show code** buttons, and "Sync on its own: every 15 min".
+   If you already paired with `kwezt pair`, your phone is listed there.
+2. Click **Show code**.
+   *You see:* a big gold code such as `42-381-907`.
+3. On the phone, go to **More → Your devices**, type the code and tap **Join**.
+   *You see:* `Joined <name>'s profile from <computer>.` on the phone, and `<phone> joined your profile.` on the computer.
+4. Add a task on the phone, then wait about 30 seconds with the computer app open.
+   *You see:* the task appears in the computer app without clicking anything.
+5. Keep the phone app open. On the computer, set **Sync on its own** to **Off** and add a task there.
+   *You see:* after 30 seconds the task is still not on the phone. Click **Sync now** on the computer, and it arrives.
+   Set it back to every 15 min afterwards.
+6. Optional: run `kwezt lan install` with the command tool, then close the app.
+   *You see:* the "Kwezt now syncs in the background" message. Phone changes keep reaching the computer (`kwezt list`).
 
 ### Sync your phone
 
