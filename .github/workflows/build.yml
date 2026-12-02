@@ -143,6 +143,9 @@ jobs:
       - name: Test
         working-directory: core
         run: cargo test
+      - name: LAN sync with real network discovery (mDNS)
+        working-directory: core
+        run: cargo test --test cli_lan -- --ignored
       - name: Build
         working-directory: core
         run: cargo build --release

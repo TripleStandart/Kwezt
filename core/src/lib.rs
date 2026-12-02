@@ -9,11 +9,15 @@
 //! - [`sp`]: reads Super Productivity tasks (Local REST API, read-only) into ledger events.
 //! - [`http`]: tiny loopback-only HTTP client used by the adapters.
 //! - [`sync`]: folder sync. Each device writes only its own event file; merging is a union.
+//! - [`profile`]: whose data this is: a profile key shared by one person's devices.
+//! - [`lan`]: local network sync: discovery (mDNS), pairing by code, encrypted sessions.
 
 pub mod boons;
 pub mod capture;
 pub mod grading;
+pub mod lan;
 pub mod ledger;
+pub mod profile;
 pub mod retroarch;
 pub mod http;
 pub mod sp;

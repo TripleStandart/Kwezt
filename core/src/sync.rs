@@ -5,7 +5,7 @@
 //! never write the same file and sync tools never see a conflict. Merging is a union by event
 //! id, so syncing twice, or in any order, gives the same result.
 
-use crate::ledger::{merge, read_events, write_events, Event, Ledger};
+use crate::ledger::{read_records, write_records, Ledger, Record};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -35,38 +35,34 @@ pub fn sync(ledger: &Ledger, device_id: &str, folder: &Path) -> io::Result<SyncR
     let dir = events_dir(folder);
     fs::create_dir_all(&dir)?;
 
-    let local = ledger.events()?;
-    let local_count = local.len();
-    let mut lists: Vec<Event> = local;
+    let mut incoming: Vec<Record> = Vec::new();
     let mut report = SyncReport::default();
-
     for entry in fs::read_dir(&dir)? {
         let path = entry?.path();
         if path.extension().and_then(|e| e.to_str()) != Some("jsonl") {
             continue;
         }
-        let (events, bad) = read_events(&path)?;
+        let (records, bad) = read_records(&path)?;
         report.skipped_lines += bad;
         if path.file_stem().and_then(|s| s.to_str()) != Some(device_id) {
             report.peers += 1;
         }
-        lists.extend(events);
+        incoming.extend(records);
     }
 
-    let merged = merge(lists);
-    report.received = merged.len().saturating_sub(local_count);
-    ledger.replace_all(&merged)?;
+    // Records, not typed events: kinds from a newer app version pass through untouched.
+    report.received = ledger.add_records(&incoming)?;
 
-    let mine: Vec<Event> = merged.iter().filter(|e| e.device == device_id).cloned().collect();
+    let mine: Vec<Record> = ledger.records()?.into_iter().filter(|r| r.device == device_id).collect();
     report.published = mine.len();
-    write_events(&dir.join(format!("{device_id}.jsonl")), &mine)?;
+    write_records(&dir.join(format!("{device_id}.jsonl")), &mine)?;
     Ok(report)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ledger::{balance, EventKind};
+    use crate::ledger::{balance, Event, EventKind};
 
     fn done(device: &str, favor: i64) -> Event {
         Event::new(device, EventKind::TaskDone { title: "t".into(), grade: "easy".into(), favor, source: None })
