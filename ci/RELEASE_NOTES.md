@@ -1,11 +1,19 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
-**New in 0.7.0:** the app is now a real to-do app. It has Today, Week, Month, Tasks and Focus screens,
-a box at the top that adds tasks with the same markers as the command line (`Dentist @fri @14:00 ^1h #medium`),
-a tap to finish a task with the celebration banner, and a 25/5 focus timer. On a computer the app and the
-`kwezt` command share the same tasks. On Android, texts from the quick-capture tile and widget move into
-your tasks when the app opens. Steps under "The app" below.
+**New in 0.7.0:** the app is now a real to-do app, and the phone gets calendar widgets and reminders.
+The app has Today, Week, Month, Tasks and Focus screens, a box at the top that adds tasks with the same
+markers as the command line (`Dentist @fri @14:00 ^1h #medium`), a tap to finish a task with the
+celebration banner, and a 25/5 focus timer. Today puts overdue, due-today and important tasks first.
+On Android there are six widgets (quick capture, Today, Up next, Week, Month, Inbox), a "Widget look"
+section under More for your own colours and corner rounding, and reminders that arrive as phone
+notifications even when the app is closed. Steps under "The app" and "Android widgets and reminders" below.
+
+**In 0.6.0:** your devices sync with each other over the home network, no server or shared
+folder needed. Pair a device once with a code (`kwezt pair` on one, `kwezt join <code>` on the
+other); after that `kwezt lan` keeps them in step within seconds, and `kwezt sync` syncs once.
+Everything is encrypted, and other people's Kwezt on the same network is never mixed with yours.
+Steps in "Sync two computers over your network" below.
 
 **In 0.5.0:** your own to-do list in the `kwezt` command: add and edit tasks with due days,
 times and repeats, a list, day, week and month calendar views, reminders as desktop notifications,
@@ -174,3 +182,20 @@ the REST API switch from step 1 is off.
 3. *You see:* the Kwezt window with the start-up time.
 
 Please send the numbers from steps 3 and 6 (Android) back in the Kwezt project.
+
+### Sync two computers over your network
+
+You need the `kwezt` command (see above) on both computers, both on the same home network.
+
+1. On the computer that already has your Kwezt data, run: `kwezt pair`
+   *You see:* `On the new device, run:  kwezt join 42-381-907` (your code differs) and a second line with an address.
+2. On the other computer, run the `kwezt join ...` line exactly as shown.
+   *You see:* `Joined <name>'s profile from <computer>. Synced: ...`. The first computer says `<computer> joined ...`.
+   If it says no device found, use the longer `kwezt join <code> <address>` line from step 1 instead.
+3. On both computers run: `kwezt balance`
+   *You see:* the same Favor, Debt and XP on both.
+4. On the first computer run `kwezt lan` and leave that window open.
+   *You see:* `Listening on port 47821.` On Windows, allow access when the firewall asks.
+5. On the second computer run: `kwezt done "Test sync #easy"`, then `kwezt sync`
+   *You see:* `Synced with <first computer>: 0 events in, 1 event out.` and the first computer's window shows it too.
+6. `kwezt peers` lists the devices you have synced with; `kwezt profile name "Your name"` sets the name others see when pairing.

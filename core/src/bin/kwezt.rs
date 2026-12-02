@@ -5,9 +5,12 @@
 
 use kwezt_core::capture;
 use kwezt_core::grading::{grade, Grade, Outcome, Tables};
+use kwezt_core::lan;
 use kwezt_core::ledger::{balance, Event, EventKind, Ledger};
+use kwezt_core::profile::{self, Profile};
 use kwezt_core::sp;
 use kwezt_core::sync;
+use lan::Peers;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -36,7 +39,15 @@ Commands:
   pay <amount> \"<why>\"     Pay off Debt
   balance                  Show Favor, Debt and XP
   log [N]                  Show the last N events (default 20)
-  sync [<folder>]          Sync through a shared folder (remembered after the first time)
+  sync [<folder>]          Sync now: with your devices on this network, and through a shared
+                           folder if you gave one (remembered after the first time)
+  lan                      Keep syncing with your devices on this network (leave it running)
+  pair                     Show a code to add another device to your profile
+  join <code> [<address>]  Join the profile of the device showing that code
+  peers                    Show the devices this one has synced with
+  peer add <ip:port>       Sync with a device at this address too (when it can't be found)
+  peer forget <ip:port|name>  Stop using a device or address
+  profile [name \"<name>\"]  Show your profile, or rename it
   sp connect <token>       Link Super Productivity (desktop app, local REST API)
   sp pull                  Earn Favor for tasks finished in Super Productivity, Debt for overdue ones
   sp list                  Show open Super Productivity tasks and what each is worth
@@ -182,6 +193,187 @@ fn run_sp(rest: &[String], dir: &Path, cfg: &mut Config, ledger: &Ledger, tables
     Ok(())
 }
 
+fn lan_node(dir: &Path, cfg: &Config) -> Result<lan::Node, String> {
+    let profile = Profile::load_or_create(dir, &profile::default_name()).map_err(|e| e.to_string())?;
+    Ok(lan::Node {
+        data_dir: dir.to_path_buf(),
+        device_id: cfg.device_id.clone(),
+        device_name: lan::device_name(),
+        profile,
+        app_version: env!("KWEZT_APP_VERSION").to_string(),
+    })
+}
+
+fn lan_port() -> u16 {
+    std::env::var("KWEZT_LAN_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(lan::DEFAULT_PORT)
+}
+
+/// How long `kwezt sync` and `kwezt join` look for devices (KWEZT_LAN_SCAN_MS overrides).
+fn scan_time(default_ms: u64) -> std::time::Duration {
+    std::time::Duration::from_millis(std::env::var("KWEZT_LAN_SCAN_MS").ok().and_then(|p| p.parse().ok()).unwrap_or(default_ms))
+}
+
+fn plural(n: usize, word: &str) -> String {
+    if n == 1 {
+        format!("1 {word}")
+    } else {
+        format!("{n} {word}s")
+    }
+}
+
+fn ago(ms: i64) -> String {
+    let s = (kwezt_core::ledger::now_ms() - ms).max(0) / 1000;
+    match s {
+        0..=59 => "just now".into(),
+        60..=3599 => format!("{} min ago", s / 60),
+        3600..=86_399 => format!("{} h ago", s / 3600),
+        _ => format!("{} days ago", s / 86_400),
+    }
+}
+
+/// This computer's addresses on the local network, for typing into another device by hand.
+fn local_addresses() -> Vec<String> {
+    // Asking the OS which address it would use for an outside destination; nothing is sent.
+    let mut out = Vec::new();
+    if let Ok(sock) = std::net::UdpSocket::bind("0.0.0.0:0") {
+        if sock.connect("192.0.2.1:9").is_ok() {
+            if let Ok(a) = sock.local_addr() {
+                out.push(a.ip().to_string());
+            }
+        }
+    }
+    out
+}
+
+fn run_lan_cmd(cmd: &str, rest: &[String], dir: &Path, cfg: &Config, ledger: &Ledger) -> Result<(), String> {
+    let io = |e: std::io::Error| e.to_string();
+    let node = lan_node(dir, cfg)?;
+    match cmd {
+        "lan" => {
+            println!("Kwezt is syncing with {}'s devices on this network. Leave this window open; press Ctrl+C to stop.", node.profile.name);
+            let svc = lan::Service::start(node.clone(), lan_port(), |n| match n {
+                lan::Note::Listening { port } => println!("Listening on port {port}."),
+                lan::Note::Found { .. } => {}
+                lan::Note::Synced { peer, received, sent, .. } => {
+                    println!("Synced with {}: {} in, {} out.", peer.device_name, plural(received, "event"), plural(sent, "event"))
+                }
+                lan::Note::Failed { what, error } => eprintln!("({what}: {error})"),
+            })
+            .map_err(io)?;
+            let _ = svc.port;
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(3600));
+            }
+        }
+        "pair" => {
+            let window = lan::pair::PairingWindow::open(lan::pair::Code::random()).map_err(io)?;
+            let code = window.code.clone();
+            let daemon = lan::discovery::start().ok();
+            if let Some(d) = &daemon {
+                let instance = format!("kwezt-pair-{}", code.slot);
+                lan::discovery::announce(d, &instance, &cfg.device_id, window.port(), &[("pc", &code.slot)]).map_err(io)?;
+            }
+            println!("On the new device, run:  kwezt join {}", code.display());
+            for ip in local_addresses() {
+                println!("(If it can't find this computer, run:  kwezt join {} {ip}:{})", code.display(), window.port());
+            }
+            println!("Waiting up to 5 minutes. The code works once.");
+            let res = window.wait(std::time::Duration::from_secs(300), &node.profile, ledger, &node.hello());
+            if let Some(d) = daemon {
+                let _ = d.shutdown();
+            }
+            let o = res.map_err(io)?;
+            println!("{} joined {}'s profile. Synced: {} in, {} out.", o.peer.device_name, node.profile.name, plural(o.received, "event"), plural(o.sent, "event"));
+            println!("Keep them in step with kwezt lan (leave it running) or kwezt sync.");
+        }
+        "join" => {
+            let code = rest
+                .first()
+                .and_then(|c| lan::pair::Code::parse(c))
+                .ok_or("type the code shown by kwezt pair on your other device, e.g. kwezt join 42-381-907")?;
+            let addr: std::net::SocketAddr = match rest.get(1) {
+                Some(a) => a.parse().map_err(|_| format!("'{a}' is not an address like 192.168.1.20:40123"))?,
+                None => {
+                    println!("Looking for the other device...");
+                    let daemon = lan::discovery::start().map_err(io)?;
+                    let found = lan::pair::find_window(&daemon, &code, scan_time(15_000)).map_err(io)?;
+                    let _ = daemon.shutdown();
+                    found.ok_or(
+                        "no device with that code found on this network. Check that both are on the same Wi-Fi \
+                         and kwezt pair is still waiting, or add the address it shows: kwezt join <code> <address>",
+                    )?
+                }
+            };
+            let (p, o) = lan::pair::join(addr, &code, ledger, &node.hello()).map_err(io)?;
+            p.save(dir).map_err(io)?;
+            println!("Joined {}'s profile from {}. Synced: {} in, {} out.", p.name, o.peer.device_name, plural(o.received, "event"), plural(o.sent, "event"));
+            if o.sent > 0 {
+                println!("This device's earlier events were kept and are now part of {}'s profile.", p.name);
+            }
+            Peers::note(dir, &o.peer, Some(addr));
+        }
+        "peers" => {
+            let peers = Peers::load(dir);
+            if peers.devices.is_empty() && peers.manual.is_empty() {
+                println!("No other devices yet. Add one with kwezt pair (here) and kwezt join (there).");
+            }
+            for info in peers.devices.values() {
+                let app = if info.app.is_empty() { String::new() } else { format!(", Kwezt {}", info.app) };
+                println!("{}  at {}  last synced {}{app}", info.name, info.addr, ago(info.last_sync_ms));
+            }
+            for m in &peers.manual {
+                println!("{m}  (added by hand)");
+            }
+        }
+        "peer" => {
+            let mut peers = Peers::load(dir);
+            match (rest.first().map(String::as_str), rest.get(1)) {
+                (Some("add"), Some(a)) => {
+                    let addr: std::net::SocketAddr = a
+                        .parse()
+                        .or_else(|_| format!("{a}:{}", lan::DEFAULT_PORT).parse())
+                        .map_err(|_| format!("'{a}' is not an address like 192.168.1.20:47821"))?;
+                    if !peers.manual.contains(&addr.to_string()) {
+                        peers.manual.push(addr.to_string());
+                    }
+                    peers.save(dir).map_err(io)?;
+                    println!("Added {addr}. kwezt sync and kwezt lan will sync with it too.");
+                }
+                (Some("forget"), Some(what)) => {
+                    let before = peers.devices.len() + peers.manual.len();
+                    peers.manual.retain(|m| m != what);
+                    peers.devices.retain(|id, i| id != what && &i.name != what && &i.addr != what);
+                    if peers.devices.len() + peers.manual.len() == before {
+                        return Err(format!("no device or address '{what}'. See kwezt peers"));
+                    }
+                    peers.save(dir).map_err(io)?;
+                    println!("Forgotten. (A device of your profile that is still on the network will be found again.)");
+                }
+                _ => return Err("use kwezt peer add <ip:port> or kwezt peer forget <ip:port|name>".into()),
+            }
+        }
+        "profile" => {
+            let mut p = node.profile.clone();
+            if rest.first().map(String::as_str) == Some("name") {
+                let name = rest[1..].join(" ");
+                if name.trim().is_empty() {
+                    return Err("type the new name, e.g. kwezt profile name \"Claudius\"".into());
+                }
+                p.name = name.trim().to_string();
+                p.save(dir).map_err(io)?;
+                println!("Profile renamed to {}. Other devices show the new name after they pair again.", p.name);
+            } else {
+                println!("Profile:   {}", p.name);
+                println!("Id:        {}", p.id);
+                println!("This device: {} ({})", node.device_name, cfg.device_id);
+                println!("Devices:   {}", Peers::load(dir).devices.len() + 1);
+            }
+        }
+        _ => unreachable!(),
+    }
+    Ok(())
+}
+
 fn describe(g: &Grade) -> String {
     let source = match g.grade_source {
         kwezt_core::grading::GradeSource::Override => "override",
@@ -322,22 +514,39 @@ fn run(args: Vec<String>) -> Result<(), String> {
                 cfg.sync_folder = Some(PathBuf::from(f));
                 save_config(&dir, &cfg)?;
             }
-            let folder = cfg
-                .sync_folder
-                .clone()
-                .ok_or("give the shared folder once, e.g. kwezt sync ~/Nextcloud/Kwezt")?;
-            let r = sync::sync(&ledger, &cfg.device_id, &folder).map_err(io)?;
-            println!(
-                "Synced with {}: {} new events received, {} of yours shared, {} other device(s).",
-                folder.display(),
-                r.received,
-                r.published,
-                r.peers
-            );
-            if r.skipped_lines > 0 {
-                println!("{} unreadable line(s) skipped; they are usually files still syncing. Run sync again later.", r.skipped_lines);
+            let mut anything = false;
+            if let Some(folder) = cfg.sync_folder.clone() {
+                anything = true;
+                match sync::sync(&ledger, &cfg.device_id, &folder) {
+                    Ok(r) => {
+                        println!(
+                            "Synced with {}: {} new events received, {} of yours shared, {} other device(s).",
+                            folder.display(),
+                            r.received,
+                            r.published,
+                            r.peers
+                        );
+                        if r.skipped_lines > 0 {
+                            println!("{} unreadable line(s) skipped; they are usually files still syncing. Run sync again later.", r.skipped_lines);
+                        }
+                    }
+                    Err(e) => eprintln!("Folder sync failed: {e}"),
+                }
+            }
+            let node = lan_node(&dir, &cfg)?;
+            for r in lan::sync_once(&node, scan_time(3000)).map_err(io)? {
+                anything = true;
+                match r.result {
+                    Ok(o) => println!("Synced with {}: {} in, {} out.", o.peer.device_name, plural(o.received, "event"), plural(o.sent, "event")),
+                    Err(e) => println!("Could not reach {} at {}: {e}", r.name, r.addr),
+                }
+            }
+            if !anything {
+                println!("No other device found. On another device of yours, run kwezt lan (or pair it first: kwezt pair here, kwezt join there).");
+                println!("To sync through a shared folder instead: kwezt sync ~/Nextcloud/Kwezt");
             }
         }
+        "lan" | "pair" | "join" | "peers" | "peer" | "profile" => run_lan_cmd(cmd, rest, &dir, &cfg, &ledger)?,
         "sp" => run_sp(rest, &dir, &mut cfg, &ledger, &tables)?,
         "where" => {
             println!("Data folder: {}", dir.display());
@@ -346,6 +555,10 @@ fn run(args: Vec<String>) -> Result<(), String> {
                 Some(f) => println!("Sync folder: {}", f.display()),
                 None => println!("Sync folder: not set (kwezt sync <folder>)"),
             }
+            if let Ok(Some(p)) = Profile::load(&dir) {
+                println!("Profile:     {} ({})", p.name, p.id);
+            }
+            println!("LAN port:    {}", lan_port());
             match &cfg.sp {
                 Some(l) => println!("Super Productivity: linked at {}", l.addr),
                 None => println!("Super Productivity: not linked (kwezt sp connect <token>)"),
