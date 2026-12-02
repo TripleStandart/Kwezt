@@ -7,6 +7,7 @@ desktop helper will all use it, so the rules are written once.
 | --- | --- |
 | `grading` | W = D × T × S, Favor and Debt. Numbers come from `fixtures/grading/tables.json` |
 | `habits` | Recurring tasks, frequency habits, growing rewards, bad habits. Passes all 81 cases in `fixtures/habits/` |
+| `items` | Built-in tasks in the ledger (per-field last-writer-wins edits), agenda, reminders, misses and late finishes |
 | `capture` | Quick-capture syntax: `Fix bike #hard ~30m !1 @tomorrow +Home` |
 | `ledger` | Append-only event log; balances are always computed, never stored |
 | `sync` | Folder sync: each device writes only `kwezt-sync/events/<device>.jsonl`; merge = union |
