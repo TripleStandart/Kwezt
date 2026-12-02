@@ -1,0 +1,507 @@
+{
+  "schema": "kwezt.habits.reduction/1",
+  "tables": "tables.json",
+  "note": "Breaking a bad habit. B0 = starting baseline, Bc = current normal (adapts down, never above B0), L = current target. Counts may be times or minutes.",
+  "cases": [
+    {
+      "id": "baseline-daily",
+      "description": "14 days of counting: mean 145/14 = 10.36; first target 10 % lower = 9.32",
+      "input": {
+        "op": "baseline",
+        "counts": [
+          10,
+          12,
+          9,
+          11,
+          10,
+          13,
+          8,
+          10,
+          11,
+          9,
+          12,
+          10,
+          9,
+          11
+        ],
+        "goal": 0,
+        "days_per_period": 1
+      },
+      "expect": {
+        "B0": 10.36,
+        "Bc": 10.36,
+        "L": 9.32
+      }
+    },
+    {
+      "id": "baseline-goal-floor",
+      "description": "The target never goes below the goal you set",
+      "input": {
+        "op": "baseline",
+        "counts": [
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "goal": 3,
+        "days_per_period": 1
+      },
+      "expect": {
+        "B0": 3.0,
+        "Bc": 3.0,
+        "L": 3.0
+      }
+    },
+    {
+      "id": "baseline-weekly",
+      "description": "Weekly limit from 14 daily counts: 140 / 2 weeks = 70, target 63",
+      "input": {
+        "op": "baseline",
+        "counts": [
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10,
+          10
+        ],
+        "goal": 0,
+        "days_per_period": 7
+      },
+      "expect": {
+        "B0": 70.0,
+        "Bc": 70.0,
+        "L": 63.0
+      }
+    },
+    {
+      "id": "period-kept",
+      "description": "Under the target: 10 x W x (1 + 10 % progress) = 11",
+      "input": {
+        "op": "period",
+        "W": 1,
+        "B0": 10,
+        "Bc": 10,
+        "L": 9,
+        "count": 8,
+        "punish": true,
+        "punishable": true,
+        "streak_mult": 1
+      },
+      "expect": {
+        "kept": true,
+        "favor": 11,
+        "debt": 0
+      }
+    },
+    {
+      "id": "period-kept-exact",
+      "description": "Exactly at the target counts as kept",
+      "input": {
+        "op": "period",
+        "W": 1,
+        "B0": 10,
+        "Bc": 10,
+        "L": 9,
+        "count": 9,
+        "punish": true,
+        "punishable": true,
+        "streak_mult": 1
+      },
+      "expect": {
+        "kept": true,
+        "favor": 11,
+        "debt": 0
+      }
+    },
+    {
+      "id": "period-between",
+      "description": "Above the target but not worse than your normal: nothing either way",
+      "input": {
+        "op": "period",
+        "W": 1,
+        "B0": 10,
+        "Bc": 10,
+        "L": 9,
+        "count": 10,
+        "punish": true,
+        "punishable": true,
+        "streak_mult": 1
+      },
+      "expect": {
+        "kept": false,
+        "favor": 0,
+        "debt": 0
+      }
+    },
+    {
+      "id": "period-worse-punished",
+      "description": "Worse than your current normal, punishment switched on: 6 x W",
+      "input": {
+        "op": "period",
+        "W": 1,
+        "B0": 10,
+        "Bc": 10,
+        "L": 9,
+        "count": 12,
+        "punish": true,
+        "punishable": true,
+        "streak_mult": 1
+      },
+      "expect": {
+        "kept": false,
+        "favor": 0,
+        "debt": 6
+      }
+    },
+    {
+      "id": "period-worse-default",
+      "description": "Worse than normal with punishment off (the default): nothing",
+      "input": {
+        "op": "period",
+        "W": 1,
+        "B0": 10,
+        "Bc": 10,
+        "L": 9,
+        "count": 12,
+        "punish": false,
+        "punishable": true,
+        "streak_mult": 1
+      },
+      "expect": {
+        "kept": false,
+        "favor": 0,
+        "debt": 0
+      }
+    },
+    {
+      "id": "period-untagged",
+      "description": "Untagged bad habit is never punished",
+      "input": {
+        "op": "period",
+        "W": 1,
+        "B0": 10,
+        "Bc": 10,
+        "L": 9,
+        "count": 12,
+        "punish": true,
+        "punishable": false,
+        "streak_mult": 1
+      },
+      "expect": {
+        "kept": false,
+        "favor": 0,
+        "debt": 0
+      }
+    },
+    {
+      "id": "period-quit",
+      "description": "Quit goal reached (target 0): progress doubles the reward, W = 2: 40",
+      "input": {
+        "op": "period",
+        "W": 2,
+        "B0": 10,
+        "Bc": 10,
+        "L": 0,
+        "count": 0,
+        "punish": true,
+        "punishable": true,
+        "streak_mult": 1
+      },
+      "expect": {
+        "kept": true,
+        "favor": 40,
+        "debt": 0
+      }
+    },
+    {
+      "id": "period-quit-streak",
+      "description": "Same with streak 1.26: 50.4 rounds to 50",
+      "input": {
+        "op": "period",
+        "W": 2,
+        "B0": 10,
+        "Bc": 10,
+        "L": 0,
+        "count": 0,
+        "punish": true,
+        "punishable": true,
+        "streak_mult": 1.26
+      },
+      "expect": {
+        "kept": true,
+        "favor": 50,
+        "debt": 0
+      }
+    },
+    {
+      "id": "period-adapted-baseline",
+      "description": "Your normal has dropped to 7: 8 is now worse than normal",
+      "input": {
+        "op": "period",
+        "W": 1,
+        "B0": 10,
+        "Bc": 7,
+        "L": 6,
+        "count": 8,
+        "punish": true,
+        "punishable": true,
+        "streak_mult": 1
+      },
+      "expect": {
+        "kept": false,
+        "favor": 0,
+        "debt": 6
+      }
+    },
+    {
+      "id": "period-fraction",
+      "description": "Fractional numbers: 1 + 1.04/10.36 = 1.1004, 11.0 rounds to 11",
+      "input": {
+        "op": "period",
+        "W": 1,
+        "B0": 10.36,
+        "Bc": 10.36,
+        "L": 9.32,
+        "count": 9,
+        "punish": true,
+        "punishable": true,
+        "streak_mult": 1
+      },
+      "expect": {
+        "kept": true,
+        "favor": 11,
+        "debt": 0
+      }
+    },
+    {
+      "id": "review-tighten",
+      "description": "7 of 7 days kept: target 10 % lower (9 to 8.1); normal = mean of recent days 57/7 = 8.14",
+      "input": {
+        "op": "review",
+        "B0": 10,
+        "L": 9,
+        "goal": 0,
+        "kept": 7,
+        "periods": 7,
+        "recent_counts": [
+          8,
+          8,
+          9,
+          7,
+          8,
+          9,
+          8
+        ],
+        "days_per_period": 1
+      },
+      "expect": {
+        "action": "tighten",
+        "Bc": 8.14,
+        "L": 8.1
+      }
+    },
+    {
+      "id": "review-hold",
+      "description": "4 of 7 kept: target stays",
+      "input": {
+        "op": "review",
+        "B0": 10,
+        "L": 9,
+        "goal": 0,
+        "kept": 4,
+        "periods": 7,
+        "recent_counts": [
+          8,
+          10,
+          9,
+          11,
+          8,
+          10,
+          9
+        ],
+        "days_per_period": 1
+      },
+      "expect": {
+        "action": "hold",
+        "Bc": 9.29,
+        "L": 9.0
+      }
+    },
+    {
+      "id": "review-relax",
+      "description": "2 of 7 kept: target eases back one step (8.1 / 0.9 = 9); normal is capped at the starting baseline",
+      "input": {
+        "op": "review",
+        "B0": 10,
+        "L": 8.1,
+        "goal": 0,
+        "kept": 2,
+        "periods": 7,
+        "recent_counts": [
+          10,
+          11,
+          9,
+          10,
+          12,
+          10,
+          9
+        ],
+        "days_per_period": 1
+      },
+      "expect": {
+        "action": "relax",
+        "Bc": 10.0,
+        "L": 9.0
+      }
+    },
+    {
+      "id": "review-follows-improvement",
+      "description": "You improved faster than the target: the target drops to your new normal",
+      "input": {
+        "op": "review",
+        "B0": 10,
+        "L": 9,
+        "goal": 0,
+        "kept": 6,
+        "periods": 7,
+        "recent_counts": [
+          5,
+          5,
+          5,
+          5,
+          5,
+          5,
+          5
+        ],
+        "days_per_period": 1
+      },
+      "expect": {
+        "action": "tighten",
+        "Bc": 5.0,
+        "L": 5.0
+      }
+    },
+    {
+      "id": "review-goal-floor",
+      "description": "Below the goal already: target stays at the goal",
+      "input": {
+        "op": "review",
+        "B0": 10,
+        "L": 2.1,
+        "goal": 2,
+        "kept": 7,
+        "periods": 7,
+        "recent_counts": [
+          2,
+          2,
+          1,
+          2,
+          2,
+          2,
+          2
+        ],
+        "days_per_period": 1
+      },
+      "expect": {
+        "action": "tighten",
+        "Bc": 1.86,
+        "L": 2.0
+      }
+    },
+    {
+      "id": "review-quit",
+      "description": "Quit goal: target reaches 0",
+      "input": {
+        "op": "review",
+        "B0": 10,
+        "L": 0.5,
+        "goal": 0,
+        "kept": 7,
+        "periods": 7,
+        "recent_counts": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "days_per_period": 1
+      },
+      "expect": {
+        "action": "tighten",
+        "Bc": 0.0,
+        "L": 0.0
+      }
+    },
+    {
+      "id": "review-weekly-hold-boundary",
+      "description": "Weekly, 1 of 2 weeks kept = 50 %: hold (relax only below 50 %)",
+      "input": {
+        "op": "review",
+        "B0": 70,
+        "L": 63,
+        "goal": 0,
+        "kept": 1,
+        "periods": 2,
+        "recent_counts": [
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9,
+          9
+        ],
+        "days_per_period": 7
+      },
+      "expect": {
+        "action": "hold",
+        "Bc": 63.0,
+        "L": 63.0
+      }
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "schema": "kwezt.habits.day/1",
+  "tables": "tables.json",
+  "note": "Every rule works on Kwezt days. A day runs from day_starts_at to day_starts_at; null means the default from tables.json.",
+  "cases": [
+    {
+      "id": "day-before-boundary",
+      "description": "02:30 still counts for the previous day (boundary 04:00)",
+      "input": {
+        "timestamp": "2026-12-08T02:30",
+        "day_starts_at": null
+      },
+      "expect": {
+        "day": "2026-12-07"
+      }
+    },
+    {
+      "id": "day-at-boundary",
+      "description": "04:00 exactly starts the new day",
+      "input": {
+        "timestamp": "2026-12-08T04:00",
+        "day_starts_at": null
+      },
+      "expect": {
+        "day": "2026-12-08"
+      }
+    },
+    {
+      "id": "day-late-evening",
+      "description": "23:59 is the same day",
+      "input": {
+        "timestamp": "2026-12-08T23:59",
+        "day_starts_at": null
+      },
+      "expect": {
+        "day": "2026-12-08"
+      }
+    },
+    {
+      "id": "day-midnight-boundary",
+      "description": "With the boundary at 00:00, 00:10 is the new day",
+      "input": {
+        "timestamp": "2026-12-08T00:10",
+        "day_starts_at": "00:00"
+      },
+      "expect": {
+        "day": "2026-12-08"
+      }
+    }
+  ]
+}

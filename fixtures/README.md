@@ -11,6 +11,7 @@ engines are tested against exactly the same expectations.
 | `grading/tables.json` | The grading numbers: D (difficulty), T (time), S (stakes/priority), Favor and Debt per W |
 | `grading/cases.json` | 50 cases: an input item plus the expected grade, factors, Favor and Debt |
 | `check.py` | Runs the cases. Contains a small reference grader in Python |
+| `habits/` | Recurring tasks, frequency habits, growing rewards, bad habits. Run `python3 fixtures/check_habits.py`; see `habits/README.md` |
 
 ## Run the check
 
