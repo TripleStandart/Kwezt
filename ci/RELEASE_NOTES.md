@@ -3,18 +3,18 @@ and whether the native quick-capture tile opens in under 300 ms. Nothing is grad
 
 | File | For |
 | --- | --- |
-| `kwezt-android-debug.apk` | Android phone (Android 7 or newer) |
+| `kwezt-android.apk` | Android phone (Android 7 or newer) |
 | `kwezt-linux-x86_64.tar.gz` | Linux Mint (64-bit PC) |
 | `kwezt-windows-x86_64.zip` | Windows 10/11 (64-bit PC) |
 
 ### Android
 
-1. On the phone, open this page and tap `kwezt-android-debug.apk`. *You see:* the download finishing.
+1. On the phone, open this page and tap `kwezt-android.apk`. *You see:* the download finishing.
 2. Tap the downloaded file. If Android asks, allow your browser to "install unknown apps", then tap **Install**.
    Play Protect may warn about an unknown developer: tap **More details → Install anyway**.
 3. **Measure cold start:** close Kwezt fully (swipe it away in Recent apps), wait 5 seconds, then open it.
    *You see:* "Journal ready in N ms" in green (within the 1500 ms budget) or red (over). Repeat 3 times;
-   the "median" line averages them.
+   the "median" line shows your typical time.
 4. **Add the tile:** swipe down twice from the top, tap the pencil (edit) icon, drag **Kwezt quest** into the tiles.
 5. Tap the **Kwezt quest** tile. *You see:* a small "Quick capture" box with the keyboard up and
    "ready in N ms" under the text field. Type a task and tap **Add**. *You see:* "Saved to Kwezt inbox".

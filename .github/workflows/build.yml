@@ -4,7 +4,7 @@ name: Build
 # Pushing a tag that starts with "v" or "spike" also publishes a GitHub pre-release.
 on:
   push:
-    branches: ["main", "claude/**"]
+    branches: ["main"]
     tags: ["v*", "spike*"]
   pull_request:
   workflow_dispatch:
@@ -20,7 +20,7 @@ jobs:
     name: Rule fixtures
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -31,9 +31,9 @@ jobs:
     runs-on: ubuntu-24.04
     needs: fixtures
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -75,11 +75,27 @@ jobs:
       - name: Import Godot project
         run: $GODOT --headless --path app --import
 
-      - name: Export Android APK (debug)
+      - name: Export Android APK
+        # Release build (smaller, and start-up times match what users get), signed with the
+        # public test key in ci/. Real store releases will need a private key from a secret.
+        env:
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ github.workspace }}/ci/kwezt-debug.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: android
         run: |
           mkdir -p dist
-          $GODOT --headless --path app --install-android-build-template --export-debug "Android" ../dist/kwezt-android-debug.apk
-          test -s dist/kwezt-android-debug.apk
+          $GODOT --headless --path app --install-android-build-template --export-release "Android" ../dist/kwezt-android.apk
+          test -s dist/kwezt-android.apk
+
+      - name: Check the APK contains the native tile and plugin
+        run: |
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$bt/aapt2" dump xmltree --file AndroidManifest.xml dist/kwezt-android.apk > /tmp/manifest.txt
+          for s in CaptureTileService CaptureActivity QS_TILE org.godotengine.plugin.v2.KweztNative :capture android.app.shortcuts io.github.triplestandart.kwezt; do
+            grep -q -- "$s" /tmp/manifest.txt || { echo "missing in manifest: $s"; cat /tmp/manifest.txt; exit 1; }
+          done
+          "$bt/apksigner" verify --print-certs dist/kwezt-android.apk | head -3
+          unzip -l dist/kwezt-android.apk | grep -E "lib/|classes" || true
 
       - name: Export Linux and Windows
         run: |
@@ -94,14 +110,14 @@ jobs:
           chmod +x linux/kwezt.x86_64
           tar -czf kwezt-linux-x86_64.tar.gz -C linux kwezt.x86_64
           (cd windows && zip -q ../kwezt-windows-x86_64.zip Kwezt.exe)
-          sha256sum kwezt-android-debug.apk kwezt-linux-x86_64.tar.gz kwezt-windows-x86_64.zip > SHA256SUMS.txt
+          sha256sum kwezt-android.apk kwezt-linux-x86_64.tar.gz kwezt-windows-x86_64.zip > SHA256SUMS.txt
           ls -la
 
       - uses: actions/upload-artifact@v4
         with:
           name: kwezt-builds
           path: |
-            dist/kwezt-android-debug.apk
+            dist/kwezt-android.apk
             dist/kwezt-linux-x86_64.tar.gz
             dist/kwezt-windows-x86_64.zip
             dist/SHA256SUMS.txt
@@ -115,4 +131,4 @@ jobs:
             --prerelease \
             --title "Kwezt ${GITHUB_REF_NAME} (test build)" \
             --notes-file ci/RELEASE_NOTES.md \
-            dist/kwezt-android-debug.apk dist/kwezt-linux-x86_64.tar.gz dist/kwezt-windows-x86_64.zip dist/SHA256SUMS.txt
+            dist/kwezt-android.apk dist/kwezt-linux-x86_64.tar.gz dist/kwezt-windows-x86_64.zip dist/SHA256SUMS.txt
