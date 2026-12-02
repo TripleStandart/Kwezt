@@ -60,7 +60,38 @@ object KweztWidgets {
         return PendingIntent.getActivity(context, requestCode, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
-    data class Row(val text: String, val color: Int)
+    data class Row(val text: CharSequence, val color: Int)
+
+    /** A row for a phone-calendar event: a dot in the calendar's colour, then time and title. */
+    fun eventRow(e: PhoneCalendar.Event, prefix: String, textColor: Int): Row {
+        val time = PhoneCalendar.timeText(e)
+        val sb = android.text.SpannableStringBuilder()
+        sb.append("● ")
+        sb.setSpan(android.text.style.ForegroundColorSpan(e.color or 0xFF000000.toInt()), 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        sb.append(prefix)
+        if (time.isNotEmpty()) sb.append(time).append("  ")
+        sb.append(e.title)
+        return Row(sb, textColor)
+    }
+
+    /** Phone-calendar events for the next [days] days (from the start of today), keyed by day. */
+    fun eventsByDay(context: Context, days: Int): Map<String, List<PhoneCalendar.Event>> {
+        if (!PhoneCalendar.active(context)) return emptyMap()
+        val start = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            add(Calendar.DAY_OF_MONTH, -1) // all-day events in UTC and the 4 AM day start
+        }
+        val end = start.clone() as Calendar
+        end.add(Calendar.DAY_OF_MONTH, days + 2)
+        val out = HashMap<String, MutableList<PhoneCalendar.Event>>()
+        for (e in PhoneCalendar.events(context, start.timeInMillis, end.timeInMillis)) {
+            for (d in PhoneCalendar.days(e)) out.getOrPut(d) { mutableListOf() }.add(e)
+        }
+        return out
+    }
+
+    /** Sort key for "time" strings: all-day first ("" -> "00:00" before), then by time. */
+    fun timeKey(t: String): String = if (t.isEmpty()) "" else t
 
     /** Fills the shared list layout: background, title, up to seven rows. */
     fun listViews(context: Context, id: Int, title: String, rows: List<Row>, style: WidgetStyle): RemoteViews {

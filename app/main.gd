@@ -56,6 +56,9 @@ var focus_task_id := ""
 var focus_label: Label
 var focus_timer: Timer
 
+# Phone calendar (Android, read-only, opt-in). Read once per screen refresh.
+var cal_status := {}
+
 
 func _ready() -> void:
 	if Engine.has_singleton("KweztNative"):
@@ -201,7 +204,7 @@ func _tab_tip(i: int) -> String:
 		"The month at a glance. Tap a day to see its tasks.",
 		"Every open task, with or without a date.",
 		"A focus (pomodoro) timer: 25 minutes of focus, 5 minutes of break.",
-		"Widget look, start-up time, quick-capture time and the quick-capture inbox."][i]
+		"Phone calendar, widget look, start-up time, quick-capture time and the quick-capture inbox."][i]
 
 
 func _show_tab(i: int) -> void:
@@ -215,6 +218,7 @@ func _refresh() -> void:
 	for child in content.get_children():
 		child.queue_free()
 	_update_balance()
+	cal_status = _calendar_status()
 	if core == null and tab != 5:
 		var c := _card("Tasks are not available", core_error)
 		c.add_child(_label("The More tab still works.", MUTED, 16))
@@ -392,11 +396,23 @@ func _build_today() -> void:
 		var c := _card("Overdue", "Finish these for half Favor, and the Debt they cost comes back.")
 		for t in groups["overdue"]:
 			_task_row(c, t)
-	var c2 := _card("Today, %s" % _nice_day(today), "Tap the circle to finish a task.")
-	if groups["today"].is_empty():
+	var c2 := _card("Today, %s" % _nice_day(today), "Tap the circle to finish a task. Dots are events from your phone calendar.")
+	var today_events := _events_on(_events(today, 1), today)
+	if groups["today"].is_empty() and today_events.is_empty():
 		c2.add_child(_label("Nothing due today. Add a task above, e.g. \"Water plants @today #easy\".", MUTED, 16))
-	for t in groups["today"]:
-		_task_row(c2, t)
+	# Events and tasks in one time line: all-day events, untimed tasks, then by time.
+	var items := []
+	for ev in today_events:
+		items.append({"key": "" if ev.get("all_day", false) else "1" + str(ev.get("time", "")), "event": ev})
+	for i in groups["today"].size():
+		var t: Dictionary = groups["today"][i]
+		items.append({"key": ("1" + str(t["due_time"])) if t.get("due_time") != null else "0", "task": t, "n": i})
+	items.sort_custom(func(a, b): return a["key"] < b["key"] or (a["key"] == b["key"] and a.get("n", -1) < b.get("n", -1)))
+	for it in items:
+		if it.has("event"):
+			_event_row(c2, it["event"], today)
+		else:
+			_task_row(c2, it["task"])
 	if not groups["important"].is_empty():
 		var c3 := _card("Important", "Priority !1 or !2, or due tomorrow.")
 		for t in groups["important"]:
@@ -417,11 +433,12 @@ func _build_week() -> void:
 	nav.add_child(l)
 	nav.add_child(_button("›", "Next week.", func(): week_shift += 1; _refresh()))
 	var entries := _agenda(monday, sunday)
+	var events := _events(monday, 7)
 	var today := str(core.today())
 	for i in 7:
 		var d := _add_days(monday, i)
 		var c := _card(_nice_day(d) + ("   today" if d == today else ""), "")
-		_day_entries(c, entries, d)
+		_day_entries(c, entries, d, _events_on(events, d))
 
 
 func _build_month() -> void:
@@ -444,6 +461,7 @@ func _build_month() -> void:
 	nav.add_child(_button("›", "Next month.", func(): month_shift += 1; _refresh()))
 
 	var entries := _agenda(first, last)
+	var events := _events(first, days_in)
 	var grid := GridContainer.new()
 	grid.columns = 7
 	grid.add_theme_constant_override("h_separation", 4)
@@ -462,7 +480,10 @@ func _build_month() -> void:
 		for e in entries:
 			if e["day"] == d and not e["done"]:
 				open += 1
-		var b := _button("%d%s" % [dnum, "\n•" if open > 0 else "\n "], "%d open task(s)" % open, func(): month_selected = d; _refresh())
+		var evs := _events_on(events, d).size()
+		var marks := ("•" if open > 0 else "") + ("◦" if evs > 0 else "")
+		var tip := "%d open task(s)" % open + (", %d calendar event(s)" % evs if evs > 0 else "")
+		var b := _button("%d\n%s" % [dnum, marks if not marks.is_empty() else " "], tip, func(): month_selected = d; _refresh())
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.custom_minimum_size = Vector2(0, 56)
 		b.add_theme_font_size_override("font_size", 16)
@@ -471,8 +492,8 @@ func _build_month() -> void:
 		b.toggle_mode = true
 		b.button_pressed = (d == month_selected)
 		grid.add_child(b)
-	var c := _card(_nice_day(month_selected), "")
-	_day_entries(c, entries, month_selected)
+	var c := _card(_nice_day(month_selected), "• Kwezt task   ◦ phone calendar event")
+	_day_entries(c, entries, month_selected, _events_on(events, month_selected))
 
 
 func _build_tasks() -> void:
@@ -526,6 +547,8 @@ func _build_focus() -> void:
 
 
 func _build_stats() -> void:
+	if native != null and native.has_method("calendarStatus"):
+		_build_calendar_settings()
 	if native != null and native.has_method("setWidgetStyle"):
 		_build_widget_look()
 	var c1 := _card("Start-up", "How long this screen took to appear. Budget on a 2019 mid-range phone: %d ms." % JOURNAL_BUDGET_MS)
@@ -632,12 +655,20 @@ func _from_argb(v: int) -> Color:
 	return Color8((v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF, (v >> 24) & 0xFF)
 
 
-func _day_entries(parent: Control, entries: Array, d: String) -> void:
-	var any := false
+func _day_entries(parent: Control, entries: Array, d: String, events: Array = []) -> void:
+	# Tasks and phone-calendar events together: all-day events, untimed tasks, then by time.
+	var items := []
 	for e in entries:
-		if e["day"] != d:
+		if e["day"] == d:
+			items.append({"key": ("1" + str(e["time"])) if e["time"] != null else "0", "task": e})
+	for ev in events:
+		items.append({"key": "" if ev.get("all_day", false) else "1" + str(ev.get("time", "")), "event": ev})
+	items.sort_custom(func(a, b): return a["key"] < b["key"])
+	for it in items:
+		if it.has("event"):
+			_event_row(parent, it["event"], d)
 			continue
-		any = true
+		var e: Dictionary = it["task"]
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
 		parent.add_child(row)
@@ -650,13 +681,108 @@ func _day_entries(parent: Control, entries: Array, d: String) -> void:
 		var l := _label(("%s  %s" % [time, e["title"]]).strip_edges() + ("  ↻" if e["repeating"] else ""), MUTED if e["done"] else TEXT, 18)
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(l)
-	if not any:
+	if items.is_empty():
 		parent.add_child(_label("Nothing planned.", MUTED, 15))
 
 
 func _agenda(from: String, to: String) -> Array:
 	var r := _call(core.agenda(from, to))
 	return r.get("entries", []) if r.get("ok", false) else []
+
+
+# ------------------------------------------------------------------ phone calendar (Android)
+
+func _calendar_status() -> Dictionary:
+	if native == null or not native.has_method("calendarStatus"):
+		return {}
+	var v = JSON.parse_string(native.calendarStatus())
+	return v if v is Dictionary else {}
+
+
+## Phone-calendar events from the start of `from` for `days` days (empty when switched off).
+func _events(from: String, days: int) -> Array:
+	if not (cal_status.get("enabled", false) and cal_status.get("permission", false)):
+		return []
+	var v = JSON.parse_string(native.readCalendarEvents(from, days))
+	return v if v is Array else []
+
+
+func _events_on(events: Array, d: String) -> Array:
+	var out := []
+	for ev in events:
+		if d in ev.get("days", []):
+			out.append(ev)
+	return out
+
+
+## One calendar event: a stripe in its calendar's colour, time, title, place. Read-only;
+## "+" turns it into a Kwezt task so finishing it earns Favor.
+func _event_row(parent: Control, ev: Dictionary, d: String) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	parent.add_child(row)
+	var stripe := ColorRect.new()
+	stripe.color = _from_argb(int(ev.get("color", 0)) | 0xFF000000)
+	stripe.custom_minimum_size = Vector2(6, 40)
+	stripe.mouse_filter = Control.MOUSE_FILTER_PASS
+	row.add_child(stripe)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 0)
+	row.add_child(col)
+	var when := "All day" if ev.get("all_day", false) else "%s–%s" % [ev.get("time", ""), ev.get("end_time", "")]
+	col.add_child(_label("%s  %s" % [when, ev.get("title", "")], TEXT, 18))
+	var bits := [str(ev.get("calendar", ""))]
+	if not str(ev.get("location", "")).is_empty():
+		bits.append(str(ev["location"]))
+	col.add_child(_label(" · ".join(bits), MUTED, 14))
+	var line := "%s @%s" % [ev.get("title", ""), d]
+	if not ev.get("all_day", false):
+		line += " @%s" % ev.get("time", "")
+	row.add_child(_button("+", "Make this event a Kwezt task (%s), so finishing it earns Favor. Your phone calendar is not changed." % line, func():
+		var r := _call(core.add(line))
+		_flash("Added: %s" % ev.get("title", "") if r.get("ok", false) else str(r.get("error", "")), GOOD if r.get("ok", false) else BAD)
+		_refresh()))
+
+
+func _build_calendar_settings() -> void:
+	var c := _card("Phone calendar", "Show events from the calendars on this phone next to your tasks, in the app and in the widgets. Kwezt only reads them and never changes your calendar.")
+	var on := CheckBox.new()
+	on.text = "Show phone calendar events"
+	on.button_pressed = cal_status.get("enabled", false)
+	on.tooltip_text = "The first time, Android asks to allow calendar access."
+	on.toggled.connect(func(v):
+		native.setCalendarEnabled(v)
+		_refresh())
+	c.add_child(on)
+	if not cal_status.get("enabled", false):
+		return
+	if not cal_status.get("permission", false):
+		c.add_child(_label("Calendar access is not allowed yet. Tap the switch off and on again, or allow \"Calendar\" for Kwezt in Android Settings > Apps > Kwezt > Permissions.", BAD, 15))
+		return
+	var cals: Array = cal_status.get("calendars", [])
+	if cals.is_empty():
+		c.add_child(_label("No calendars found on this phone.", MUTED, 15))
+	for cal in cals:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		c.add_child(row)
+		var sw := ColorRect.new()
+		sw.color = _from_argb(int(cal.get("color", 0)) | 0xFF000000)
+		sw.custom_minimum_size = Vector2(18, 18)
+		sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(sw)
+		var cb := CheckBox.new()
+		cb.text = str(cal.get("name", "Calendar"))
+		if not str(cal.get("account", "")).is_empty() and str(cal["account"]) != cb.text:
+			cb.text += "  (%s)" % cal["account"]
+		cb.button_pressed = cal.get("shown", true)
+		cb.tooltip_text = "Show this calendar in Kwezt."
+		var cal_id := str(int(cal.get("id", 0)))
+		cb.toggled.connect(func(v): native.setCalendarShown(cal_id, v))
+		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		row.add_child(cb)
 
 
 # ------------------------------------------------------------------ focus timer
