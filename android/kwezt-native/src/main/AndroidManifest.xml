@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- Registers the Godot plugin (v2). Godot instantiates this class when the journal starts. -->
+        <meta-data
+            android:name="org.godotengine.plugin.v2.KweztNative"
+            android:value="io.github.triplestandart.kwezt.android.KweztNativePlugin" />
+
+        <!-- Quick capture runs in its own small process, so it never loads the Godot engine. -->
+        <activity
+            android:name="io.github.triplestandart.kwezt.android.CaptureActivity"
+            android:exported="true"
+            android:process=":capture"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:launchMode="singleTask"
+            android:label="@string/kwezt_capture_label"
+            android:theme="@style/KweztCaptureTheme"
+            android:windowSoftInputMode="stateAlwaysVisible|adjustResize" />
+
+        <service
+            android:name="io.github.triplestandart.kwezt.android.CaptureTileService"
+            android:exported="true"
+            android:process=":capture"
+            android:icon="@drawable/kwezt_tile"
+            android:label="@string/kwezt_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="false" />
+        </service>
+    </application>
+</manifest>

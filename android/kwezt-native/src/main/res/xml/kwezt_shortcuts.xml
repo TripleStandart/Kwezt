@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the Kwezt launcher icon to get "Quick capture". -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="kwezt_capture"
+        android:enabled="true"
+        android:icon="@drawable/kwezt_tile"
+        android:shortcutShortLabel="@string/kwezt_shortcut_short"
+        android:shortcutLongLabel="@string/kwezt_shortcut_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.triplestandart.kwezt"
+            android:targetClass="io.github.triplestandart.kwezt.android.CaptureActivity">
+            <extra android:name="kwezt_source" android:value="shortcut" />
+        </intent>
+    </shortcut>
+</shortcuts>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kwezt_tile_label">Kwezt quest</string>
+    <string name="kwezt_capture_label">Quick capture</string>
+    <string name="kwezt_capture_hint">New quest… e.g. Fix bike #hard ~30m</string>
+    <string name="kwezt_capture_save">Add</string>
+    <string name="kwezt_capture_saved">Saved to Kwezt inbox</string>
+    <string name="kwezt_shortcut_short">Capture</string>
+    <string name="kwezt_shortcut_long">Quick capture</string>
+</resources>
