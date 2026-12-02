@@ -101,6 +101,12 @@ impl KweztCore {
             "debt": missed.as_ref().filter(|g| g.punishable).map(|g| g.debt).unwrap_or(0),
             "overdue": overdue,
             "finished": t.is_finished(),
+            "habit": t.habit,
+            "streak": t.streak(today).0,
+            "best_streak": t.streak(today).1,
+            "done_today": t.occurrences(today, today).iter().any(|(k, _)| t.done.contains_key(k)),
+            "repeat_text": t.repeat.as_ref().map(items::describe_repeat),
+            "repeat_word": t.repeat.as_ref().map(repeat_word),
         })
     }
 
@@ -110,6 +116,28 @@ impl KweztCore {
         }
         Ok(())
     }
+}
+
+/// The capture word for a repeat (`daily`, `weekdays`, `mon,thu`, `2w`, `after-weekly`), so the
+/// editor can show the right choice and the line preview matches what you could type.
+fn repeat_word(r: &items::Repeat) -> String {
+    use kwezt_core::habits::Unit;
+    let base = if !r.on.is_empty() {
+        if r.on.len() == 5 && ["mon", "tue", "wed", "thu", "fri"].iter().all(|d| r.on.iter().any(|x| x == d)) {
+            "weekdays".to_string()
+        } else {
+            r.on.join(",")
+        }
+    } else {
+        let (word, letter) = match r.unit {
+            Unit::Day => ("daily", "d"),
+            Unit::Week => ("weekly", "w"),
+            Unit::Month => ("monthly", "m"),
+            Unit::Year => ("yearly", "y"),
+        };
+        if r.n == 1 { word.to_string() } else { format!("{}{letter}", r.n) }
+    };
+    if r.after_done { format!("after-{base}") } else { base }
 }
 
 #[godot_api]
@@ -155,6 +183,115 @@ impl KweztCore {
     }
 
     /// Adds a task from a quick-capture line. Returns `{"ok":true,"task":{...},"unclear":[...]}`.
+    /// Explains each word of a quick-add line for live colouring:
+    /// {"ok":true,"tokens":[{"text":"@fri","kind":"day","ok":true,"meaning":"Fri 4 Dec"}]}
+    #[func]
+    fn explain(&self, line: GString) -> GString {
+        ok(json!({ "tokens": items::explain(&line.to_string(), kwezt_today()) }))
+    }
+
+    /// Favor and Debt a task would be worth: {"ok":true,"favor":20,"debt":12}.
+    /// `json`: {"grade":"medium","estimate_minutes":30,"priority":2} (all optional).
+    #[func]
+    fn worth(&self, json_text: GString) -> GString {
+        let run = || -> Result<GString, String> {
+            let v: Value = serde_json::from_str(&json_text.to_string()).map_err(|e| e.to_string())?;
+            let item = kwezt_core::grading::Item {
+                kind: kwezt_core::grading::Kind::Task,
+                title: String::new(),
+                tags: v.get("grade").and_then(|g| g.as_str()).map(|g| vec![g.to_string()]).unwrap_or_default(),
+                estimate_minutes: v.get("estimate_minutes").and_then(|x| x.as_u64()).map(|x| x as u32),
+                priority: v.get("priority").and_then(|x| x.as_u64()).map(|x| x as u8),
+                r#override: None,
+            };
+            let d = grade(&item, Outcome::Done, &self.tables).map_err(|e| e.to_string())?;
+            let m = grade(&item, Outcome::Missed, &self.tables).map_err(|e| e.to_string())?;
+            Ok(ok(json!({ "favor": d.favor, "debt": if m.punishable { m.debt } else { 0 }, "grade": d.grade })))
+        };
+        run().unwrap_or_else(err)
+    }
+
+    /// Saves a task from the editor. `id` empty = new task. `json` fields (each optional, null
+    /// clears it): title, due_day "YYYY-MM-DD", due_time "HH:MM", repeat (a capture word such as
+    /// "weekly"), reminders [minutes before], grade (trivial..epic), priority 1-4,
+    /// estimate_minutes, habit. Returns {"ok":true,"id":"..."}.
+    #[func]
+    fn save(&self, id: GString, json_text: GString) -> GString {
+        let run = || -> Result<GString, String> {
+            let v: Map<String, Value> = serde_json::from_str(&json_text.to_string()).map_err(|e| e.to_string())?;
+            let (ledger, list) = self.load()?;
+            let existing = if id.is_empty() { None } else { Some(list.iter().find(|t| t.id == id.to_string()).ok_or("task not found")?) };
+            let mut f = Map::new();
+            for (k, val) in &v {
+                match k.as_str() {
+                    "title" => {
+                        let t = val.as_str().unwrap_or("").trim().to_string();
+                        if t.is_empty() {
+                            return Err("the task needs a name".into());
+                        }
+                        f.insert("title".into(), t.into());
+                    }
+                    "due_day" | "due_time" | "priority" | "estimate_minutes" | "habit" | "reminders" => {
+                        f.insert(k.clone(), val.clone());
+                    }
+                    "repeat" => match val.as_str() {
+                        None | Some("") => {
+                            f.insert("repeat".into(), Value::Null);
+                        }
+                        Some(w) => {
+                            let r = items::parse_repeat(w).ok_or(format!("repeat not understood: {w}"))?;
+                            f.insert("repeat".into(), serde_json::to_value(r).map_err(|e| e.to_string())?);
+                        }
+                    },
+                    "grade" => {
+                        let mut tags: Vec<String> = existing.map(|t| t.tags.clone()).unwrap_or_default();
+                        tags.retain(|t| !items::GRADE_WORDS.contains(&t.as_str()));
+                        if let Some(g) = val.as_str().filter(|g| items::GRADE_WORDS.contains(g)) {
+                            tags.insert(0, g.to_string());
+                        }
+                        f.insert("tags".into(), json!(tags));
+                    }
+                    _ => {}
+                }
+            }
+            if existing.is_none() && !f.contains_key("title") {
+                return Err("the task needs a name".into());
+            }
+            // A repeating task needs a first day; take today when none was chosen.
+            let has_repeat = f.get("repeat").is_some_and(|r| !r.is_null()) || (existing.is_some_and(|t| t.repeat.is_some()) && !f.contains_key("repeat"));
+            let has_day = match f.get("due_day") {
+                Some(d) => !d.is_null(),
+                None => existing.is_some_and(|t| t.due_day.is_some()),
+            };
+            if has_repeat && !has_day {
+                f.insert("due_day".into(), kwezt_today().to_string().into());
+            }
+            if f.is_empty() {
+                return Err("nothing to change".into());
+            }
+            let e = match existing {
+                Some(t) => items::edit_event(&self.device, &t.id, f),
+                None => items::new_task_event(&self.device, f),
+            };
+            let kwezt_core::ledger::EventKind::ItemSet { item, .. } = &e.kind else { unreachable!() };
+            let item = item.clone();
+            ledger.append(&e).map_err(|e| e.to_string())?;
+            Ok(ok(json!({ "id": item })))
+        };
+        run().unwrap_or_else(err)
+    }
+
+    /// One task by id, in the same shape as tasks() (finished ones included).
+    #[func]
+    fn task(&self, id: GString) -> GString {
+        let run = || -> Result<GString, String> {
+            let (_, list) = self.load()?;
+            let t = list.iter().find(|t| t.id == id.to_string()).ok_or("task not found")?;
+            Ok(ok(json!({ "task": self.task_json(t, kwezt_today()) })))
+        };
+        run().unwrap_or_else(err)
+    }
+
     #[func]
     fn add(&self, line: GString) -> GString {
         let run = || -> Result<GString, String> {
