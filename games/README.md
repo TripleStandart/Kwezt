@@ -36,22 +36,14 @@ and then starts the game normally; it never touches the game, so it is safe for 
 Settings in `games.json`: `{ "gate": { "mode": "playtime", "debt_limit": 100, "override_wait_secs": 60,
 "override_debt": 20, "playtime_favor_per_hour": 60, "warn_before_secs": 300 } }`. Tested by `gate_test.sh`.
 
-## RetroAchievements (`kwezt-games ra`)
+## Achievements (test mode only)
 
-`kwezt-games ra connect <user> <web API key>` links your account (key from your RetroAchievements
-settings page; stored in `retroachievements.json`, readable only by you). `watch` checks every 5 min,
-`ra pull` checks now. Each unlock after linking pays half its points in Favor (at least 1), at most
-50 Favor a day (provisional, `games.json` → `achievements`). Fixed event ids (`ra:ach:<id>`) mean
-an unlock is never paid twice, even across devices. Tested by `achievements_test.sh`.
-
-## Steam achievements (`kwezt-games steam`)
-
-`kwezt-games steam connect <17-digit SteamID> <Web API key>` (key from steamcommunity.com/dev/apikey;
-stored in `steam.json`, readable only by you). Using your own key, Steam answers even for a private
-profile. `watch` checks the games you played in the last two weeks every 10 min, `steam pull` checks
-now. Each new unlock pays 5 Favor (provisional, `achievements.steam_favor`), sharing the 50-a-day cap
-with RetroAchievements. Ids `steam:ach:<appid>:<apiname>`, never paid twice. The game itself is never
-touched (Web API only), so this is safe for online games. Tested by `achievements_test.sh`.
+Design rule: Favor only comes from tasks and habits, never from gaming. So `kwezt-games ra ...` and
+`kwezt-games steam ...` refuse to run unless `games.json` has `"achievements": { "test_mode": true }`,
+and `watch` never polls them otherwise. Test mode exists only to exercise the code: RetroAchievements
+unlocks pay half their points, Steam unlocks 5 Favor, at most 50 a day together. Keys are stored in
+`retroachievements.json` / `steam.json` (readable only by you); event ids `ra:ach:<id>` and
+`steam:ach:<appid>:<apiname>` keep an unlock from counting twice. Tested by `achievements_test.sh`.
 
 ## RetroArch (`kwezt-games`)
 

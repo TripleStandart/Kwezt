@@ -47,7 +47,8 @@ cleanup() {
 }
 trap cleanup EXIT
 W=""
-for _ in $(seq 40); do "$G" status > "$T/out" 2>&1 && break; sleep 0.5; done
+# Up to 60 s: RetroArch on a CI runner can be slow to start (it passed in 20 s most times).
+for _ in $(seq 120); do "$G" status > "$T/out" 2>&1 && break; sleep 0.5; done
 cat "$T/out"
 grep -q "Game: kwezt-test" "$T/out" || fail "status shows the game"
 grep -q "Memory boons work" "$T/out" || fail "memory boons available"
@@ -64,8 +65,10 @@ out=$("$G" buy lives 2>&1 || true); grep -q "not enough Favor" <<<"$out" || fail
 "$K" balance | grep -q "Favor 10 " || fail "boon cost 10 Favor"
 pass "boon bought, applied and paid"
 
-"$G" pause 2 & P=$!
-sleep 1; [ "$(status)" = PAUSED ] || fail "pause bane pauses"
+# A slow CI runner can take over a second to start kwezt-games, so look for PAUSED for up to 3 s.
+"$G" pause 4 & P=$!
+seen=""; for _ in $(seq 12); do sleep 0.25; [ "$(status 2>/dev/null)" = PAUSED ] && { seen=1; break; }; done
+[ -n "$seen" ] || fail "pause bane pauses"
 wait $P; sleep 0.5; [ "$(status)" = PLAYING ] || fail "pause bane resumes"
 pass "pause bane"
 

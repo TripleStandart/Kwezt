@@ -15,17 +15,20 @@ use std::collections::HashSet;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AchievementRules {
-    /// Favor per achievement point (provisional 0.5).
+    /// Off by default: in Kwezt, Favor only comes from tasks and habits, never from gaming
+    /// (design rule, 2026-12-02). `true` turns the achievement bonus on for testing only.
+    pub test_mode: bool,
+    /// Favor per achievement point in test mode (0.5).
     pub favor_per_point: f64,
-    /// Most Favor a day from achievements (provisional 50), RetroAchievements and Steam together.
+    /// Most Favor a day from achievements in test mode (50), RetroAchievements and Steam together.
     pub daily_cap: i64,
-    /// Favor per Steam achievement; Steam has no points (provisional 5).
+    /// Favor per Steam achievement in test mode; Steam has no points (5).
     pub steam_favor: i64,
 }
 
 impl Default for AchievementRules {
     fn default() -> Self {
-        AchievementRules { favor_per_point: 0.5, daily_cap: 50, steam_favor: 5 }
+        AchievementRules { test_mode: false, favor_per_point: 0.5, daily_cap: 50, steam_favor: 5 }
     }
 }
 

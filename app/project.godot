@@ -7,7 +7,7 @@ config_version=5
 
 config/name="Kwezt"
 config/description="Every task a quest. Every quest pays. (spike 1)"
-config/version="0.9.0-m1"
+config/version="0.9.1-games"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 run/low_processor_mode=true

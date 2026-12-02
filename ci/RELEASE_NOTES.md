@@ -1,7 +1,12 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
-**New in 0.9.0:** a friendlier app. Kwezt has its own look now instead of the plain Godot style.
+**New in 0.9.1:** games no longer pay Favor. Favor only comes from your tasks and habits, so
+Steam achievements and RetroAchievements unlocks earn nothing any more (the old bonus stays as a test
+mode for development, off by default). Everything else about games stays: banners, the overlay, the
+launcher gate, playtime and RetroArch boons you buy with Favor you earned from tasks.
+
+**In 0.9.0:** a friendlier app. Kwezt has its own look now instead of the plain Godot style.
 Tap ✎ on any task (or **⋯** next to Add) for an editor with buttons for the day, time, repeat,
 reminder, difficulty, importance and length, and a **Save** button (the old "Change task" window had
 none). While you type in the box at the top, each marker shows up as a coloured chip with what Kwezt
@@ -30,14 +35,13 @@ On Android there are six widgets (quick capture, Today, Up next, Week, Month, In
 section under More for your own colours and corner rounding, and reminders that arrive as phone
 notifications even when the app is closed. Steps under "The app" and "Android widgets and reminders" below.
 
-**In 0.6.3:** Steam achievements pay a small Favor bonus too (5 each, sharing the 50-a-day limit
-with RetroAchievements). Steps under "Achievement bonus" below.
+**In 0.6.3:** a Steam achievements bonus (removed again in 0.9.1: games never pay Favor).
 
 **In 0.6.2:** the desktop overlay: Kwezt banners and your Favor, Debt and playtime float over
 your games (windowed or borderless) without ever taking a click. Steps under "Desktop overlay" below.
 
 **In 0.6.1:** Kwezt in RetroArch now works on Windows too (tested against real RetroArch for
-Windows), and RetroAchievements unlocks pay a small Favor bonus (half the points, at most 50 Favor a day).
+Windows). (0.6.1 also added a RetroAchievements bonus, removed in 0.9.1.)
 
 **In 0.6.0:** your devices sync with each other over the home network, no server or shared
 folder needed. Pair a device once with a code (`kwezt pair` on one, `kwezt join <code>` on the
@@ -162,23 +166,6 @@ Do the "kwezt command" steps above first.
 Playtime vouchers (optional): create `~/.local/share/kwezt/games.json` containing `{ "gate": { "mode": "playtime" } }`,
 then `kwezt-games playtime buy 30` buys 30 minutes for 30 Favor. Gated games then need playtime, warn you
 5 minutes before it runs out, and remind you when it is up.
-
-### Achievement bonus: Steam (optional)
-
-1. Open steamcommunity.com/dev/apikey in a browser, sign in, enter any domain name (e.g. `localhost`)
-   and copy the **Key**.
-2. Find your 17-digit SteamID: in Steam click your name → **Account details**; it is shown under your
-   name as "Steam ID".
-3. Run `kwezt-games steam connect YOUR-STEAMID PASTE-KEY`. *You see:* `Linked Steam (N game(s) ...)`.
-4. Earn an achievement, then run `kwezt-games steam pull` (or keep `kwezt-games watch` or the overlay
-   running; they check every 10 minutes). *You see:* `Achievement: <name> (<game>) +5 Favor`.
-
-### Achievement bonus: RetroAchievements (optional)
-
-1. On retroachievements.org open your settings (Control Panel) and copy the **Web API Key**.
-2. Run `kwezt-games ra connect YOUR-USER-NAME PASTE-KEY`. *You see:* `Linked RetroAchievements as ...`.
-3. Earn an achievement, then run `kwezt-games ra pull` (or keep `kwezt-games watch` open; it checks every
-   5 minutes and shows a banner in RetroArch). *You see:* `Achievement: <name> (<game>) +N Favor`.
 
 ### Kwezt in RetroArch (Linux Mint)
 
