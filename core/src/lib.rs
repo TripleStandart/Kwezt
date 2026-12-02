@@ -4,9 +4,13 @@
 //!   against the shared fixtures in `fixtures/grading/`.
 //! - [`capture`]: parses quick-capture lines such as `Fix bike #hard ~30m !1 +Home`.
 //! - [`ledger`]: the append-only event log. Balances are always computed, never stored.
+//! - [`sp`]: reads Super Productivity tasks (Local REST API, read-only) into ledger events.
+//! - [`http`]: tiny loopback-only HTTP client used by the adapters.
 //! - [`sync`]: folder sync. Each device writes only its own event file; merging is a union.
 
 pub mod capture;
 pub mod grading;
 pub mod ledger;
+pub mod http;
+pub mod sp;
 pub mod sync;
