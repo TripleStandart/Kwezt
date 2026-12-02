@@ -2,6 +2,7 @@
 //!
 //! - [`grading`]: turns a task or habit into Favor (finished) or Debt (missed). Tested
 //!   against the shared fixtures in `fixtures/grading/`.
+//! - [`habits`]: recurring tasks, frequency habits, growing rewards, bad habits (fixtures/habits).
 //! - [`capture`]: parses quick-capture lines such as `Fix bike #hard ~30m !1 +Home`.
 //! - [`ledger`]: the append-only event log. Balances are always computed, never stored.
 //! - [`retroarch`]: RetroArch network commands: banners, pause, memory (Tier 1.5 games).
@@ -15,6 +16,7 @@ pub mod boons;
 pub mod capture;
 pub mod gate;
 pub mod grading;
+pub mod habits;
 pub mod ledger;
 pub mod retroarch;
 pub mod http;

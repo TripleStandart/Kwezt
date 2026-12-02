@@ -1,7 +1,11 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
-**New in 0.3.2:** the launcher gate for Steam, Lutris and Heroic. Games lock when your Debt reaches
+**New in 0.4.0:** the core now knows the rules for recurring tasks and habits (repeat schedules,
+"N times per week" habits, streak bonuses, timed sessions, cutting down bad habits). Nothing to
+try yet: the habit lists and commands that use these rules come next.
+
+**In 0.3.2:** the launcher gate for Steam, Lutris and Heroic. Games lock when your Debt reaches
 100, with an override (wait 60 s, give a reason, +20 Debt). Optional playtime vouchers: buy game time
 with Favor and it counts down while you play. Steps under "Launcher gate" below.
 
