@@ -1,0 +1,32 @@
+{
+  "schema": "kwezt.grading.tables/1",
+  "status": "provisional: D, T and S values below are Kwezt defaults until they are matched against the Taskbound C# rule engine",
+  "formula": "W = D * T * S; favor = round_half_up(favor_per_w * W); debt = round_half_up(debt_per_w * W), or 0 when the item is not punishable",
+  "favor_per_w": 10,
+  "debt_per_w": 6,
+  "grades": ["trivial", "easy", "medium", "hard", "epic"],
+  "untagged_grade": "easy",
+  "difficulty": {
+    "trivial": 0.5,
+    "easy": 1.0,
+    "medium": 2.0,
+    "hard": 3.0,
+    "epic": 5.0
+  },
+  "time": {
+    "note": "First row whose max_minutes is >= the estimate wins. No estimate (null or 0) uses 'none'.",
+    "none": 1.0,
+    "brackets": [
+      { "max_minutes": 15, "factor": 1.0 },
+      { "max_minutes": 60, "factor": 1.25 },
+      { "max_minutes": 120, "factor": 1.5 },
+      { "max_minutes": 240, "factor": 2.0 },
+      { "max_minutes": null, "factor": 2.5 }
+    ]
+  },
+  "stakes": {
+    "note": "S comes from priority. 1 is the most urgent (Todoist p1 style). No priority (null) uses 'none'.",
+    "none": 1.0,
+    "by_priority": { "1": 1.5, "2": 1.25, "3": 1.0, "4": 1.0 }
+  }
+}

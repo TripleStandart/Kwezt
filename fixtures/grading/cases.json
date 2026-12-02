@@ -1,0 +1,1281 @@
+{
+  "schema": "kwezt.grading.cases/1",
+  "tables": "tables.json",
+  "cases": [
+    {
+      "id": "tag-easy-done",
+      "description": "Easy tag, no estimate, no priority: W = 1",
+      "input": {
+        "kind": "task",
+        "title": "Buy milk",
+        "tags": [
+          "easy"
+        ],
+        "estimate_minutes": null,
+        "priority": null,
+        "override": null,
+        "event": "done"
+      },
+      "expect": {
+        "grade": "easy",
+        "grade_source": "tag",
+        "punishable": true,
+        "D": 1.0,
+        "T": 1.0,
+        "S": 1.0,
+        "W": 1.0,
+        "favor": 10,
+        "debt": 0
+      }
+    },
+    {
+      "id": "tag-easy-missed",
+      "description": "Missing an easy task costs 6 x W",
+      "input": {
+        "kind": "task",
+        "title": "Buy milk",
+        "tags": [
+          "easy"
+        ],
+        "estimate_minutes": null,
+        "priority": null,
+        "override": null,
+        "event": "missed"
+      },
+      "expect": {
+        "grade": "easy",
+        "grade_source": "tag",
+        "punishable": true,
+        "D": 1.0,
+        "T": 1.0,
+        "S": 1.0,
+        "W": 1.0,
+        "favor": 0,
+        "debt": 6
+      }
+    },
+    {
+      "id": "tag-trivial-done",
+      "description": "Trivial halves the weight",
+      "input": {
+        "kind": "task",
+        "title": "Reply to Sam",
+        "tags": [
+          "trivial"
+        ],
+        "estimate_minutes": null,
+        "priority": null,
+        "override": null,
+        "event": "done"
+      },
+      "expect": {
+        "grade": "trivial",
+        "grade_source": "tag",
+        "punishable": true,
+        "D": 0.5,
+        "T": 1.0,
+        "S": 1.0,
+        "W": 0.5,
+        "favor": 5,
+        "debt": 0
+      }
+    },
+    {
+      "id": "tag-trivial-missed",
+      "description": "",
+      "input": {
+        "kind": "task",
+        "title": "Reply to Sam",
+        "tags": [
+          "trivial"
+        ],
+        "estimate_minutes": null,
+        "priority": null,
+        "override": null,
+        "event": "missed"
+      },
+      "expect": {
+        "grade": "trivial",
+        "grade_source": "tag",
+        "punishable": true,
+        "D": 0.5,
+        "T": 1.0,
+        "S": 1.0,
+        "W": 0.5,
+        "favor": 0,
+        "debt": 3
+      }
+    },
+    {
+      "id": "tag-medium-done",
+      "description": "",
+      "input": {
+        "kind": "task",
+        "title": "Clean kitchen",
+        "tags": [
+          "medium"
+        ],
+        "estimate_minutes": null,
+        "priority": null,
+        "override": null,
+        "event": "done"
+      },
+      "expect": {
+        "grade": "medium",
+        "grade_source": "tag",
+        "punishable": true,
+        "D": 2.0,
+        "T": 1.0,
+        "S": 1.0,
+        "W": 2.0,
+        "favor": 20,
+        "debt": 0
+      }
+    },
+    {
+      "id": "tag-hard-missed",
+      "description": "",
+      "input": {
+        "kind": "task",
+        "title": "Tax return",
+        "tags": [
+          "hard"
+        ],
+        "estimate_minutes": null,
+        "priority": null,
+        "override": null,
+        "event": "missed"
+      },
+      "expect": {
+        "grade": "hard",
+        "grade_source": "tag",
+        "punishable": true,
+        "D": 3.0,
+        "T": 1.0,
+        "S": 1.0,
+        "W": 3.0,
+        "favor": 0,
+        "debt": 18
+      }
+    },
+    {
+      "id": "tag-epic-done",
+      "description": "",
+      "input": {
+        "kind": "task",
+        "title": "Move flat",
+        "tags": [
+          "epic"
+        ],
+        "estimate_minutes": null,
+        "priority": null,
+        "override": null,
+        "event": "done"
+      },
+      "expect": {
+        "grade": "epic",
+        "grade_source": "tag",
+        "punishable": true,
+        "D": 5.0,
+        "T": 1.0,
+        "S": 1.0,
+        "W": 5.0,
+        "favor": 50,
+        "debt": 0
+      }
+    },
+    {
+      "id": "tag-epic-missed",
+      "description": "",
+      "input": {
+        "kind": "task",
+        "title": "Move flat",
+        "tags": [
+          "epic"
+        ],
+        "estimate_minutes": null,
+        "priority": null,
+        "override": null,
+        "event": "missed"
+      },
+      "expect": {
+        "grade": "epic",
+        "grade_source": "tag",
+        "punishable": true,
+        "D": 5.0,
+        "T": 1.0,
+        "S": 1.0,
+        "W": 5.0,
+        "favor": 0,
+        "debt": 30
+      }
+    },
+    {
+      "id": "medium-30m-done",
+      "description": "30 min estimate falls in the 16-60 min bracket (T = 1.25)",
+      "input": {
+        "kind": "task",
+        "title": "Laundry",
+        "tags": [
+          "medium"
+        ],
+        "estimate_minutes": 30,
+        "priority": null,
+        "override": null,
+        "event": "done"
+      },
+      "expect": {
+        "grade": "medium",
+        "grade_source": "tag",
+        "punishable": true,
+        "D": 2.0,
+        "T": 1.25,
+        "S": 1.0,
+        "W": 2.5,
+        "favor": 25,
+        "debt": 0
+      }
+    },
+    {
+      "id": "medium-30m-missed",
+      "description": "",
+      "input": {
+        "kind": "task",
+        "title": "Laundry",
+        "tags": [
+          "medium"
+        ],
+        "estimate_minutes": 30,
+        "priority": null,
+        "override": null,
+        "event": "missed"
+      },
+      "expect": {
+        "grade": "medium",
+        "grade_source": "tag",
+        "punishable": true,
+        "D": 2.0,
+        "T": 1.25,
+        "S": 1.0,
+        "W": 2.5,
+        "favor": 0,
+        "debt": 15
+      }
+    },
+    {
+      "id": "hard-90m-p1-done",
+      "description": "Non-integer reward rounds half up: 67.5 -> 68",
+      "input": {
+        "kind": "task",
+        "title": "Write report",
+        "tags": [
+          "hard"
+        ],
+        "estimate_minutes": 90,
+        "priority": 1,
+        "override": null,
+        "event": "done"
+      },
+      "expect": {
+        "grade": "hard",
+        "grade_source": "tag",
+        "punishable": true,
+        "D": 3.0,
+        "T": 1.5,
+        "S": 1.5,
+        "W": 6.75,
+        "favor": 68,
+        "debt": 0
+      }
+    },
+    {
+      "id": "hard-90m-p1-missed",
+      "description": "Non-integer debt rounds half up: 40.5 -> 41",
+      "input": {
+        "kind": "task",
+        "title": "Write report",
+        "tags": [
+          "hard"
+        ],
+        "estimate_minutes": 90,
+        "priority": 1,
+        "override": null,
+        "event": "missed"
+      },
+      "expect": {
+        "grade": "hard",
+        "grade_source": "tag",
+        "punishable": true,
+        "D": 3.0,
+        "T": 1.5,
+        "S": 1.5,
+        "W": 6.75,
+        "favor": 0,
+        "debt": 41
+      }
+    },
+    {
+      "id": "epic-300m-p2-done",
+      "description": "156.25 rounds to 156",
+      "input": {
+        "kind": "task",
+        "title": "Paint fence",
+        "tags": [
+          "epic"
+        ],
+        "estimate_minutes": 300,
+        "priority": 2,
+        "override": null,
+        "event": "done"
+      },
+      "expect": {
+        "grade": "epic",
+        "grade_source": "tag",
+        "punishable": true,
+        "D": 5.0,
+        "T": 2.5,
+        "S": 1.25,
+        "W": 15.625,
+        "favor": 156,
+        "debt": 0
+      }
+    },
+    {
+      "id": "epic-300m-p2-missed",
+      "description": "93.75 rounds to 94",
+      "input": {
+        "kind": "task",
+        "title": "Paint fence",
+        "tags": [
+          "epic"
+        ],
+        "estimate_minutes": 300,
+        "priority": 2,
+        "override": null,
+        "event": "missed"
+      },
+      "expect": {
+        "grade": "epic",
+        "grade_source": "tag",
+        "punishable": true,
+        "D": 5.0,
+        "T": 2.5,
+        "S": 1.25,
+        "W": 15.625,
+        "favor": 0,
+        "debt": 94
+      }
+    },
+    {
+      "id": "trivial-45m-p2-done",
+      "description": "7.8125 rounds to 8",
+      "input": {
+        "kind": "task",
+        "title": "Book dentist",
+        "tags": [
+          "trivial"
+        ],
+        "estimate_minutes": 45,
+        "priority": 2,
+        "override": null,
+        "event": "done"
+      },
+      "expect": {
+        "grade": "trivial",
+        "grade_source": "tag",
+        "punishable": true,
+        "D": 0.5,
+        "T": 1.25,
+        "S": 1.25,
+        "W": 0.78125,
+        "favor": 8,
+        "debt": 0
+      }
+    },
+    {
+      "id": "trivial-45m-p2-missed",
+      "description": "4.6875 rounds to 5",
+      "input": {
+        "kind": "task",
+        "title": "Book dentist",
+        "tags": [
+          "trivial"
+        ],
+        "estimate_minutes": 45,
+        "priority": 2,
+        "override": null,
+        "event": "missed"
+      },
+      "expect": {
+        "grade": "trivial",
+        "grade_source": "tag",
+        "punishable": true,
+        "D": 0.5,
+        "T": 1.25,
+        "S": 1.25,
+        "W": 0.78125,
+        "favor": 0,
+        "debt": 5
+      }
+    },
+    {
+      "id": "time-bracket-0m",
+      "description": "Estimate 0 min gives T = 1.0 (0 means no estimate)",
+      "input": {
+        "kind": "task",
+        "title": "Timed task",
+        "tags": [
+          "easy"
+        ],
+        "estimate_minutes": 0,
+        "priority": null,
+        "override": null,
+        "event": "done"
+      },
+      "expect": {
+        "grade": "easy",
+        "grade_source": "tag",
+        "punishable": true,
+        "D": 1.0,
+        "T": 1.0,
+        "S": 1.0,
+        "W": 1.0,
+        "favor": 10,
+        "debt": 0
+      }
+    },
+    {
+      "id": "time-bracket-15m",
+      "description": "Estimate 15 min gives T = 1.0",
+      "input": {
+        "kind": "task",
+        "title": "Timed task",
+        "tags": [
+          "easy"
+        ],
+        "estimate_minutes": 15,
+        "priority": null,
+        "override": null,
+        "event": "done"
+      },
+      "expect": {
+        "grade": "easy",
+        "grade_source": "tag",
+        "punishable": true,
+        "D": 1.0,
+        "T": 1.0,
+        "S": 1.0,
+        "W": 1.0,
+        "favor": 10,
+        "debt": 0
+      }
+    },
+    {
+      "id": "time-bracket-16m",
+      "description": "Estimate 16 min gives T = 1.25",
+      "input": {
+        "kind": "task",
+        "title": "Timed task",
+        "tags": [
+          "easy"
+        ],
+        "estimate_minutes": 16,
+        "priority": null,
+        "override": null,
+        "event": "done"
+      },
+      "expect": {
+        "grade": "easy",
+        "grade_source": "tag",
+        "punishable": true,
+        "D": 1.0,
+        "T": 1.25,
+        "S": 1.0,
+        "W": 1.25,
+        "favor": 13,
+        "debt": 0
+      }
+    },
+    {
+      "id": "time-bracket-60m",
+      "description": "Estimate 60 min gives T = 1.25",
+      "input": {
+        "kind": "task",
+        "title": "Timed task",
+        "tags": [
+          "easy"
+        ],
+        "estimate_minutes": 60,
+        "priority": null,
+        "override": null,
+        "event": "done"
+      },
+      "expect": {
+        "grade": "easy",
+        "grade_source": "tag",
+        "punishable": true,
+        "D": 1.0,
+        "T": 1.25,
+        "S": 1.0,
+        "W": 1.25,
+        "favor": 13,
+        "debt": 0
+      }
+    },
+    {
+      "id": "time-bracket-61m",
+      "description": "Estimate 61 min gives T = 1.5",
+      "input": {
+        "kind": "task",
+        "title": "Timed task",
+        "tags": [
+          "easy"
+        ],
+        "estimate_minutes": 61,
+        "priority": null,
+        "override": null,
+        "event": "done"
+      },
+      "expect": {
+        "grade": "easy",
+        "grade_source": "tag",
+        "punishable": true,
+        "D": 1.0,
+        "T": 1.5,
+        "S": 1.0,
+        "W": 1.5,
+        "favor": 15,
+        "debt": 0
+      }
+    },
+    {
+      "id": "time-bracket-120m",
+      "description": "Estimate 120 min gives T = 1.5",
+      "input": {
+        "kind": "task",
+        "title": "Timed task",
+        "tags": [
+          "easy"
+        ],
+        "estimate_minutes": 120,
+        "priority": null,
+        "override": null,
+        "event": "done"
+      },
+      "expect": {
+        "grade": "easy",
+        "grade_source": "tag",
+        "punishable": true,
+        "D": 1.0,
+        "T": 1.5,
+        "S": 1.0,
+        "W": 1.5,
+        "favor": 15,
+        "debt": 0
+      }
+    },
+    {
+      "id": "time-bracket-121m",
+      "description": "Estimate 121 min gives T = 2.0",
+      "input": {
+        "kind": "task",
+        "title": "Timed task",
+        "tags": [
+          "easy"
+        ],
+        "estimate_minutes": 121,
+        "priority": null,
+        "override": null,
+        "event": "done"
+      },
+      "expect": {
+        "grade": "easy",
+        "grade_source": "tag",
+        "punishable": true,
+        "D": 1.0,
+        "T": 2.0,
+        "S": 1.0,
+        "W": 2.0,
+        "favor": 20,
+        "debt": 0
+      }
+    },
+    {
+      "id": "time-bracket-240m",
+      "description": "Estimate 240 min gives T = 2.0",
+      "input": {
+        "kind": "task",
+        "title": "Timed task",
+        "tags": [
+          "easy"
+        ],
+        "estimate_minutes": 240,
+        "priority": null,
+        "override": null,
+        "event": "done"
+      },
+      "expect": {
+        "grade": "easy",
+        "grade_source": "tag",
+        "punishable": true,
+        "D": 1.0,
+        "T": 2.0,
+        "S": 1.0,
+        "W": 2.0,
+        "favor": 20,
+        "debt": 0
+      }
+    },
+    {
+      "id": "time-bracket-241m",
+      "description": "Estimate 241 min gives T = 2.5",
+      "input": {
+        "kind": "task",
+        "title": "Timed task",
+        "tags": [
+          "easy"
+        ],
+        "estimate_minutes": 241,
+        "priority": null,
+        "override": null,
+        "event": "done"
+      },
+      "expect": {
+        "grade": "easy",
+        "grade_source": "tag",
+        "punishable": true,
+        "D": 1.0,
+        "T": 2.5,
+        "S": 1.0,
+        "W": 2.5,
+        "favor": 25,
+        "debt": 0
+      }
+    },
+    {
+      "id": "priority-1",
+      "description": "Priority 1 gives S = 1.5",
+      "input": {
+        "kind": "task",
+        "title": "Prioritised task",
+        "tags": [
+          "easy"
+        ],
+        "estimate_minutes": null,
+        "priority": 1,
+        "override": null,
+        "event": "done"
+      },
+      "expect": {
+        "grade": "easy",
+        "grade_source": "tag",
+        "punishable": true,
+        "D": 1.0,
+        "T": 1.0,
+        "S": 1.5,
+        "W": 1.5,
+        "favor": 15,
+        "debt": 0
+      }
+    },
+    {
+      "id": "priority-2",
+      "description": "Priority 2 gives S = 1.25",
+      "input": {
+        "kind": "task",
+        "title": "Prioritised task",
+        "tags": [
+          "easy"
+        ],
+        "estimate_minutes": null,
+        "priority": 2,
+        "override": null,
+        "event": "done"
+      },
+      "expect": {
+        "grade": "easy",
+        "grade_source": "tag",
+        "punishable": true,
+        "D": 1.0,
+        "T": 1.0,
+        "S": 1.25,
+        "W": 1.25,
+        "favor": 13,
+        "debt": 0
+      }
+    },
+    {
+      "id": "priority-3",
+      "description": "Priority 3 gives S = 1.0",
+      "input": {
+        "kind": "task",
+        "title": "Prioritised task",
+        "tags": [
+          "easy"
+        ],
+        "estimate_minutes": null,
+        "priority": 3,
+        "override": null,
+        "event": "done"
+      },
+      "expect": {
+        "grade": "easy",
+        "grade_source": "tag",
+        "punishable": true,
+        "D": 1.0,
+        "T": 1.0,
+        "S": 1.0,
+        "W": 1.0,
+        "favor": 10,
+        "debt": 0
+      }
+    },
+    {
+      "id": "priority-4",
+      "description": "Priority 4 gives S = 1.0",
+      "input": {
+        "kind": "task",
+        "title": "Prioritised task",
+        "tags": [
+          "easy"
+        ],
+        "estimate_minutes": null,
+        "priority": 4,
+        "override": null,
+        "event": "done"
+      },
+      "expect": {
+        "grade": "easy",
+        "grade_source": "tag",
+        "punishable": true,
+        "D": 1.0,
+        "T": 1.0,
+        "S": 1.0,
+        "W": 1.0,
+        "favor": 10,
+        "debt": 0
+      }
+    },
+    {
+      "id": "untagged-done",
+      "description": "No grade anywhere: treated as easy, reward only",
+      "input": {
+        "kind": "task",
+        "title": "Water plants",
+        "tags": [],
+        "estimate_minutes": null,
+        "priority": null,
+        "override": null,
+        "event": "done"
+      },
+      "expect": {
+        "grade": "easy",
+        "grade_source": "untagged",
+        "punishable": false,
+        "D": 1.0,
+        "T": 1.0,
+        "S": 1.0,
+        "W": 1.0,
+        "favor": 10,
+        "debt": 0
+      }
+    },
+    {
+      "id": "untagged-missed",
+      "description": "Untagged items are never punished",
+      "input": {
+        "kind": "task",
+        "title": "Water plants",
+        "tags": [],
+        "estimate_minutes": null,
+        "priority": null,
+        "override": null,
+        "event": "missed"
+      },
+      "expect": {
+        "grade": "easy",
+        "grade_source": "untagged",
+        "punishable": false,
+        "D": 1.0,
+        "T": 1.0,
+        "S": 1.0,
+        "W": 1.0,
+        "favor": 0,
+        "debt": 0
+      }
+    },
+    {
+      "id": "untagged-120m-p1-done",
+      "description": "Untagged still uses estimate and priority for the reward: 22.5 -> 23",
+      "input": {
+        "kind": "task",
+        "title": "Sort photos",
+        "tags": [],
+        "estimate_minutes": 120,
+        "priority": 1,
+        "override": null,
+        "event": "done"
+      },
+      "expect": {
+        "grade": "easy",
+        "grade_source": "untagged",
+        "punishable": false,
+        "D": 1.0,
+        "T": 1.5,
+        "S": 1.5,
+        "W": 2.25,
+        "favor": 23,
+        "debt": 0
+      }
+    },
+    {
+      "id": "untagged-120m-p1-missed",
+      "description": "",
+      "input": {
+        "kind": "task",
+        "title": "Sort photos",
+        "tags": [],
+        "estimate_minutes": 120,
+        "priority": 1,
+        "override": null,
+        "event": "missed"
+      },
+      "expect": {
+        "grade": "easy",
+        "grade_source": "untagged",
+        "punishable": false,
+        "D": 1.0,
+        "T": 1.5,
+        "S": 1.5,
+        "W": 2.25,
+        "favor": 0,
+        "debt": 0
+      }
+    },
+    {
+      "id": "untagged-other-tags",
+      "description": "Tags that are not grade words do not grade the item",
+      "input": {
+        "kind": "task",
+        "title": "Post office",
+        "tags": [
+          "home",
+          "errand"
+        ],
+        "estimate_minutes": null,
+        "priority": null,
+        "override": null,
+        "event": "missed"
+      },
+      "expect": {
+        "grade": "easy",
+        "grade_source": "untagged",
+        "punishable": false,
+        "D": 1.0,
+        "T": 1.0,
+        "S": 1.0,
+        "W": 1.0,
+        "favor": 0,
+        "debt": 0
+      }
+    },
+    {
+      "id": "tag-case-insensitive",
+      "description": "Grade tags ignore case",
+      "input": {
+        "kind": "task",
+        "title": "Fix tap",
+        "tags": [
+          "Hard"
+        ],
+        "estimate_minutes": null,
+        "priority": null,
+        "override": null,
+        "event": "done"
+      },
+      "expect": {
+        "grade": "hard",
+        "grade_source": "tag",
+        "punishable": true,
+        "D": 3.0,
+        "T": 1.0,
+        "S": 1.0,
+        "W": 3.0,
+        "favor": 30,
+        "debt": 0
+      }
+    },
+    {
+      "id": "tag-with-hash",
+      "description": "A leading # on a tag is ignored",
+      "input": {
+        "kind": "task",
+        "title": "Fix tap",
+        "tags": [
+          "#hard"
+        ],
+        "estimate_minutes": null,
+        "priority": null,
+        "override": null,
+        "event": "done"
+      },
+      "expect": {
+        "grade": "hard",
+        "grade_source": "tag",
+        "punishable": true,
+        "D": 3.0,
+        "T": 1.0,
+        "S": 1.0,
+        "W": 3.0,
+        "favor": 30,
+        "debt": 0
+      }
+    },
+    {
+      "id": "tag-first-grade-wins",
+      "description": "Several grade tags: the first one in source order wins",
+      "input": {
+        "kind": "task",
+        "title": "Odd task",
+        "tags": [
+          "home",
+          "hard",
+          "easy"
+        ],
+        "estimate_minutes": null,
+        "priority": null,
+        "override": null,
+        "event": "done"
+      },
+      "expect": {
+        "grade": "hard",
+        "grade_source": "tag",
+        "punishable": true,
+        "D": 3.0,
+        "T": 1.0,
+        "S": 1.0,
+        "W": 3.0,
+        "favor": 30,
+        "debt": 0
+      }
+    },
+    {
+      "id": "habit-bracket-done",
+      "description": "Habits are graded by a bracket word at the end of the name",
+      "input": {
+        "kind": "habit",
+        "title": "Meditate (medium)",
+        "tags": [],
+        "estimate_minutes": null,
+        "priority": null,
+        "override": null,
+        "event": "done"
+      },
+      "expect": {
+        "grade": "medium",
+        "grade_source": "bracket",
+        "punishable": true,
+        "D": 2.0,
+        "T": 1.0,
+        "S": 1.0,
+        "W": 2.0,
+        "favor": 20,
+        "debt": 0
+      }
+    },
+    {
+      "id": "habit-bracket-missed",
+      "description": "",
+      "input": {
+        "kind": "habit",
+        "title": "Meditate (medium)",
+        "tags": [],
+        "estimate_minutes": null,
+        "priority": null,
+        "override": null,
+        "event": "missed"
+      },
+      "expect": {
+        "grade": "medium",
+        "grade_source": "bracket",
+        "punishable": true,
+        "D": 2.0,
+        "T": 1.0,
+        "S": 1.0,
+        "W": 2.0,
+        "favor": 0,
+        "debt": 12
+      }
+    },
+    {
+      "id": "habit-bracket-case",
+      "description": "Bracket words ignore case",
+      "input": {
+        "kind": "habit",
+        "title": "Read (HARD)",
+        "tags": [],
+        "estimate_minutes": null,
+        "priority": null,
+        "override": null,
+        "event": "done"
+      },
+      "expect": {
+        "grade": "hard",
+        "grade_source": "bracket",
+        "punishable": true,
+        "D": 3.0,
+        "T": 1.0,
+        "S": 1.0,
+        "W": 3.0,
+        "favor": 30,
+        "debt": 0
+      }
+    },
+    {
+      "id": "habit-bracket-trailing-space",
+      "description": "Trailing spaces after the bracket are allowed",
+      "input": {
+        "kind": "habit",
+        "title": "Journal (easy)  ",
+        "tags": [],
+        "estimate_minutes": null,
+        "priority": null,
+        "override": null,
+        "event": "done"
+      },
+      "expect": {
+        "grade": "easy",
+        "grade_source": "bracket",
+        "punishable": true,
+        "D": 1.0,
+        "T": 1.0,
+        "S": 1.0,
+        "W": 1.0,
+        "favor": 10,
+        "debt": 0
+      }
+    },
+    {
+      "id": "habit-no-bracket-missed",
+      "description": "A habit with no bracket word is untagged and never punished",
+      "input": {
+        "kind": "habit",
+        "title": "Stretch",
+        "tags": [],
+        "estimate_minutes": null,
+        "priority": null,
+        "override": null,
+        "event": "missed"
+      },
+      "expect": {
+        "grade": "easy",
+        "grade_source": "untagged",
+        "punishable": false,
+        "D": 1.0,
+        "T": 1.0,
+        "S": 1.0,
+        "W": 1.0,
+        "favor": 0,
+        "debt": 0
+      }
+    },
+    {
+      "id": "bracket-not-at-end",
+      "description": "A bracket word in the middle of the name does not count",
+      "input": {
+        "kind": "task",
+        "title": "Write (medium) report",
+        "tags": [],
+        "estimate_minutes": null,
+        "priority": null,
+        "override": null,
+        "event": "missed"
+      },
+      "expect": {
+        "grade": "easy",
+        "grade_source": "untagged",
+        "punishable": false,
+        "D": 1.0,
+        "T": 1.0,
+        "S": 1.0,
+        "W": 1.0,
+        "favor": 0,
+        "debt": 0
+      }
+    },
+    {
+      "id": "bracket-not-a-grade",
+      "description": "A bracket with a non-grade word does not count",
+      "input": {
+        "kind": "habit",
+        "title": "Walk (outside)",
+        "tags": [],
+        "estimate_minutes": null,
+        "priority": null,
+        "override": null,
+        "event": "missed"
+      },
+      "expect": {
+        "grade": "easy",
+        "grade_source": "untagged",
+        "punishable": false,
+        "D": 1.0,
+        "T": 1.0,
+        "S": 1.0,
+        "W": 1.0,
+        "favor": 0,
+        "debt": 0
+      }
+    },
+    {
+      "id": "task-bracket",
+      "description": "Tasks can use a bracket word too",
+      "input": {
+        "kind": "task",
+        "title": "Call bank (hard)",
+        "tags": [],
+        "estimate_minutes": null,
+        "priority": null,
+        "override": null,
+        "event": "done"
+      },
+      "expect": {
+        "grade": "hard",
+        "grade_source": "bracket",
+        "punishable": true,
+        "D": 3.0,
+        "T": 1.0,
+        "S": 1.0,
+        "W": 3.0,
+        "favor": 30,
+        "debt": 0
+      }
+    },
+    {
+      "id": "tag-beats-bracket",
+      "description": "A source tag beats a bracket word",
+      "input": {
+        "kind": "task",
+        "title": "Fix bike (hard)",
+        "tags": [
+          "easy"
+        ],
+        "estimate_minutes": null,
+        "priority": null,
+        "override": null,
+        "event": "done"
+      },
+      "expect": {
+        "grade": "easy",
+        "grade_source": "tag",
+        "punishable": true,
+        "D": 1.0,
+        "T": 1.0,
+        "S": 1.0,
+        "W": 1.0,
+        "favor": 10,
+        "debt": 0
+      }
+    },
+    {
+      "id": "override-beats-tag",
+      "description": "The local in-app override beats source tags",
+      "input": {
+        "kind": "task",
+        "title": "Move flat",
+        "tags": [
+          "epic"
+        ],
+        "estimate_minutes": null,
+        "priority": null,
+        "override": "trivial",
+        "event": "done"
+      },
+      "expect": {
+        "grade": "trivial",
+        "grade_source": "override",
+        "punishable": true,
+        "D": 0.5,
+        "T": 1.0,
+        "S": 1.0,
+        "W": 0.5,
+        "favor": 5,
+        "debt": 0
+      }
+    },
+    {
+      "id": "override-beats-bracket",
+      "description": "The override beats a bracket word",
+      "input": {
+        "kind": "habit",
+        "title": "Meditate (medium)",
+        "tags": [],
+        "estimate_minutes": null,
+        "priority": null,
+        "override": "hard",
+        "event": "missed"
+      },
+      "expect": {
+        "grade": "hard",
+        "grade_source": "override",
+        "punishable": true,
+        "D": 3.0,
+        "T": 1.0,
+        "S": 1.0,
+        "W": 3.0,
+        "favor": 0,
+        "debt": 18
+      }
+    },
+    {
+      "id": "override-on-untagged-makes-punishable",
+      "description": "Grading an untagged item by override makes it a graded item, so a miss costs Debt",
+      "input": {
+        "kind": "task",
+        "title": "Water plants",
+        "tags": [],
+        "estimate_minutes": null,
+        "priority": null,
+        "override": "medium",
+        "event": "missed"
+      },
+      "expect": {
+        "grade": "medium",
+        "grade_source": "override",
+        "punishable": true,
+        "D": 2.0,
+        "T": 1.0,
+        "S": 1.0,
+        "W": 2.0,
+        "favor": 0,
+        "debt": 12
+      }
+    },
+    {
+      "id": "override-keeps-estimate-and-priority",
+      "description": "The override replaces only D; T and S still come from the source",
+      "input": {
+        "kind": "task",
+        "title": "Write report",
+        "tags": [
+          "hard"
+        ],
+        "estimate_minutes": 90,
+        "priority": 1,
+        "override": "easy",
+        "event": "done"
+      },
+      "expect": {
+        "grade": "easy",
+        "grade_source": "override",
+        "punishable": true,
+        "D": 1.0,
+        "T": 1.5,
+        "S": 1.5,
+        "W": 2.25,
+        "favor": 23,
+        "debt": 0
+      }
+    }
+  ]
+}
