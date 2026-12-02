@@ -1,7 +1,13 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
-**New in 0.9.2:** fixes the 0.9.0 start screen. With the box at the top empty, the hint text no
+**New in 0.9.3:** the phone's "Your devices" card works. On Android it only showed "use the kwezt
+command" with no Join field and no code, because the app could not see its own Android helper. The
+same fault kept the phone from handing reminders and the week to the widgets, from showing the
+**Phone calendar** switch and widget style options, and from moving quick-capture notes into your
+tasks. All of these work again.
+
+**In 0.9.2:** fixes the 0.9.0 start screen. With the box at the top empty, the hint text no
 longer runs down the left edge one letter per line and hides the tabs. A new automatic check opens
 every screen at phone and desktop size and fails the build if anything squeezes like that again.
 

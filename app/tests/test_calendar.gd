@@ -27,6 +27,14 @@ class FakeNative:
 		pass
 
 
+## On a phone the Java plugin's methods are invisible to has_method(); only has_java_method()
+## knows them. Kwezt must still find them (0.9.2 and earlier hid the devices card's Join field).
+class FakeJni:
+	extends RefCounted
+	func has_java_method(m) -> bool:
+		return str(m) in ["core", "calendarStatus"]
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -77,6 +85,10 @@ func _run() -> void:
 	await process_frame
 	if _has_text(main.content, "Team call") and _count_text(main.content, "Team call") > 1:
 		failures.append("events still shown after switching off")
+	main.native = FakeJni.new()
+	if not (main._native_has("core") and main._native_has("calendarStatus")) or main._native_has("nope"):
+		failures.append("Java plugin methods not found through has_java_method")
+	main.native = null
 	if failures.is_empty():
 		print("Calendar test passed.")
 		quit(0)

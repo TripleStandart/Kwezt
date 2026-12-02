@@ -274,10 +274,20 @@ func _refresh() -> void:
 	_push_schedule()
 
 
+
+## True when the Android helper offers this method. Java plugin methods are not visible to
+## has_method() (Godot keeps them in the JNISingleton's own table), so ask has_java_method too.
+func _native_has(method: String) -> bool:
+	if native == null:
+		return false
+	if native.has_method(method):
+		return true
+	return native.has_method("has_java_method") and native.has_java_method(method)
+
 ## Android: hand the next week and upcoming reminders to the native side, so reminders and
 ## the agenda widget keep working while the app is closed.
 func _push_schedule() -> void:
-	if native == null or core == null or not native.has_method("updateSchedule"):
+	if native == null or core == null or not _native_has("updateSchedule"):
 		return
 	var json: String = core.schedule(7)
 	if _call(json).get("ok", false):
@@ -842,13 +852,13 @@ func _build_focus() -> void:
 func _build_stats() -> void:
 	var g := _card("Guide", "How days, times, repeats, reminders, habits, Favor and Debt work, with examples.")
 	g.add_child(_button("Open the guide", "Every marker and rule on one page.", _open_guide))
-	if native != null and native.has_method("calendarStatus"):
+	if _native_has("calendarStatus"):
 		_build_calendar_settings()
 	var cd := _card("Your devices", "Your phone and computers on the same Wi-Fi keep each other up to date. Pair once with a code.")
 	var devices: VBoxContainer = preload("res://devices_card.gd").new()
 	cd.add_child(devices)
-	devices.setup(native if native != null and native.has_method("core") else null, self)
-	if native != null and native.has_method("setWidgetStyle"):
+	devices.setup(native if _native_has("core") else null, self)
+	if _native_has("setWidgetStyle"):
 		_build_widget_look()
 	var c1 := _card("Start-up", "How long this screen took to appear. Budget on a 2019 mid-range phone: %d ms." % JOURNAL_BUDGET_MS)
 	startup_label = _rich(c1)
@@ -992,7 +1002,7 @@ func _agenda(from: String, to: String) -> Array:
 # ------------------------------------------------------------------ phone calendar (Android)
 
 func _calendar_status() -> Dictionary:
-	if native == null or not native.has_method("calendarStatus"):
+	if not _native_has("calendarStatus"):
 		return {}
 	var v = JSON.parse_string(native.calendarStatus())
 	return v if v is Dictionary else {}
@@ -1213,7 +1223,7 @@ func _history_text(entries: Array) -> String:
 func _import_inbox() -> void:
 	# Quick-capture lines become tasks inside the core, with ids taken from the lines, so a line
 	# is imported once on every device and syncing never doubles it (core/src/app_api.rs).
-	if native == null or not native.has_method("core"):
+	if not _native_has("core"):
 		return
 	var r := _call(native.core("import_inbox", "{}"))
 	if not r.get("ok", false):
