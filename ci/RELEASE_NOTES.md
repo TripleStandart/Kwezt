@@ -3,7 +3,7 @@ and whether the native quick-capture tile opens in under 300 ms. Nothing is grad
 
 | File | For |
 | --- | --- |
-| `kwezt-android.apk` | Android phone (Android 7 or newer) |
+| `kwezt-android.apk` | Android phone (Android 7 or newer, 64-bit; nearly every phone since 2017) |
 | `kwezt-linux-x86_64.tar.gz` | Linux Mint (64-bit PC) |
 | `kwezt-windows-x86_64.zip` | Windows 10/11 (64-bit PC) |
 
