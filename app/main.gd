@@ -526,6 +526,10 @@ func _build_focus() -> void:
 
 
 func _build_stats() -> void:
+	var cd := _card("Your devices", "Your phone and computers on the same Wi-Fi keep each other up to date. Pair once with a code.")
+	var devices: VBoxContainer = preload("res://devices_card.gd").new()
+	cd.add_child(devices)
+	devices.setup(native if native != null and native.has_method("core") else null, self)
 	if native != null and native.has_method("setWidgetStyle"):
 		_build_widget_look()
 	var c1 := _card("Start-up", "How long this screen took to appear. Budget on a 2019 mid-range phone: %d ms." % JOURNAL_BUDGET_MS)
@@ -786,17 +790,15 @@ func _history_text(entries: Array) -> String:
 
 ## Moves texts saved by the Android quick-capture tile or widget into the task list.
 func _import_inbox() -> void:
-	if native == null or core == null:
+	# Quick-capture lines become tasks inside the core, with ids taken from the lines, so a line
+	# is imported once on every device and syncing never doubles it (core/src/app_api.rs).
+	if native == null or not native.has_method("core"):
 		return
-	var items := _parse_lines(native.readInbox())
-	if items.is_empty():
+	var r := _call(native.core("import_inbox", "{}"))
+	if not r.get("ok", false):
 		return
-	var added := 0
-	for item in items:
-		var text := str(item.get("text", "")).strip_edges()
-		if not text.is_empty() and _call(core.add(text)).get("ok", false):
-			added += 1
 	native.clearInbox()
+	var added := int(r.get("imported", 0))
 	if added > 0:
 		_flash("%d task(s) from quick capture added" % added, GOOD)
 

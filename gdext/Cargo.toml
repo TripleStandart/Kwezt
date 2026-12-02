@@ -17,6 +17,11 @@ uuid = { version = "1", features = ["v4"] }
 dirs = "6"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 
+# The Android app's background sync job calls the core without Godot, through JNI, from this
+# same library (KweztCore.kt loads libkwezt_gdext.so), so the phone carries one copy of the core.
+[target.'cfg(target_os = "android")'.dependencies]
+jni = { version = "0.21", default-features = false }
+
 [profile.release]
 opt-level = "s"
 lto = true
