@@ -35,6 +35,7 @@ var month_selected := ""
 var cal_mode := "week"           # Calendar tab: "week" or "month"
 var chips_flow: HFlowContainer   # what the quick-add line means, word by word (coloured)
 var suggest_flow: HFlowContainer # tap-to-complete suggestions for the word being typed
+var add_hint: Label              # shown while the box is empty (a full-width label, never in a flow)
 
 var balance_label: Label
 var add_field: LineEdit
@@ -166,6 +167,11 @@ func _build_ui() -> void:
 	more.custom_minimum_size = Vector2(52, 48)
 	add_row.add_child(more)
 
+	# The hint must be a full-width child of the column: a wrapping label inside a flow
+	# container gets no width and wraps one letter per line (the 0.9.0 bug).
+	add_hint = _label("Markers: @ day or time · * repeat · ^ reminder · # difficulty · ! importance. Tap ⋯ for buttons, ? for help.", MUTED, 14)
+	add_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_col.add_child(add_hint)
 	chips_flow = HFlowContainer.new()
 	chips_flow.add_theme_constant_override("h_separation", 6)
 	chips_flow.add_theme_constant_override("v_separation", 6)
@@ -521,8 +527,10 @@ func _on_add_text(text: String) -> void:
 		c.queue_free()
 	for c in suggest_flow.get_children():
 		c.queue_free()
-	if text.strip_edges().is_empty():
-		chips_flow.add_child(_label("Markers: @ day or time · * repeat · ^ reminder · # difficulty · ! importance. Tap ⋯ for buttons, ? for help.", MUTED, 14))
+	add_hint.visible = text.strip_edges().is_empty()
+	chips_flow.visible = not add_hint.visible
+	suggest_flow.visible = not add_hint.visible
+	if add_hint.visible:
 		return
 	if core == null:
 		return

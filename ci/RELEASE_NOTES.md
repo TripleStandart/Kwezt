@@ -1,7 +1,11 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
-**New in 0.9.1:** games no longer pay Favor. Favor only comes from your tasks and habits, so
+**New in 0.9.2:** fixes the 0.9.0 start screen. With the box at the top empty, the hint text no
+longer runs down the left edge one letter per line and hides the tabs. A new automatic check opens
+every screen at phone and desktop size and fails the build if anything squeezes like that again.
+
+**In 0.9.1:** games no longer pay Favor. Favor only comes from your tasks and habits, so
 Steam achievements and RetroAchievements unlocks earn nothing any more (the old bonus stays as a test
 mode for development, off by default). Everything else about games stays: banners, the overlay, the
 launcher gate, playtime and RetroArch boons you buy with Favor you earned from tasks.
