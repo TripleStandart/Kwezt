@@ -99,7 +99,12 @@ jobs:
           ls -la ../app/addons/kwezt_native/bin
 
       - name: Import Godot project
-        run: $GODOT --headless --path app --import
+        # Godot 4.7.2 crashes while closing the editor after the very first import of a project
+        # that loads a GDExtension (the import itself has finished). A second import on the now
+        # existing .godot cache exits cleanly, so a real import problem still fails here.
+        run: |
+          $GODOT --headless --path app --import || echo "First import exited with $?; importing again"
+          $GODOT --headless --path app --import
 
       - name: Godot tests
         run: |
