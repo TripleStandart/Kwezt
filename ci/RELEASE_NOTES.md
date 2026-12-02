@@ -1,7 +1,7 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
-**New in 0.2.1:** Kwezt inside games, starting with RetroArch on Linux (`kwezt-games`, in the
+**New in 0.2.2:** Kwezt inside games, starting with RetroArch on Linux (`kwezt-games`, in the
 Linux command download). Finished quests show a banner in the running game, a missed graded quest
 pauses it for 10 seconds, and Favor buys boons that change the game. See "Kwezt in RetroArch" below.
 
