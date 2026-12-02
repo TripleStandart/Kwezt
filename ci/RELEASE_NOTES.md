@@ -1,8 +1,23 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
-**New in 0.3.3:** Kwezt in RetroArch now works on Windows too (tested against real RetroArch for
+**New in 0.6.1:** Kwezt in RetroArch now works on Windows too (tested against real RetroArch for
 Windows), and RetroAchievements unlocks pay a small Favor bonus (half the points, at most 50 Favor a day).
+
+**In 0.6.0:** your devices sync with each other over the home network, no server or shared
+folder needed. Pair a device once with a code (`kwezt pair` on one, `kwezt join <code>` on the
+other); after that `kwezt lan` keeps them in step within seconds, and `kwezt sync` syncs once.
+Everything is encrypted, and other people's Kwezt on the same network is never mixed with yours.
+Steps in "Sync two computers over your network" below.
+
+**In 0.5.0:** your own to-do list in the `kwezt` command: add and edit tasks with due days,
+times and repeats, a list, day, week and month calendar views, reminders as desktop notifications,
+a timer and a pomodoro timer. Steps under "Tasks, calendar and reminders" below. The app screens
+for this come next.
+
+**In 0.4.0:** the core now knows the rules for recurring tasks and habits (repeat schedules,
+"N times per week" habits, streak bonuses, timed sessions, cutting down bad habits). Nothing to
+try yet: the habit lists and commands that use these rules come next.
 
 **In 0.3.2:** the launcher gate for Steam, Lutris and Heroic. Games lock when your Debt reaches
 100, with an override (wait 60 s, give a reason, +20 Debt). Optional playtime vouchers: buy game time
@@ -45,6 +60,23 @@ Also since 0.1.1: Android home-screen quick-capture widget, finger scrolling.
 On Windows: unzip `kwezt-cli-windows-x86_64.zip`, open the folder, type `cmd` in the address bar,
 press Enter, then use `kwezt.exe help` and the same commands. `kwezt-games.exe` works the same way with
 RetroArch for Windows (run `kwezt-games.exe setup` with RetroArch closed).
+
+### Tasks, calendar and reminders (Linux Mint; needs the kwezt command from above)
+
+1. Run `kwezt add "Dentist @fri @14:00 ^1h #medium"`.
+   *You see:* `Added: Dentist  (Fri .. 14:00, reminder 1h before)  [medium] +20 / -12`.
+2. Run `kwezt add "Bins out @mon *weekly #easy"`, then `kwezt week`.
+   *You see:* this week day by day, with Dentist on Friday at 14:00. Try `kwezt month` too.
+3. Run `kwezt add "Test reminder @18:00 ^0"`, but use a time two minutes from now instead of 18:00.
+   Then run `kwezt remind install`.
+   *You see:* a notification "Kwezt reminders are on", and two minutes later "Test reminder".
+   Reminders keep working after you log in again; `kwezt remind uninstall` turns them off.
+4. Run `kwezt pomodoro dentist 25 5 4`. *You see:* a countdown; a notification at the end of each
+   round. Press Ctrl+C to stop early.
+5. Run `kwezt done dentist`. *You see:* `Quest complete: Dentist  +20 Favor`.
+
+A graded task whose day passes unfinished adds its Debt the next day; finishing it late pays half
+and gives the Debt back. Untagged tasks never cost Debt. `kwezt help` lists every marker.
 
 ### Launcher gate with Steam (Linux Mint)
 
@@ -139,3 +171,20 @@ the REST API switch from step 1 is off.
 3. *You see:* the Kwezt window with the start-up time.
 
 Please send the numbers from steps 3 and 6 (Android) back in the Kwezt project.
+
+### Sync two computers over your network
+
+You need the `kwezt` command (see above) on both computers, both on the same home network.
+
+1. On the computer that already has your Kwezt data, run: `kwezt pair`
+   *You see:* `On the new device, run:  kwezt join 42-381-907` (your code differs) and a second line with an address.
+2. On the other computer, run the `kwezt join ...` line exactly as shown.
+   *You see:* `Joined <name>'s profile from <computer>. Synced: ...`. The first computer says `<computer> joined ...`.
+   If it says no device found, use the longer `kwezt join <code> <address>` line from step 1 instead.
+3. On both computers run: `kwezt balance`
+   *You see:* the same Favor, Debt and XP on both.
+4. On the first computer run `kwezt lan` and leave that window open.
+   *You see:* `Listening on port 47821.` On Windows, allow access when the firewall asks.
+5. On the second computer run: `kwezt done "Test sync #easy"`, then `kwezt sync`
+   *You see:* `Synced with <first computer>: 0 events in, 1 event out.` and the first computer's window shows it too.
+6. `kwezt peers` lists the devices you have synced with; `kwezt profile name "Your name"` sets the name others see when pairing.

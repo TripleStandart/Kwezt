@@ -143,11 +143,16 @@ jobs:
       - name: Test
         working-directory: core
         run: cargo test
+      - name: LAN sync with real network discovery (mDNS)
+        working-directory: core
+        run: cargo test --test cli_lan -- --ignored
       - name: Build
         working-directory: core
         run: cargo build --release
       - name: Shared fixtures against the Rust grader
         run: python3 fixtures/check.py --impl core/target/release/kwezt-grade
+      - name: Habit fixtures against the Rust habit rules
+        run: python3 fixtures/check_habits.py --impl core/target/release/kwezt-habits
       - name: Launcher gate end-to-end
         run: games/gate_test.sh core/target/release
       - name: RetroAchievements bonus end-to-end (fake API server)
