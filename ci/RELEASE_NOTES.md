@@ -1,7 +1,13 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
-**New in 0.5.0:** your own to-do list in the `kwezt` command: add and edit tasks with due days,
+**New in 0.6.0:** your devices sync with each other over the home network, no server or shared
+folder needed. Pair a device once with a code (`kwezt pair` on one, `kwezt join <code>` on the
+other); after that `kwezt lan` keeps them in step within seconds, and `kwezt sync` syncs once.
+Everything is encrypted, and other people's Kwezt on the same network is never mixed with yours.
+Steps in "Sync two computers over your network" below.
+
+**In 0.5.0:** your own to-do list in the `kwezt` command: add and edit tasks with due days,
 times and repeats, a list, day, week and month calendar views, reminders as desktop notifications,
 a timer and a pomodoro timer. Steps under "Tasks, calendar and reminders" below. The app screens
 for this come next.
@@ -154,3 +160,20 @@ the REST API switch from step 1 is off.
 3. *You see:* the Kwezt window with the start-up time.
 
 Please send the numbers from steps 3 and 6 (Android) back in the Kwezt project.
+
+### Sync two computers over your network
+
+You need the `kwezt` command (see above) on both computers, both on the same home network.
+
+1. On the computer that already has your Kwezt data, run: `kwezt pair`
+   *You see:* `On the new device, run:  kwezt join 42-381-907` (your code differs) and a second line with an address.
+2. On the other computer, run the `kwezt join ...` line exactly as shown.
+   *You see:* `Joined <name>'s profile from <computer>. Synced: ...`. The first computer says `<computer> joined ...`.
+   If it says no device found, use the longer `kwezt join <code> <address>` line from step 1 instead.
+3. On both computers run: `kwezt balance`
+   *You see:* the same Favor, Debt and XP on both.
+4. On the first computer run `kwezt lan` and leave that window open.
+   *You see:* `Listening on port 47821.` On Windows, allow access when the firewall asks.
+5. On the second computer run: `kwezt done "Test sync #easy"`, then `kwezt sync`
+   *You see:* `Synced with <first computer>: 0 events in, 1 event out.` and the first computer's window shows it too.
+6. `kwezt peers` lists the devices you have synced with; `kwezt profile name "Your name"` sets the name others see when pairing.
