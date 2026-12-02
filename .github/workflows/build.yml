@@ -148,10 +148,17 @@ jobs:
         run: cargo build --release
       - name: Shared fixtures against the Rust grader
         run: python3 fixtures/check.py --impl core/target/release/kwezt-grade
+      - name: RetroArch end-to-end (real RetroArch 1.18 + mGBA core, as on Linux Mint 22)
+        run: |
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends retroarch libretro-mgba
+          games/retroarch/integration_test.sh core/target/release /usr/lib/x86_64-linux-gnu/libretro/mgba_libretro.so
       - name: Package
         run: |
-          mkdir -p dist
-          tar -czf dist/kwezt-cli-linux-x86_64.tar.gz -C core/target/release kwezt
+          mkdir -p dist/cli
+          cp core/target/release/kwezt core/target/release/kwezt-games games/retroarch/kwezt-test.json dist/cli/
+          python3 games/retroarch/make_test_rom.py dist/cli/kwezt-test.gb
+          tar -czf dist/kwezt-cli-linux-x86_64.tar.gz -C dist/cli .
       - uses: actions/upload-artifact@v4
         with:
           name: kwezt-cli-linux
@@ -175,7 +182,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          Compress-Archive -Path core/target/release/kwezt.exe -DestinationPath dist/kwezt-cli-windows-x86_64.zip
+          Compress-Archive -Path core/target/release/kwezt.exe,core/target/release/kwezt-games.exe -DestinationPath dist/kwezt-cli-windows-x86_64.zip
       - uses: actions/upload-artifact@v4
         with:
           name: kwezt-cli-windows

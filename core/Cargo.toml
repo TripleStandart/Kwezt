@@ -15,6 +15,10 @@ name = "kwezt"
 path = "src/bin/kwezt.rs"
 
 [[bin]]
+name = "kwezt-games"
+path = "src/bin/kwezt_games.rs"
+
+[[bin]]
 name = "kwezt-grade"
 path = "src/bin/kwezt_grade.rs"
 

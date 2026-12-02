@@ -1,7 +1,11 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
-**New in 0.2.0:** the `kwezt` command (Linux and Windows): grade tasks, earn Favor, record misses,
+**New in 0.2.1:** Kwezt inside games, starting with RetroArch on Linux (`kwezt-games`, in the
+Linux command download). Finished quests show a banner in the running game, a missed graded quest
+pauses it for 10 seconds, and Favor buys boons that change the game. See "Kwezt in RetroArch" below.
+
+**In 0.2.0:** the `kwezt` command (Linux and Windows): grade tasks, earn Favor, record misses,
 spend Favor, and sync between computers through a shared folder. This is the first piece of the
 real Kwezt core; the app screens will use it next.
 Also since 0.1.1: Android home-screen quick-capture widget, finger scrolling.
@@ -11,13 +15,13 @@ Also since 0.1.1: Android home-screen quick-capture widget, finger scrolling.
 | `kwezt-android.apk` | Android phone (Android 7 or newer, 64-bit; nearly every phone since 2017) |
 | `kwezt-linux-x86_64.tar.gz` | Linux Mint (64-bit PC) |
 | `kwezt-windows-x86_64.zip` | Windows 10/11 (64-bit PC) |
-| `kwezt-cli-linux-x86_64.tar.gz` | The `kwezt` command for Linux Mint |
-| `kwezt-cli-windows-x86_64.zip` | The `kwezt` command for Windows |
+| `kwezt-cli-linux-x86_64.tar.gz` | The `kwezt` and `kwezt-games` commands for Linux Mint, plus a RetroArch test kit |
+| `kwezt-cli-windows-x86_64.zip` | The `kwezt` and `kwezt-games` commands for Windows |
 
 ### The kwezt command on Linux Mint
 
 1. Download `kwezt-cli-linux-x86_64.tar.gz`. Open a terminal (Ctrl+Alt+T) and run:
-   `cd ~/Downloads && tar -xzf kwezt-cli-linux-x86_64.tar.gz && mkdir -p ~/.local/bin && mv kwezt ~/.local/bin/`
+   `cd ~/Downloads && tar -xzf kwezt-cli-linux-x86_64.tar.gz && mkdir -p ~/.local/bin && mv kwezt kwezt-games ~/.local/bin/`
 2. Run `kwezt help`. *You see:* the list of commands. (If it says "command not found", log out and in once.)
 3. Run `kwezt done "Fix bike #hard ~30m"`. *You see:* `Quest complete: Fix bike  +38 Favor`.
 4. Run `kwezt miss "Tax return #epic"` then `kwezt balance`. *You see:* `Favor 38   Debt 30 ...`.
@@ -26,6 +30,26 @@ Also since 0.1.1: Android home-screen quick-capture widget, finger scrolling.
 
 On Windows: unzip `kwezt-cli-windows-x86_64.zip`, open the folder, type `cmd` in the address bar,
 press Enter, then use `kwezt.exe help` and the same commands.
+
+### Kwezt in RetroArch (Linux Mint)
+
+You need RetroArch and a Game Boy core that allows memory changes (mGBA or Gambatte).
+Do the "kwezt command" steps above first.
+
+1. Close RetroArch. In a terminal run `kwezt-games setup`. *You see:* `Turned on network commands in ...`.
+2. Copy the test kit: `mkdir -p ~/.local/share/kwezt/boons && cp ~/Downloads/kwezt-test.json ~/.local/share/kwezt/boons/`
+   (the kit files `kwezt-test.gb` and `kwezt-test.json` come out of the same download).
+3. Start RetroArch, **Load Core** → mGBA (or Gambatte), then **Load Content** → `kwezt-test.gb`.
+   *You see:* a blank Game Boy screen (it is a tiny test program).
+4. In the terminal run `kwezt-games status`. *You see:* `Game: kwezt-test` and `Memory boons work`.
+5. Run `kwezt-games say "Hello"`. *You see:* "Hello" at the bottom of the RetroArch window.
+6. Run `kwezt-games watch` and leave that terminal open. In a second terminal run
+   `kwezt done "Water plants #medium"`. *You see in RetroArch:* `Quest complete! Water plants +20 Favor`.
+7. Run `kwezt miss "Gym #hard"`. *You see:* `Bane! Missed Gym +18 Debt`, and the game pauses for 10 s, then continues.
+8. Run `kwezt-games peek C100 1` (*shows* `03`), then `kwezt-games buy lives`, then `kwezt-games peek C100 1`
+   again. *You see:* `Boon applied`, then `09`: the "lives" went from 3 to 9 for 10 Favor.
+
+For real games, put a boon pack (JSON) for that game in the same `boons` folder.
 
 ### Android
 
