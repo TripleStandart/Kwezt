@@ -15,7 +15,7 @@ const MUTED := Color("9a94ad")
 const GOOD := Color("7bd88f")
 const BAD := Color("ff7a7a")
 
-const TABS := ["Today", "Week", "Month", "Tasks", "Focus", "Stats"]
+const TABS := ["Today", "Week", "Month", "Tasks", "Focus", "More"]
 const WEEKDAY_NAMES := ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 const MONTH_NAMES := ["January", "February", "March", "April", "May", "June", "July",
 	"August", "September", "October", "November", "December"]
@@ -201,7 +201,7 @@ func _tab_tip(i: int) -> String:
 		"The month at a glance. Tap a day to see its tasks.",
 		"Every open task, with or without a date.",
 		"A focus (pomodoro) timer: 25 minutes of focus, 5 minutes of break.",
-		"Start-up time, quick-capture time and the quick-capture inbox."][i]
+		"Widget look, start-up time, quick-capture time and the quick-capture inbox."][i]
 
 
 func _show_tab(i: int) -> void:
@@ -217,7 +217,7 @@ func _refresh() -> void:
 	_update_balance()
 	if core == null and tab != 5:
 		var c := _card("Tasks are not available", core_error)
-		c.add_child(_label("The Stats tab still works.", MUTED, 16))
+		c.add_child(_label("The More tab still works.", MUTED, 16))
 	else:
 		match tab:
 			0: _build_today()
@@ -229,6 +229,17 @@ func _refresh() -> void:
 	# Touch scrolling: ScrollContainer only sees a finger drag if nothing above it stops the
 	# event. Panels and rich text stop events by default, so let them pass through.
 	let_touch_through(scroll)
+	_push_schedule()
+
+
+## Android: hand the next week and upcoming reminders to the native side, so reminders and
+## the agenda widget keep working while the app is closed.
+func _push_schedule() -> void:
+	if native == null or core == null or not native.has_method("updateSchedule"):
+		return
+	var json: String = core.schedule(7)
+	if _call(json).get("ok", false):
+		native.updateSchedule(json)
 
 
 func _update_balance() -> void:
@@ -362,29 +373,36 @@ func _tasks() -> Array:
 # ------------------------------------------------------------------ views
 
 func _build_today() -> void:
+	# The core decides the order: overdue, due today (by time, then priority), important
+	# (priority 1-2 or due tomorrow), soon, later.
 	var today := str(core.today())
-	var overdue := []
-	var due := []
-	var undated := 0
+	var by_id := {}
 	for t in _tasks():
-		if int(t.get("overdue", 0)) > 0:
-			overdue.append(t)
-		elif t.get("due_day") == null:
-			undated += 1
-		elif t.get("next_day") != null and str(t["next_day"]) <= today:
-			due.append(t)
-	due.sort_custom(func(a, b): return str(a.get("due_time", "99")) < str(b.get("due_time", "99")))
-	if not overdue.is_empty():
+		by_id[t["id"]] = t
+	var groups := {"overdue": [], "today": [], "important": []}
+	var later := 0
+	var f := _call(core.focus())
+	for e in f.get("focus", []):
+		var u: String = e.get("urgency", "later")
+		if groups.has(u) and by_id.has(e["id"]):
+			groups[u].append(by_id[e["id"]])
+		else:
+			later += 1
+	if not groups["overdue"].is_empty():
 		var c := _card("Overdue", "Finish these for half Favor, and the Debt they cost comes back.")
-		for t in overdue:
+		for t in groups["overdue"]:
 			_task_row(c, t)
 	var c2 := _card("Today, %s" % _nice_day(today), "Tap the circle to finish a task.")
-	if due.is_empty():
+	if groups["today"].is_empty():
 		c2.add_child(_label("Nothing due today. Add a task above, e.g. \"Water plants @today #easy\".", MUTED, 16))
-	for t in due:
+	for t in groups["today"]:
 		_task_row(c2, t)
-	if undated > 0:
-		content.add_child(_label("%d task(s) without a date are under Tasks." % undated, MUTED, 15))
+	if not groups["important"].is_empty():
+		var c3 := _card("Important", "Priority !1 or !2, or due tomorrow.")
+		for t in groups["important"]:
+			_task_row(c3, t, true)
+	if later > 0:
+		content.add_child(_label("%d more task(s) under Week and Tasks." % later, MUTED, 15))
 
 
 func _build_week() -> void:
@@ -508,6 +526,8 @@ func _build_focus() -> void:
 
 
 func _build_stats() -> void:
+	if native != null and native.has_method("setWidgetStyle"):
+		_build_widget_look()
 	var c1 := _card("Start-up", "How long this screen took to appear. Budget on a 2019 mid-range phone: %d ms." % JOURNAL_BUDGET_MS)
 	startup_label = _rich(c1)
 	startup_label.text = startup_text if not startup_text.is_empty() else _muted("Measuring…")
@@ -525,6 +545,91 @@ func _build_stats() -> void:
 	row.add_child(_button("Refresh", "Reload the inbox and capture timings.", _refresh_inbox))
 	row.add_child(_button("Celebrate", "Preview the banner a finished task shows.", _on_celebrate_pressed))
 	_refresh_inbox()
+
+
+const WIDGET_DEFAULTS := {"background": Color("221f2ef0"), "text": TEXT, "muted": MUTED,
+	"accent": GOLD, "urgent": BAD, "radius": 20.0, "border": true}
+
+
+## Android home-screen widgets: your own colours and corner rounding, applied to all of them.
+func _build_widget_look() -> void:
+	var look := WIDGET_DEFAULTS.duplicate()
+	var saved = JSON.parse_string(native.readWidgetStyle())
+	if saved is Dictionary:
+		for k in ["background", "text", "muted", "accent", "urgent"]:
+			if saved.has(k):
+				look[k] = _from_argb(int(saved[k]))
+		look["radius"] = float(saved.get("radius", look["radius"]))
+		look["border"] = bool(saved.get("border", look["border"]))
+	var c := _card("Widget look", "Colours and corner rounding for every Kwezt widget on your home screen.")
+	var preview := PanelContainer.new()
+	var psb := StyleBoxFlat.new()
+	psb.set_content_margin_all(14)
+	preview.add_theme_stylebox_override("panel", psb)
+	var pcol := VBoxContainer.new()
+	preview.add_child(pcol)
+	var ptitle := _label("Up next", GOLD, 18)
+	var prow := _label("14:00  Dentist", TEXT, 16)
+	var purgent := _label("Overdue  Tax return", BAD, 16)
+	var pmuted := _label("Fri  Bins out", MUTED, 16)
+	for l in [ptitle, prow, purgent, pmuted]:
+		pcol.add_child(l)
+	c.add_child(preview)
+	var redraw := func():
+		psb.bg_color = look["background"]
+		psb.set_corner_radius_all(int(look["radius"]))
+		psb.border_color = Color(look["accent"], 0.33)
+		psb.set_border_width_all(1 if look["border"] else 0)
+		ptitle.add_theme_color_override("font_color", look["accent"])
+		prow.add_theme_color_override("font_color", look["text"])
+		purgent.add_theme_color_override("font_color", look["urgent"])
+		pmuted.add_theme_color_override("font_color", look["muted"])
+	redraw.call()
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 12)
+	c.add_child(grid)
+	for pair in [["background", "Background"], ["text", "Text"], ["muted", "Dates and hints"], ["accent", "Titles and highlights"], ["urgent", "Overdue"]]:
+		var key: String = pair[0]
+		grid.add_child(_label(pair[1], TEXT, 16))
+		var pick := ColorPickerButton.new()
+		pick.color = look[key]
+		pick.edit_alpha = key == "background"
+		pick.custom_minimum_size = Vector2(120, 40)
+		pick.tooltip_text = "Tap to choose the %s colour." % pair[1].to_lower()
+		pick.color_changed.connect(func(col): look[key] = col; redraw.call())
+		grid.add_child(pick)
+	grid.add_child(_label("Corner rounding", TEXT, 16))
+	var slider := HSlider.new()
+	slider.min_value = 0
+	slider.max_value = 40
+	slider.step = 1
+	slider.value = look["radius"]
+	slider.custom_minimum_size = Vector2(160, 40)
+	slider.tooltip_text = "0 = square corners, 40 = very round."
+	slider.value_changed.connect(func(v): look["radius"] = v; redraw.call())
+	grid.add_child(slider)
+	var border := CheckBox.new()
+	border.text = "Thin border"
+	border.button_pressed = look["border"]
+	border.toggled.connect(func(on): look["border"] = on; redraw.call())
+	c.add_child(border)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	c.add_child(row)
+	row.add_child(_button("Apply to widgets", "Save this look and redraw all Kwezt widgets.", func():
+		var out := {"radius": look["radius"], "border": look["border"]}
+		for k in ["background", "text", "muted", "accent", "urgent"]:
+			out[k] = (look[k] as Color).to_argb32()
+		native.setWidgetStyle(JSON.stringify(out))
+		_flash("Widget look saved", GOOD)))
+	row.add_child(_button("Reset", "Back to the Kwezt colours.", func():
+		native.setWidgetStyle("{}")
+		_refresh()))
+
+
+func _from_argb(v: int) -> Color:
+	return Color8((v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF, (v >> 24) & 0xFF)
 
 
 func _day_entries(parent: Control, entries: Array, d: String) -> void:

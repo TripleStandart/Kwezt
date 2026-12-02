@@ -3,7 +3,7 @@
 //! in Rust. Every write goes to the same ledger file the `kwezt` command uses, so the app and
 //! the command line always agree.
 
-use chrono::{Duration, Local, NaiveDate, TimeZone};
+use chrono::{Datelike, Duration, Local, NaiveDate, TimeZone};
 use godot::prelude::*;
 use kwezt_core::capture;
 use kwezt_core::grading::{grade, Outcome, Tables};
@@ -241,6 +241,18 @@ impl KweztCore {
         run().unwrap_or_else(err)
     }
 
+    /// Open tasks, most urgent first: `{"ok":true,"focus":[{"id","title","urgency","day","time","priority","repeating"}]}`.
+    /// `urgency` is overdue, today, important, soon or later.
+    #[func]
+    fn focus(&self) -> GString {
+        let run = || -> Result<GString, String> {
+            let (_, list) = self.load()?;
+            let v: Vec<Value> = items::focus(&list, kwezt_today()).iter().map(focus_json).collect();
+            Ok(ok(json!({ "focus": v })))
+        };
+        run().unwrap_or_else(err)
+    }
+
     /// Open tasks (not deleted, not finished), each with its next day and worth.
     #[func]
     fn tasks(&self) -> GString {
@@ -324,11 +336,72 @@ impl KweztCore {
             .sum()
     }
 
+    /// What the Android side needs while the app is closed: the next `days` days of the
+    /// calendar (for the agenda widget) and the reminders in the next 14 days (for alarms).
+    /// `{"ok":true,"generated_ms":..,"today":"..","days":[{"day":"..","entries":[..]}],
+    ///   "reminders":[{"key":"..","fire_ms":..,"title":"..","body":".."}]}`
+    #[func]
+    fn schedule(&self, days: i64) -> GString {
+        let run = || -> Result<GString, String> {
+            let (_, list) = self.load()?;
+            let today = kwezt_today();
+            let last = today + Duration::days(days.clamp(1, 31) - 1);
+            let agenda = items::agenda(&list, today, last);
+            let mut out_days = Vec::new();
+            let mut d = today;
+            while d <= last {
+                let entries: Vec<Value> = agenda
+                    .iter()
+                    .filter(|e| e.day == d)
+                    .map(|e| json!({ "time": e.time.map(|x| x.format("%H:%M").to_string()), "title": e.title, "done": e.done }))
+                    .collect();
+                out_days.push(json!({ "day": d.to_string(), "entries": entries }));
+                d += Duration::days(1);
+            }
+            // Reminders in the next 14 days (Android allows plenty of alarms; cap at 64 anyway).
+            let now = Local::now().naive_local();
+            let mut reminders = Vec::new();
+            for r in items::upcoming_reminders(&list, now, now + Duration::days(14)).into_iter().take(64) {
+                let fire_ms = Local.from_local_datetime(&r.fire_at).earliest().map(|t| t.timestamp_millis()).unwrap_or(0);
+                let when = if r.minutes_before == 0 { "Due now".to_string() } else { format!("Due {}", r.due.format("%a %H:%M")) };
+                reminders.push(json!({ "key": r.key, "fire_ms": fire_ms, "title": r.title, "body": when }));
+            }
+            // What to do now, most urgent first (for the "Up next" widget).
+            let focus: Vec<Value> = items::focus(&list, today).into_iter().take(20).map(|f| focus_json(&f)).collect();
+            // Open tasks per day of this month (for the month widget).
+            let first = today.with_day(1).unwrap_or(today);
+            let month_end = kwezt_core::habits::add_months(first, 1) - Duration::days(1);
+            let mut counts = Map::new();
+            for e in items::agenda(&list, first, month_end).iter().filter(|e| !e.done) {
+                let k = e.day.to_string();
+                let n = counts.get(&k).and_then(Value::as_i64).unwrap_or(0) + 1;
+                counts.insert(k, n.into());
+            }
+            Ok(ok(json!({
+                "generated_ms": now_ms(), "today": today.to_string(), "days": out_days, "reminders": reminders,
+                "focus": focus, "month": { "first": first.to_string(), "last": month_end.to_string(), "open": counts },
+            })))
+        };
+        run().unwrap_or_else(err)
+    }
+
     /// Milliseconds since 1970 (for timers started in GDScript).
     #[func]
     fn now_ms(&self) -> i64 {
         now_ms()
     }
+}
+
+fn focus_json(f: &items::FocusEntry) -> Value {
+    json!({
+        "id": f.task_id,
+        "title": f.title,
+        "urgency": serde_json::to_value(f.urgency).unwrap_or(Value::Null),
+        "day": f.day.map(|d| d.to_string()),
+        "time": f.time.map(|t| t.format("%H:%M").to_string()),
+        "priority": f.priority,
+        "repeating": f.repeating,
+    })
 }
 
 fn uuid_v4() -> String {

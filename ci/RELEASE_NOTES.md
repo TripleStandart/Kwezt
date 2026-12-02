@@ -150,6 +150,26 @@ A task with a due day or deadline that passes while still open adds Debt the nex
 start at 4 AM). If "Super Productivity did not answer" appears, Super Productivity is closed or
 the REST API switch from step 1 is off.
 
+### Android widgets and reminders
+
+1. Install `kwezt-android.apk` over the old one (same steps as under "Android" below) and open Kwezt once.
+2. Type `Test reminder @today @HH:MM ^0` in the box at the top, with a time three minutes from now
+   (for example `@18:05`), and press Enter. If Android asks to allow notifications, tap **Allow**.
+3. Close Kwezt. *You see,* at that time: a notification "Test reminder", even with the app closed.
+   Tapping it opens Kwezt.
+4. Long-press an empty spot on the home screen, tap **Widgets**, then **Kwezt**. *You see:* six widgets:
+   Kwezt quick capture, Kwezt today, Kwezt up next, Kwezt week, Kwezt month and Kwezt inbox.
+5. Drag **Kwezt up next** and **Kwezt month** onto the screen. *You see:* Up next lists overdue tasks first
+   (in red), then today's, then important ones. Month shows the calendar with today circled and a dot on
+   days that have tasks.
+6. Long-press a widget and drag its edges bigger. *You see:* more rows (or bigger text on Month), and the
+   quick-capture bar stays a slim bar in the middle instead of filling the space.
+7. In Kwezt open **More**, scroll to **Widget look**, pick a background colour and set the corner slider,
+   then tap **Apply to widgets**. *You see:* "Widget look saved", and all Kwezt widgets on the home screen
+   change. **Reset** goes back to the dark default.
+
+Please tell me if a reminder arrived late or not at all, and send a screenshot of the widgets.
+
 ### Android
 
 1. On the phone, open this page and tap `kwezt-android.apk`. *You see:* the download finishing.

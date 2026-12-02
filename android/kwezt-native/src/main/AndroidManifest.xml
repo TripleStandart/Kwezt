@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Task reminders: notifications, exact alarms, and re-arming them after a reboot. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <application>
         <!-- Registers the Godot plugin (v2). Godot instantiates this class when the journal starts. -->
         <meta-data
@@ -47,6 +52,80 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/kwezt_widget_capture_info" />
+        </receiver>
+
+        <!-- More home-screen widgets, drawn from schedule.json and inbox.jsonl (never start Godot). -->
+        <receiver
+            android:name="io.github.triplestandart.kwezt.android.AgendaWidgetProvider"
+            android:exported="true"
+            android:process=":capture"
+            android:label="@string/kwezt_agenda_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/kwezt_widget_agenda_info" />
+        </receiver>
+        <receiver
+            android:name="io.github.triplestandart.kwezt.android.UpNextWidgetProvider"
+            android:exported="true"
+            android:process=":capture"
+            android:label="@string/kwezt_upnext_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/kwezt_widget_upnext_info" />
+        </receiver>
+        <receiver
+            android:name="io.github.triplestandart.kwezt.android.WeekWidgetProvider"
+            android:exported="true"
+            android:process=":capture"
+            android:label="@string/kwezt_week_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/kwezt_widget_week_info" />
+        </receiver>
+        <receiver
+            android:name="io.github.triplestandart.kwezt.android.MonthWidgetProvider"
+            android:exported="true"
+            android:process=":capture"
+            android:label="@string/kwezt_month_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/kwezt_widget_month_info" />
+        </receiver>
+        <receiver
+            android:name="io.github.triplestandart.kwezt.android.InboxWidgetProvider"
+            android:exported="true"
+            android:process=":capture"
+            android:label="@string/kwezt_inbox_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/kwezt_widget_inbox_info" />
+        </receiver>
+
+        <!-- Shows reminders and re-arms them after a reboot or update. -->
+        <receiver
+            android:name="io.github.triplestandart.kwezt.android.ReminderReceiver"
+            android:exported="false"
+            android:process=":capture">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
         </receiver>
     </application>
 </manifest>
