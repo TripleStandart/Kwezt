@@ -125,13 +125,13 @@ fn run(args: Vec<String>) -> Result<(), String> {
                 }
                 "done" => {
                     ledger
-                        .append(&Event::new(&cfg.device_id, EventKind::TaskDone { title: c.title.clone(), grade: g.grade.clone(), favor: g.favor }))
+                        .append(&Event::new(&cfg.device_id, EventKind::TaskDone { title: c.title.clone(), grade: g.grade.clone(), favor: g.favor, source: None }))
                         .map_err(io)?;
                     println!("Quest complete: {}  +{} Favor  [{}]", c.title, g.favor, describe(&g));
                 }
                 _ => {
                     ledger
-                        .append(&Event::new(&cfg.device_id, EventKind::TaskMissed { title: c.title.clone(), grade: g.grade.clone(), debt: g.debt }))
+                        .append(&Event::new(&cfg.device_id, EventKind::TaskMissed { title: c.title.clone(), grade: g.grade.clone(), debt: g.debt, source: None }))
                         .map_err(io)?;
                     if g.punishable {
                         println!("Missed: {}  +{} Debt  [{}]", c.title, g.debt, describe(&g));

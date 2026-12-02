@@ -192,15 +192,19 @@ func _build_ui() -> void:
 	sb.set_corner_radius_all(14)
 	sb.set_content_margin_all(16)
 	banner.add_theme_stylebox_override("panel", sb)
-	banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	banner.position.y = 30
+	# Full width minus a margin, near the top. (A centred, size-to-content panel let the
+	# autowrapping label shrink to one letter per line.)
+	banner.anchor_left = 0.0
+	banner.anchor_right = 1.0
+	banner.offset_left = 24
+	banner.offset_right = -24
+	banner.offset_top = 30
 	banner.visible = false
 	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var bl := _label("Quest complete!  +20 Favor", BG, 24)
 	bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	banner.add_child(bl)
 	add_child(banner)
-	banner.resized.connect(func(): banner.position.x = (size.x - banner.size.x) / 2.0)
 
 
 static func let_touch_through(root: Node) -> void:
@@ -278,7 +282,10 @@ func _median(values: Array[int]) -> int:
 		return 0
 	var s := values.duplicate()
 	s.sort()
-	return s[s.size() / 2]
+	var mid := s.size() / 2
+	if s.size() % 2 == 1:
+		return s[mid]
+	return (s[mid - 1] + s[mid]) / 2
 
 
 func _parse_lines(text: String) -> Array:

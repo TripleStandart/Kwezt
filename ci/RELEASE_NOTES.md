@@ -5,6 +5,9 @@ and whether native quick capture opens in under 300 ms. Nothing is graded or syn
 Linux command download). Finished quests show a banner in the running game, a missed graded quest
 pauses it for 10 seconds, and Favor buys boons that change the game. See "Kwezt in RetroArch" below.
 
+**In 0.2.1:** the celebration banner now spans the screen instead of a thin strip, the
+cold-start median is calculated correctly, and the app has a new simple chest icon.
+
 **In 0.2.0:** the `kwezt` command (Linux and Windows): grade tasks, earn Favor, record misses,
 spend Favor, and sync between computers through a shared folder. This is the first piece of the
 real Kwezt core; the app screens will use it next.
