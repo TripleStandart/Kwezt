@@ -1,0 +1,10 @@
+{
+  "game": "Kwezt test (Game Boy)",
+  "match": { "name_contains": ["kwezt-test"] },
+  "boons": [
+    { "id": "lives", "name": "Full lives (3 to 9)", "cost": 10,
+      "write": [ { "address": "C100", "bytes": "09" } ] },
+    { "id": "shield", "name": "Shield for 10 s", "cost": 20, "hold_secs": 10,
+      "write": [ { "address": "C101", "bytes": "01" } ] }
+  ]
+}

@@ -1,0 +1,503 @@
+//! `kwezt-games`: Kwezt inside games (Tier 1.5, no per-game code). First target: RetroArch.
+//!
+//! - `watch` follows the Kwezt ledger (including events synced from the phone) and shows a
+//!   banner in the running game for every finished quest; a missed graded quest pauses the
+//!   game for a few seconds (a bane).
+//! - `buy` spends Favor on a boon from a boon pack (JSON, see `kwezt_core::boons`) and applies
+//!   it to the running game through RetroArch's memory commands.
+//!
+//! Never touches online play: RetroAchievements hardcore mode or a netplay session block
+//! pauses and memory changes (banners still show).
+
+use kwezt_core::boons::{self, Pack};
+use kwezt_core::ledger::{balance, Event, EventKind, Ledger};
+use kwezt_core::retroarch::{self, CfgInfo, RetroArch, Status};
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::thread::sleep;
+use std::time::{Duration, Instant};
+
+const HELP: &str = "\
+kwezt-games: Kwezt rewards and banes inside your games (RetroArch for now).
+
+Usage: kwezt-games <command>
+
+  setup              Turn on RetroArch's network commands (close RetroArch first)
+  status             Check the connection, the running game and its boons
+  watch              Keep running: banners for finished quests, a short pause for missed
+                     ones. Leave it open in a terminal (or start it with your session)
+  say \"<text>\"       Show a banner in the running game
+  pause <seconds>    Try a bane: pause the game for that long (default 5)
+  boons              List the boons for the running game
+  buy <boon>         Spend Favor on a boon and apply it now
+  peek <addr> [n]    Show n bytes of game memory at a hex address (for writing boon packs)
+  where              Show the folders Kwezt uses
+  help               Show this text
+
+Boon packs are JSON files in the boons folder (see `kwezt-games where`).
+";
+
+#[derive(Serialize, Deserialize)]
+struct Config {
+    device_id: String,
+    #[serde(default)]
+    sync_folder: Option<PathBuf>,
+}
+
+/// Settings for games, in `games.json` next to the ledger. Every field is optional.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+struct GameSettings {
+    /// RetroArch host and port; port 0 = read it from retroarch.cfg (default 55355).
+    host: String,
+    port: u16,
+    /// Banner in the game when a quest is finished or missed.
+    banners: bool,
+    /// Seconds a missed graded quest pauses the game (0 = never pause).
+    pause_on_miss_secs: u64,
+    /// Longest pause for many misses at once.
+    pause_max_secs: u64,
+}
+
+impl Default for GameSettings {
+    fn default() -> Self {
+        GameSettings { host: "127.0.0.1".into(), port: 0, banners: true, pause_on_miss_secs: 10, pause_max_secs: 60 }
+    }
+}
+
+fn data_dir() -> PathBuf {
+    if let Some(d) = std::env::var_os("KWEZT_DATA_DIR") {
+        return PathBuf::from(d);
+    }
+    dirs::data_dir().unwrap_or_else(|| PathBuf::from(".")).join("kwezt")
+}
+
+fn load_config(dir: &Path) -> Result<Config, String> {
+    let path = dir.join("config.json");
+    if let Ok(text) = std::fs::read_to_string(&path) {
+        return serde_json::from_str(&text).map_err(|e| format!("{} is damaged: {e}", path.display()));
+    }
+    let cfg = Config { device_id: uuid::Uuid::new_v4().to_string(), sync_folder: None };
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    std::fs::write(&path, serde_json::to_string_pretty(&cfg).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    Ok(cfg)
+}
+
+fn load_settings(dir: &Path) -> Result<GameSettings, String> {
+    match std::fs::read_to_string(dir.join("games.json")) {
+        Ok(t) => serde_json::from_str(&t).map_err(|e| format!("games.json is damaged: {e}")),
+        Err(_) => Ok(GameSettings::default()),
+    }
+}
+
+/// The first RetroArch settings file found, with what it says.
+fn ra_cfg() -> Option<(PathBuf, CfgInfo)> {
+    retroarch::find_configs().into_iter().find_map(|p| std::fs::read_to_string(&p).ok().map(|t| (p, retroarch::cfg_info(&t))))
+}
+
+struct Ctx {
+    dir: PathBuf,
+    cfg: Config,
+    settings: GameSettings,
+    ledger: Ledger,
+}
+
+impl Ctx {
+    fn ra(&self) -> Result<RetroArch, String> {
+        let port = if self.settings.port != 0 { self.settings.port } else { ra_cfg().map(|(_, c)| c.port).unwrap_or(retroarch::DEFAULT_PORT) };
+        RetroArch::new(&self.settings.host, port).map_err(|e| e.to_string())
+    }
+
+    fn boons_dir(&self) -> PathBuf {
+        self.dir.join("boons")
+    }
+
+    fn packs(&self) -> Vec<Pack> {
+        match boons::load_dir(&self.boons_dir()) {
+            Ok(l) => {
+                for p in &l.problems {
+                    eprintln!("Skipped boon pack {p}");
+                }
+                l.packs
+            }
+            Err(e) => {
+                eprintln!("Cannot read {}: {e}", self.boons_dir().display());
+                Vec::new()
+            }
+        }
+    }
+}
+
+fn safety() -> Option<retroarch::Block> {
+    retroarch::safety_check(ra_cfg().as_ref().map(|(_, c)| c))
+}
+
+fn running(ra: &RetroArch) -> Result<(String, Option<String>), String> {
+    match ra.status().map_err(|e| e.to_string())? {
+        Status::NoGame => Err("RetroArch is open but no game is running".into()),
+        Status::Running { game, crc32, .. } => Ok((game, crc32)),
+    }
+}
+
+/// Pauses the game for `secs`, pausing again if the player unpauses early, then resumes.
+/// Returns false if nothing was paused (no game, or blocked).
+fn pause_for(ra: &RetroArch, secs: u64) -> Result<bool, String> {
+    if let Some(b) = safety() {
+        println!("Not pausing: {b}.");
+        return Ok(false);
+    }
+    let start = running(ra)?;
+    ra.set_paused(true).map_err(|e| e.to_string())?;
+    let end = Instant::now() + Duration::from_secs(secs);
+    while Instant::now() < end {
+        sleep(Duration::from_millis(500).min(end.saturating_duration_since(Instant::now())));
+        match ra.status() {
+            Ok(Status::Running { paused, game, crc32, .. }) => {
+                if (game, crc32) != start {
+                    return Ok(true); // another game was started: leave it alone
+                }
+                if !paused && Instant::now() < end {
+                    let _ = ra.set_paused(true);
+                }
+            }
+            _ => return Ok(true),
+        }
+    }
+    let _ = ra.set_paused(false);
+    Ok(true)
+}
+
+fn cmd_setup() -> Result<(), String> {
+    let found = retroarch::find_configs();
+    if found.is_empty() {
+        println!("No RetroArch settings found. Start RetroArch once, close it, then run this again.");
+        println!("Looked in:");
+        for p in retroarch::config_candidates() {
+            println!("  {}", p.display());
+        }
+        return Ok(());
+    }
+    if retroarch::retroarch_running() {
+        return Err("close RetroArch first (it rewrites its settings when it quits), then run kwezt-games setup again".into());
+    }
+    for p in found {
+        match retroarch::enable_network_commands(&p) {
+            Ok(true) => println!("Turned on network commands in {}", p.display()),
+            Ok(false) => println!("Network commands were already on in {}", p.display()),
+            Err(e) => println!("Could not change {}: {e}", p.display()),
+        }
+    }
+    println!("Done. Start RetroArch and a game, then run: kwezt-games status");
+    Ok(())
+}
+
+fn cmd_status(ctx: &Ctx) -> Result<(), String> {
+    match ra_cfg() {
+        Some((p, c)) => {
+            println!("RetroArch settings: {}", p.display());
+            println!("  Network commands: {}", if c.network_commands { "on".to_string() } else { "OFF (run kwezt-games setup)".to_string() });
+            if c.hardcore {
+                println!("  RetroAchievements hardcore mode is on: Kwezt will only show banners.");
+            }
+        }
+        None => println!("RetroArch settings: not found (is RetroArch installed?)"),
+    }
+    let ra = ctx.ra()?;
+    let version = ra.version().map_err(|e| e.to_string())?;
+    println!("RetroArch {version} is answering.");
+    match ra.status().map_err(|e| e.to_string())? {
+        Status::NoGame => println!("No game running."),
+        Status::Running { paused, system, game, crc32 } => {
+            println!("Game: {game} ({system}){}{}", crc32.as_ref().map(|c| format!(", crc32 {c}")).unwrap_or_default(), if paused { ", paused" } else { "" });
+            let packs = ctx.packs();
+            match boons::for_game(&packs, &game, crc32.as_deref()) {
+                Some(pack) => {
+                    println!("Boon pack: {} ({} boons, see kwezt-games boons)", pack.game, pack.boons.len());
+                    if let Some(p) = pack.boons.first().and_then(|b| b.pokes().ok()).and_then(|p| p.into_iter().next()) {
+                        match ra.read_memory(p.address, 1).map_err(|e| e.to_string())? {
+                            Ok(_) => println!("Memory boons work with this emulator core."),
+                            Err(e) => println!("Memory boons will not work here: {e}."),
+                        }
+                    }
+                }
+                None => println!("No boon pack for this game (packs go in {}).", ctx.boons_dir().display()),
+            }
+        }
+    }
+    if let Some(b) = safety() {
+        println!("Pauses and boons are off right now: {b}.");
+    }
+    let b = balance(&ctx.ledger.events().map_err(|e| e.to_string())?);
+    println!("Favor {}   Debt {}", b.favor, b.debt);
+    Ok(())
+}
+
+fn cmd_boons(ctx: &Ctx) -> Result<(), String> {
+    let ra = ctx.ra()?;
+    let (game, crc) = running(&ra)?;
+    let packs = ctx.packs();
+    let pack = boons::for_game(&packs, &game, crc.as_deref()).ok_or_else(|| format!("no boon pack matches {game} (crc32 {})", crc.unwrap_or_default()))?;
+    let favor = balance(&ctx.ledger.events().map_err(|e| e.to_string())?).favor;
+    println!("Boons for {} (you have {favor} Favor):", pack.game);
+    for b in &pack.boons {
+        let hold = if b.hold_secs > 0 { format!(", lasts {} s", b.hold_secs) } else { String::new() };
+        println!("  {:<12} {:>5} Favor  {}{hold}", b.id, b.cost, b.name);
+    }
+    println!("Buy one with: kwezt-games buy <name in the first column>");
+    Ok(())
+}
+
+fn write_all(ra: &RetroArch, pokes: &[boons::Poke]) -> Result<(), String> {
+    for p in pokes {
+        ra.write_memory(p.address, &p.bytes).map_err(|e| e.to_string())?.map_err(|e| format!("{e} (address {:x})", p.address))?;
+    }
+    Ok(())
+}
+
+fn cmd_buy(ctx: &Ctx, which: &str) -> Result<(), String> {
+    if which.is_empty() {
+        return Err("name the boon, e.g. kwezt-games buy lives (see kwezt-games boons)".into());
+    }
+    let ra = ctx.ra()?;
+    let (game, crc) = running(&ra)?;
+    let packs = ctx.packs();
+    let pack = boons::for_game(&packs, &game, crc.as_deref()).ok_or_else(|| format!("no boon pack matches {game}"))?;
+    let boon = pack
+        .boons
+        .iter()
+        .find(|b| b.id.eq_ignore_ascii_case(which) || b.name.eq_ignore_ascii_case(which))
+        .ok_or_else(|| format!("{} has no boon called {which} (see kwezt-games boons)", pack.game))?;
+    if let Some(b) = safety() {
+        return Err(format!("no boons right now: {b}"));
+    }
+    let favor = balance(&ctx.ledger.events().map_err(|e| e.to_string())?).favor;
+    if boon.cost > favor {
+        return Err(format!("not enough Favor: {} costs {}, you have {favor}", boon.name, boon.cost));
+    }
+    let pokes = boon.pokes()?;
+    // Apply first; Favor is only spent if the game took it.
+    write_all(&ra, &pokes)?;
+    ctx.ledger
+        .append(&Event::new(&ctx.cfg.device_id, EventKind::FavorSpent { amount: boon.cost, reason: format!("Boon: {} ({})", boon.name, pack.game) }))
+        .map_err(|e| e.to_string())?;
+    let _ = ra.show_message(&format!("Boon: {}  -{} Favor", boon.name, boon.cost));
+    println!("Boon applied: {}  -{} Favor (left: {})", boon.name, boon.cost, favor - boon.cost);
+    if boon.hold_secs > 0 {
+        println!("Holding it for {} s; keep this window open.", boon.hold_secs);
+        let end = Instant::now() + Duration::from_secs(boon.hold_secs.into());
+        let mut last_check = Instant::now();
+        while Instant::now() < end {
+            sleep(Duration::from_millis(250));
+            if last_check.elapsed() >= Duration::from_secs(2) {
+                last_check = Instant::now();
+                if running(&ra).map(|(g, c)| (g, c) != (game.clone(), crc.clone())).unwrap_or(true) {
+                    println!("The game changed or closed; boon ended early.");
+                    return Ok(());
+                }
+            }
+            if write_all(&ra, &pokes).is_err() {
+                println!("The game stopped taking the boon; ended early.");
+                return Ok(());
+            }
+        }
+        let _ = ra.show_message(&format!("Boon ended: {}", boon.name));
+        println!("Boon ended.");
+    }
+    Ok(())
+}
+
+fn cmd_peek(ctx: &Ctx, args: &[String]) -> Result<(), String> {
+    let addr = args.first().and_then(|a| u32::from_str_radix(a.trim_start_matches("0x"), 16).ok()).ok_or("give a hex address, e.g. kwezt-games peek C000 16")?;
+    let n: usize = args.get(1).and_then(|a| a.parse().ok()).unwrap_or(16).clamp(1, 256);
+    let bytes = ctx.ra()?.read_memory(addr, n).map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
+    for (i, chunk) in bytes.chunks(16).enumerate() {
+        let hex: Vec<String> = chunk.iter().map(|b| format!("{b:02X}")).collect();
+        println!("{:06X}  {}", addr as usize + i * 16, hex.join(" "));
+    }
+    Ok(())
+}
+
+/// What the watcher reacts to in one round.
+#[derive(Debug, Default, PartialEq)]
+struct Round {
+    banners: Vec<String>,
+    /// Graded misses this round (they pause the game).
+    punished: u64,
+}
+
+/// Turns new ledger events into banners and a bane. Only recent events count, so syncing a
+/// week of phone history does not replay a week of banners.
+fn react(new: &[&Event], now_ms: i64) -> Round {
+    const RECENT_MS: i64 = 10 * 60 * 1000;
+    let mut r = Round::default();
+    let mut missed = Vec::new();
+    let mut missed_debt = 0;
+    for e in new.iter().filter(|e| now_ms - e.at_ms <= RECENT_MS) {
+        match &e.kind {
+            EventKind::TaskDone { title, favor, .. } => r.banners.push(format!("Quest complete! {title}  +{favor} Favor")),
+            EventKind::TaskMissed { title, debt, .. } if *debt > 0 => {
+                missed.push(title.clone());
+                missed_debt += debt;
+                r.punished += 1;
+            }
+            EventKind::TaskMissed { title, .. } => r.banners.push(format!("Missed: {title} (no Debt, untagged)")),
+            _ => {}
+        }
+    }
+    match missed.len() {
+        0 => {}
+        1 => r.banners.push(format!("Bane! Missed {}  +{missed_debt} Debt", missed[0])),
+        n => r.banners.push(format!("Bane! {n} quests missed  +{missed_debt} Debt")),
+    }
+    r
+}
+
+fn cmd_watch(ctx: &Ctx) -> Result<(), String> {
+    println!("Watching for finished and missed quests. Leave this open; Ctrl+C stops it.");
+    println!("Ledger: {}", ctx.ledger.path.display());
+    let mut seen: HashSet<String> = ctx.ledger.events().map_err(|e| e.to_string())?.into_iter().map(|e| e.id).collect();
+    let mut last_game: Option<String> = None;
+    let mut connected = None;
+    let mut last_status = Instant::now() - Duration::from_secs(60);
+    loop {
+        // Who is playing what (every 3 s): greet a newly started game once.
+        if last_status.elapsed() >= Duration::from_secs(3) {
+            last_status = Instant::now();
+            let ra = ctx.ra()?;
+            let st = ra.status().ok();
+            let now_connected = st.is_some();
+            if connected != Some(now_connected) {
+                println!("{}", if now_connected { "RetroArch connected." } else { "Waiting for RetroArch (with network commands on)..." });
+                connected = Some(now_connected);
+            }
+            let game = match &st {
+                Some(Status::Running { game, .. }) => Some(game.clone()),
+                _ => None,
+            };
+            if game.is_some() && game != last_game {
+                let b = balance(&ctx.ledger.events().unwrap_or_default());
+                let g = game.clone().unwrap_or_default();
+                println!("Game started: {g}");
+                if ctx.settings.banners {
+                    let _ = ra.show_message(&format!("Kwezt: {} Favor, {} Debt", b.favor, b.debt));
+                }
+            }
+            last_game = game;
+        }
+
+        let events = ctx.ledger.events().unwrap_or_default();
+        let new: Vec<&Event> = events.iter().filter(|e| !seen.contains(&e.id)).collect();
+        if !new.is_empty() {
+            let round = react(&new, kwezt_core::ledger::now_ms());
+            for e in &new {
+                seen.insert(e.id.clone());
+            }
+            let ra = ctx.ra()?;
+            if ctx.settings.banners {
+                for (i, b) in round.banners.iter().enumerate() {
+                    println!("{b}");
+                    if ra.show_message(b).is_ok() && i + 1 < round.banners.len() {
+                        sleep(Duration::from_millis(2500)); // let each banner be read
+                    }
+                }
+            }
+            if round.punished > 0 && ctx.settings.pause_on_miss_secs > 0 {
+                let secs = (ctx.settings.pause_on_miss_secs * round.punished).min(ctx.settings.pause_max_secs.max(1));
+                if matches!(ra.status(), Ok(Status::Running { .. })) {
+                    println!("Pausing the game for {secs} s.");
+                    let _ = pause_for(&ra, secs);
+                }
+            }
+        }
+        sleep(Duration::from_secs(1));
+    }
+}
+
+fn run(args: Vec<String>) -> Result<(), String> {
+    let cmd = args.first().map(String::as_str).unwrap_or("help");
+    let rest = &args[args.len().min(1)..];
+    match cmd {
+        "help" | "-h" | "--help" => {
+            print!("{HELP}");
+            return Ok(());
+        }
+        "setup" => return cmd_setup(),
+        _ => {}
+    }
+    let dir = data_dir();
+    let ctx = Ctx { cfg: load_config(&dir)?, settings: load_settings(&dir)?, ledger: Ledger::new(dir.join("events.jsonl")), dir };
+    match cmd {
+        "status" => cmd_status(&ctx),
+        "watch" => cmd_watch(&ctx),
+        "say" => {
+            let text = rest.join(" ");
+            if text.trim().is_empty() {
+                return Err("type the text, e.g. kwezt-games say \"Hello from Kwezt\"".into());
+            }
+            let ra = ctx.ra()?;
+            ra.version().map_err(|e| e.to_string())?; // make sure someone is listening
+            ra.show_message(&text).map_err(|e| e.to_string())?;
+            println!("Banner sent.");
+            Ok(())
+        }
+        "pause" => {
+            let secs: u64 = rest.first().and_then(|a| a.parse().ok()).unwrap_or(5).clamp(1, 600);
+            let ra = ctx.ra()?;
+            let _ = ra.show_message(&format!("Bane! Paused for {secs} s"));
+            if pause_for(&ra, secs)? {
+                println!("Paused for {secs} s, then resumed.");
+            }
+            Ok(())
+        }
+        "boons" => cmd_boons(&ctx),
+        "buy" => cmd_buy(&ctx, &rest.join(" ")),
+        "peek" => cmd_peek(&ctx, rest),
+        "where" => {
+            println!("Data folder:  {}", ctx.dir.display());
+            println!("Boon packs:   {}", ctx.boons_dir().display());
+            println!("Settings:     {} (optional)", ctx.dir.join("games.json").display());
+            match ra_cfg() {
+                Some((p, _)) => println!("RetroArch:    {}", p.display()),
+                None => println!("RetroArch:    settings not found"),
+            }
+            Ok(())
+        }
+        other => Err(format!("unknown command '{other}'. Run kwezt-games help")),
+    }
+}
+
+fn main() -> ExitCode {
+    match run(std::env::args().skip(1).collect()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("kwezt-games: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ev(at: i64, kind: EventKind) -> Event {
+        Event { id: at.to_string(), device: "d".into(), at_ms: at, kind }
+    }
+
+    #[test]
+    fn reacts_to_recent_events_only() {
+        let now = 100_000_000;
+        let a = ev(now - 1000, EventKind::TaskDone { title: "Dishes".into(), grade: "easy".into(), favor: 10, source: None });
+        let old = ev(now - 3_600_000, EventKind::TaskDone { title: "Old".into(), grade: "easy".into(), favor: 10, source: None });
+        let m1 = ev(now, EventKind::TaskMissed { title: "Gym".into(), grade: "hard".into(), debt: 18, source: None });
+        let m2 = ev(now, EventKind::TaskMissed { title: "Taxes".into(), grade: "epic".into(), debt: 30, source: None });
+        let free = ev(now, EventKind::TaskMissed { title: "Read".into(), grade: "easy".into(), debt: 0, source: None });
+        let r = react(&[&a, &old], now);
+        assert_eq!(r, Round { banners: vec!["Quest complete! Dishes  +10 Favor".into()], punished: 0 });
+        let r = react(&[&m1, &m2, &free], now);
+        assert_eq!(r.punished, 2);
+        assert_eq!(r.banners, vec!["Missed: Read (no Debt, untagged)".to_string(), "Bane! 2 quests missed  +48 Debt".to_string()]);
+    }
+}
