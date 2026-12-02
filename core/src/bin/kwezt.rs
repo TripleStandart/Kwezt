@@ -15,6 +15,9 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+#[path = "../cli_tasks.rs"]
+mod tasks;
+
 const HELP: &str = "\
 Kwezt: every task a quest, every quest pays.
 
@@ -24,11 +27,11 @@ Quick-capture syntax for tasks:  Fix bike #hard ~30m !1 @tomorrow +Home
   #grade   trivial, easy, medium, hard or epic (no grade = easy, reward only)
   ~time    estimate, e.g. ~30m, ~2h, ~1h30m
   !1..!4   priority, 1 = most urgent
-  @when    due date (kept as typed for now)
+  @when    due day (see below)
   +Name    project
 
 Commands:
-  done \"<task>\"            Finish a task and earn Favor
+  done \"<task>\"            Finish a task and earn Favor (one of yours, or an ad-hoc one)
   miss \"<task>\"            Record a missed task (adds Debt if it has a grade)
   grade \"<task>\"           Show what a task is worth, without recording anything
   capture \"<task>\"         Put a task in the inbox for later
@@ -403,7 +406,7 @@ fn run(args: Vec<String>) -> Result<(), String> {
     let cmd = args.first().map(String::as_str).unwrap_or("help");
     let rest = &args[args.len().min(1)..];
     if matches!(cmd, "help" | "-h" | "--help") {
-        print!("{HELP}");
+        print!("{HELP}\n{}", tasks::HELP);
         return Ok(());
     }
 
@@ -414,6 +417,17 @@ fn run(args: Vec<String>) -> Result<(), String> {
     let io = |e: std::io::Error| e.to_string();
 
     match cmd {
+        "done" if tasks::done(&joined(rest)?, &ledger, &cfg.device_id, &tables)? => {}
+        "add" => tasks::add(rest, &ledger, &cfg.device_id, &tables)?,
+        "edit" => tasks::edit(rest, &ledger, &cfg.device_id, &tables)?,
+        "delete" | "rm" => tasks::delete(rest, &ledger, &cfg.device_id, &tables)?,
+        "list" | "ls" => tasks::list(&ledger, &cfg.device_id, &tables)?,
+        "today" => tasks::today(&ledger, &cfg.device_id, &tables)?,
+        "week" => tasks::week(rest, &ledger, &cfg.device_id, &tables)?,
+        "month" => tasks::month(rest, &ledger, &cfg.device_id, &tables)?,
+        "remind" => tasks::remind(rest, &ledger, &dir, &cfg.device_id, &tables)?,
+        "timer" => tasks::timer(rest, &ledger, &dir, &cfg.device_id, &tables)?,
+        "pomodoro" | "pomo" => tasks::pomodoro(rest, &ledger, &cfg.device_id, &tables)?,
         "done" | "miss" | "grade" => {
             let line = joined(rest)?;
             let c = capture::parse(&line);
@@ -465,6 +479,7 @@ fn run(args: Vec<String>) -> Result<(), String> {
             println!("Paid {amount} Debt. Debt now: {}", balance(&ledger.events().map_err(io)?).debt);
         }
         "balance" => {
+            tasks::load(&ledger, &cfg.device_id, &tables, true)?;
             let b = balance(&ledger.events().map_err(io)?);
             println!("Favor {}   Debt {}   XP {}   ({} done, {} missed)", b.favor, b.debt, b.xp, b.done, b.missed);
         }
@@ -481,6 +496,11 @@ fn run(args: Vec<String>) -> Result<(), String> {
                     EventKind::DebtAdded { amount, reason } => format!("debt      +{amount} Debt  {reason}"),
                     EventKind::PlaytimeBought { minutes, cost } => format!("playtime  {minutes} min bought for {cost} Favor"),
                     EventKind::PlaytimeUsed { seconds, game } => format!("played    {game}  {} min", (seconds + 30) / 60),
+                    EventKind::ItemSet { fields, .. } => match fields.get("title").and_then(|t| t.as_str()) {
+                        Some(t) if fields.len() > 2 || !fields.contains_key("deleted") => format!("task      {t}"),
+                        _ => "task      edited".to_string(),
+                    },
+                    EventKind::TimeLogged { minutes, kind, .. } => format!("{:<9} {minutes} min", kind),
                 };
                 let mine = if e.device == cfg.device_id { "" } else { "  (other device)" };
                 println!("{}  {what}{mine}", format_time(e.at_ms));

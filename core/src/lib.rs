@@ -24,5 +24,6 @@ pub mod ledger;
 pub mod profile;
 pub mod retroarch;
 pub mod http;
+pub mod items;
 pub mod sp;
 pub mod sync;
