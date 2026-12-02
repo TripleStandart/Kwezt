@@ -1,6 +1,6 @@
 # kwezt-core
 
-The shared Rust core of Kwezt (milestone M0, part 1). The Godot app, the Android helpers and the
+The shared Rust core of Kwezt (milestone M0). The Godot app, the Android helpers and the
 desktop helper will all use it, so the rules are written once.
 
 | Module | What it does |
@@ -9,6 +9,8 @@ desktop helper will all use it, so the rules are written once.
 | `capture` | Quick-capture syntax: `Fix bike #hard ~30m !1 @tomorrow +Home` |
 | `ledger` | Append-only event log; balances are always computed, never stored |
 | `sync` | Folder sync: each device writes only `kwezt-sync/events/<device>.jsonl`; merge = union |
+| `sp` | Super Productivity adapter: reads tasks over SP's Local REST API (read-only); fixed event ids so nothing pays twice |
+| `http` | Tiny loopback-only HTTP client for the adapters (no proxy, no TLS, 127.0.0.1 only) |
 
 Binaries: `kwezt` (command line, `kwezt help`) and `kwezt-grade` (fixture adapter).
 
