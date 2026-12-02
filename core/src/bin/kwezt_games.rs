@@ -43,6 +43,9 @@ Usage: kwezt-games <command>
   overlay stop       Close the overlay
   overlay autostart on|off
                      Start the overlay when you log in (Linux) or not
+  steam connect <SteamID> <web API key>
+                     Link Steam: new achievements pay a small Favor bonus
+  steam pull         Fetch new Steam achievements now (watch does it every 10 min)
   ra connect <user> <web API key>
                      Link RetroAchievements: unlocks pay a small Favor bonus (max 50 a day)
   ra pull            Fetch new RetroAchievements unlocks now (watch does it every 5 min)
@@ -354,6 +357,7 @@ fn react(new: &[&Event], now_ms: i64) -> Round {
     let mut missed_debt = 0;
     for e in new.iter().filter(|e| now_ms - e.at_ms <= RECENT_MS) {
         match &e.kind {
+            EventKind::TaskDone { title, favor: 0, grade, .. } if grade == "achievement" => r.banners.push(format!("Bonus! {title} (daily bonus limit reached)")),
             EventKind::TaskDone { title, favor, grade, .. } if grade == "achievement" => r.banners.push(format!("Bonus! {title}  +{favor} Favor")),
             EventKind::TaskDone { title, favor, .. } => r.banners.push(format!("Quest complete! {title}  +{favor} Favor")),
             EventKind::TaskMissed { title, debt, .. } if *debt > 0 => {
@@ -429,7 +433,16 @@ fn cmd_watch(ctx: &Ctx, feed: bool) -> Result<(), String> {
     let mut connected = None;
     let mut last_status = Instant::now() - Duration::from_secs(60);
     let mut last_ra = Instant::now() - Duration::from_secs(3600);
+    let mut last_steam = Instant::now() - Duration::from_secs(3600);
     loop {
+        if last_steam.elapsed() >= Duration::from_secs(600) {
+            last_steam = Instant::now();
+            if load_steam(&ctx.dir).is_some() {
+                if let Err(e) = steam_pull(ctx) {
+                    out.say(&format!("Steam: {e}"));
+                }
+            }
+        }
         // RetroAchievements (every 5 min, when linked): new unlocks land in the ledger and get a
         // banner below like any other event.
         if last_ra.elapsed() >= Duration::from_secs(300) {
@@ -543,6 +556,26 @@ fn run(args: Vec<String>) -> Result<(), String> {
         "peek" => cmd_peek(&ctx, rest),
         "playtime" => cmd_playtime(&ctx, rest),
         "overlay" => cmd_overlay(rest),
+        "steam" => match rest.first().map(String::as_str) {
+            Some("connect") => {
+                let (id, key) = match (rest.get(1), rest.get(2)) {
+                    (Some(i), Some(k)) if i.len() == 17 && i.chars().all(|c| c.is_ascii_digit()) => (i.clone(), k.clone()),
+                    _ => return Err("use: kwezt-games steam connect <your 17-digit SteamID> <Web API key>".into()),
+                };
+                let games = achievements::parse_steam_recent(&http_get(&achievements::steam_recent_url(&id, &key))?)?;
+                save_steam(&ctx.dir, &SteamLink { steamid: id, key, since_ms: kwezt_core::ledger::now_ms() })?;
+                println!("Linked Steam ({} game(s) played in the last two weeks). New achievements pay {} Favor each (max {} a day with RetroAchievements).",
+                    games.len(), ctx.settings.achievements.steam_favor, ctx.settings.achievements.daily_cap);
+                Ok(())
+            }
+            Some("pull") => {
+                if steam_pull(&ctx)? == 0 {
+                    println!("No new achievements.");
+                }
+                Ok(())
+            }
+            _ => Err("use: kwezt-games steam connect <SteamID> <key>, or kwezt-games steam pull".into()),
+        },
         "ra" => match rest.first().map(String::as_str) {
             Some("connect") => {
                 let (user, key) = match (rest.get(1), rest.get(2)) {
@@ -733,17 +766,80 @@ fn save_ra(dir: &Path, link: &RaLink) -> Result<(), String> {
 }
 
 fn http_get(url: &str) -> Result<String, String> {
-    // Tests point this at a local fake server.
-    let url = match std::env::var("KWEZT_RA_BASE") {
-        Ok(base) => url.replacen("https://retroachievements.org", &base, 1),
-        Err(_) => url.to_string(),
-    };
+    let steam = url.starts_with(achievements::STEAM_API);
+    let service = if steam { "Steam" } else { "RetroAchievements" };
+    // Tests point these at a local fake server.
+    let mut url = url.to_string();
+    if let Ok(base) = std::env::var("KWEZT_RA_BASE") {
+        url = url.replacen("https://retroachievements.org", &base, 1);
+    }
+    if let Ok(base) = std::env::var("KWEZT_STEAM_BASE") {
+        url = url.replacen(achievements::STEAM_API, &base, 1);
+    }
     let resp = ureq::get(&url).timeout(Duration::from_secs(20)).call().map_err(|e| match e {
-        ureq::Error::Status(401, _) | ureq::Error::Status(403, _) => "RetroAchievements refused the key: copy the Web API Key from your RetroAchievements settings page".to_string(),
-        ureq::Error::Status(code, _) => format!("RetroAchievements answered with error {code}"),
-        other => format!("could not reach RetroAchievements: {other}"),
+        ureq::Error::Status(401, _) | ureq::Error::Status(403, _) => {
+            if steam {
+                "Steam refused the key: check the key at steamcommunity.com/dev/apikey and your 17-digit SteamID".to_string()
+            } else {
+                "RetroAchievements refused the key: copy the Web API Key from your RetroAchievements settings page".to_string()
+            }
+        }
+        ureq::Error::Status(code, _) => format!("{service} answered with error {code}"),
+        other => format!("could not reach {service}: {other}"),
     })?;
     resp.into_string().map_err(|e| e.to_string())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Steam achievements.
+
+#[derive(Serialize, Deserialize)]
+struct SteamLink {
+    steamid: String,
+    key: String,
+    since_ms: i64,
+}
+
+fn load_steam(dir: &Path) -> Option<SteamLink> {
+    serde_json::from_str(&std::fs::read_to_string(dir.join("steam.json")).ok()?).ok()
+}
+
+fn save_steam(dir: &Path, link: &SteamLink) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let path = dir.join("steam.json");
+    std::fs::write(&path, serde_json::to_string_pretty(link).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+    }
+    Ok(())
+}
+
+/// Checks the achievements of games played in the last two weeks. Returns how many were new.
+fn steam_pull(ctx: &Ctx) -> Result<usize, String> {
+    let mut link = load_steam(&ctx.dir).ok_or("Steam is not linked: kwezt-games steam connect <SteamID> <key>")?;
+    let now = kwezt_core::ledger::now_ms();
+    let games = achievements::parse_steam_recent(&http_get(&achievements::steam_recent_url(&link.steamid, &link.key))?)?;
+    let mut unlocks = Vec::new();
+    for (appid, _) in games.iter().take(20) {
+        match http_get(&achievements::steam_achievements_url(&link.steamid, &link.key, *appid)) {
+            Ok(body) => unlocks.extend(achievements::parse_steam_achievements(&body, *appid).unwrap_or_default()),
+            // Games without achievements answer with an error status on some apps: skip them.
+            Err(_) => continue,
+        }
+    }
+    let existing = ctx.ledger.events().map_err(|e| e.to_string())?;
+    let new = achievements::plan_steam(&unlocks, &existing, &ctx.cfg.device_id, &ctx.settings.achievements, link.since_ms - 60_000, now);
+    for e in &new {
+        ctx.ledger.append(e).map_err(|e| e.to_string())?;
+        if let EventKind::TaskDone { title, favor, .. } = &e.kind {
+            println!("{title}  +{favor} Favor");
+        }
+    }
+    link.since_ms = link.since_ms.max(now - 24 * 3600 * 1000); // unlocks reported late still count for a day
+    save_steam(&ctx.dir, &link)?;
+    Ok(new.len())
 }
 
 /// Fetches unlocks since the last pull and pays them. Returns how many were new.

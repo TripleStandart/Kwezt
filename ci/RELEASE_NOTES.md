@@ -1,7 +1,10 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
-**New in 0.6.2:** the desktop overlay: Kwezt banners and your Favor, Debt and playtime float over
+**New in 0.6.3:** Steam achievements pay a small Favor bonus too (5 each, sharing the 50-a-day limit
+with RetroAchievements). Steps under "Achievement bonus" below.
+
+**In 0.6.2:** the desktop overlay: Kwezt banners and your Favor, Debt and playtime float over
 your games (windowed or borderless) without ever taking a click. Steps under "Desktop overlay" below.
 
 **In 0.6.1:** Kwezt in RetroArch now works on Windows too (tested against real RetroArch for
@@ -117,7 +120,17 @@ Playtime vouchers (optional): create `~/.local/share/kwezt/games.json` containin
 then `kwezt-games playtime buy 30` buys 30 minutes for 30 Favor. Gated games then need playtime, warn you
 5 minutes before it runs out, and remind you when it is up.
 
-### RetroAchievements bonus (optional)
+### Achievement bonus: Steam (optional)
+
+1. Open steamcommunity.com/dev/apikey in a browser, sign in, enter any domain name (e.g. `localhost`)
+   and copy the **Key**.
+2. Find your 17-digit SteamID: in Steam click your name → **Account details**; it is shown under your
+   name as "Steam ID".
+3. Run `kwezt-games steam connect YOUR-STEAMID PASTE-KEY`. *You see:* `Linked Steam (N game(s) ...)`.
+4. Earn an achievement, then run `kwezt-games steam pull` (or keep `kwezt-games watch` or the overlay
+   running; they check every 10 minutes). *You see:* `Achievement: <name> (<game>) +5 Favor`.
+
+### Achievement bonus: RetroAchievements (optional)
 
 1. On retroachievements.org open your settings (Control Panel) and copy the **Web API Key**.
 2. Run `kwezt-games ra connect YOUR-USER-NAME PASTE-KEY`. *You see:* `Linked RetroAchievements as ...`.
