@@ -1,0 +1,37 @@
+; Kwezt desktop overlay: a transparent, click-through, always-on-top window over games
+; (design doc, Tier 1.5 layer 2). It only draws; `kwezt-games watch --feed` does the work.
+
+config_version=5
+
+[application]
+
+config/name="Kwezt Overlay"
+config/description="Kwezt banners and HUD over your games"
+run/main_scene="res://overlay.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+run/low_processor_mode=true
+run/low_processor_mode_sleep_usec=100000
+boot_splash/show_image=false
+boot_splash/bg_color=Color(0, 0, 0, 0)
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/size/borderless=true
+window/size/always_on_top=true
+window/size/transparent=true
+window/size/no_focus=true
+window/per_pixel_transparency/allowed=true
+window/energy_saving/keep_screen_on=false
+window/stretch/mode="disabled"
+
+[physics]
+
+common/physics_ticks_per_second=10
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+viewport/transparent_background=true

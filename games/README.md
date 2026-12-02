@@ -3,6 +3,19 @@
 Tier 1.5: game integration with no per-game code. Kwezt never touches online play:
 RetroAchievements hardcore mode or a netplay session turn pauses and boons off (banners still show).
 
+## Desktop overlay (`overlay/`, `kwezt-games overlay`)
+
+A small Godot program: a transparent, borderless, always-on-top window over the whole screen that
+lets every click through. It starts `kwezt-games watch --feed` and draws what that prints (one JSON
+object per line: `hud` with Favor/Debt/playtime, `banner` with kind and text): a 4-second banner at
+the top centre and a small HUD in a corner. Banners RetroArch already showed in the game are not
+repeated. `kwezt-games overlay start|stop|autostart on|off`; the overlay must sit next to
+kwezt-games. Settings (optional) in `overlay.json` in the data folder:
+`{ "hud": true, "corner": "top_right" }` (top_left, bottom_left, bottom_right).
+Transparency needs a compositor (Cinnamon on Linux Mint has one; Windows always does). Games in
+exclusive fullscreen hide every desktop window, so the overlay shows only over windowed or
+borderless games. Tested: `overlay/tests/test_overlay_state.gd` in CI, and rendered under Xvfb.
+
 ## Launcher gate (`kwezt-games gate`)
 
 Wraps any game's start command: Steam Launch Options `"/path/kwezt-games" gate -- %command%`
@@ -30,6 +43,15 @@ settings page; stored in `retroachievements.json`, readable only by you). `watch
 `ra pull` checks now. Each unlock after linking pays half its points in Favor (at least 1), at most
 50 Favor a day (provisional, `games.json` → `achievements`). Fixed event ids (`ra:ach:<id>`) mean
 an unlock is never paid twice, even across devices. Tested by `achievements_test.sh`.
+
+## Steam achievements (`kwezt-games steam`)
+
+`kwezt-games steam connect <17-digit SteamID> <Web API key>` (key from steamcommunity.com/dev/apikey;
+stored in `steam.json`, readable only by you). Using your own key, Steam answers even for a private
+profile. `watch` checks the games you played in the last two weeks every 10 min, `steam pull` checks
+now. Each new unlock pays 5 Favor (provisional, `achievements.steam_favor`), sharing the 50-a-day cap
+with RetroAchievements. Ids `steam:ach:<appid>:<apiname>`, never paid twice. The game itself is never
+touched (Web API only), so this is safe for online games. Tested by `achievements_test.sh`.
 
 ## RetroArch (`kwezt-games`)
 

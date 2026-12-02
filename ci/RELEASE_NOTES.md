@@ -7,6 +7,12 @@ app is open it syncs within seconds; in the background it syncs about every 15 m
 and right after a quick capture. Tasks you quick-capture on the phone appear in `kwezt list` on
 your computer. Steps in "Sync your phone" below.
 
+**In 0.6.3:** Steam achievements pay a small Favor bonus too (5 each, sharing the 50-a-day limit
+with RetroAchievements). Steps under "Achievement bonus" below.
+
+**In 0.6.2:** the desktop overlay: Kwezt banners and your Favor, Debt and playtime float over
+your games (windowed or borderless) without ever taking a click. Steps under "Desktop overlay" below.
+
 **In 0.6.1:** Kwezt in RetroArch now works on Windows too (tested against real RetroArch for
 Windows), and RetroAchievements unlocks pay a small Favor bonus (half the points, at most 50 Favor a day).
 
@@ -51,6 +57,8 @@ Also since 0.1.1: Android home-screen quick-capture widget, finger scrolling.
 | `kwezt-linux-x86_64.tar.gz` | Linux Mint (64-bit PC) |
 | `kwezt-windows-x86_64.zip` | Windows 10/11 (64-bit PC) |
 | `kwezt-cli-linux-x86_64.tar.gz` | The `kwezt` and `kwezt-games` commands for Linux Mint, plus a RetroArch test kit |
+| `kwezt-overlay-linux-x86_64.tar.gz` | The desktop overlay for Linux Mint (put it next to `kwezt-games`) |
+| `kwezt-overlay-windows-x86_64.zip` | The desktop overlay for Windows (put it next to `kwezt-games.exe`) |
 | `kwezt-cli-windows-x86_64.zip` | The `kwezt` and `kwezt-games` commands for Windows |
 
 ### The kwezt command on Linux Mint
@@ -84,6 +92,23 @@ RetroArch for Windows (run `kwezt-games.exe setup` with RetroArch closed).
 A graded task whose day passes unfinished adds its Debt the next day; finishing it late pays half
 and gives the Debt back. Untagged tasks never cost Debt. `kwezt help` lists every marker.
 
+### Desktop overlay (Linux Mint)
+
+Do the "kwezt command" steps above first.
+
+1. Download `kwezt-overlay-linux-x86_64.tar.gz`, then run
+   `cd ~/Downloads && tar -xzf kwezt-overlay-linux-x86_64.tar.gz && mv kwezt-overlay.x86_64 ~/.local/bin/`
+2. Run `kwezt-games overlay start`. *You see:* your Favor in small white letters in the top-right corner
+   of the screen. Clicking anywhere still works as usual.
+3. Run `kwezt done "Stretch #easy"`. *You see:* within 2 seconds a dark banner at the top,
+   `Quest complete! Stretch +10 Favor`, for about 4 seconds, and the corner number goes up by 10.
+4. Start a game in a window (or borderless). *You see:* the corner number stays on top of the game.
+5. Run `kwezt-games overlay stop`. *You see:* the corner number disappears.
+   Optional: `kwezt-games overlay autostart on` starts it every time you log in.
+
+On Windows: unzip `kwezt-overlay-windows-x86_64.zip` into the same folder as `kwezt-games.exe`, then
+use `kwezt-games.exe overlay start` and the same steps.
+
 ### Launcher gate with Steam (Linux Mint)
 
 Do the "kwezt command" steps above first.
@@ -101,7 +126,17 @@ Playtime vouchers (optional): create `~/.local/share/kwezt/games.json` containin
 then `kwezt-games playtime buy 30` buys 30 minutes for 30 Favor. Gated games then need playtime, warn you
 5 minutes before it runs out, and remind you when it is up.
 
-### RetroAchievements bonus (optional)
+### Achievement bonus: Steam (optional)
+
+1. Open steamcommunity.com/dev/apikey in a browser, sign in, enter any domain name (e.g. `localhost`)
+   and copy the **Key**.
+2. Find your 17-digit SteamID: in Steam click your name → **Account details**; it is shown under your
+   name as "Steam ID".
+3. Run `kwezt-games steam connect YOUR-STEAMID PASTE-KEY`. *You see:* `Linked Steam (N game(s) ...)`.
+4. Earn an achievement, then run `kwezt-games steam pull` (or keep `kwezt-games watch` or the overlay
+   running; they check every 10 minutes). *You see:* `Achievement: <name> (<game>) +5 Favor`.
+
+### Achievement bonus: RetroAchievements (optional)
 
 1. On retroachievements.org open your settings (Control Panel) and copy the **Web API Key**.
 2. Run `kwezt-games ra connect YOUR-USER-NAME PASTE-KEY`. *You see:* `Linked RetroAchievements as ...`.

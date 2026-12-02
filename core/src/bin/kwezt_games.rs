@@ -39,6 +39,13 @@ Usage: kwezt-games <command>
   gate -- <command>  Launcher gate: start a game only if Kwezt allows it (see steam-line)
   steam-line         Print the line to paste into a Steam game's Launch Options
   playtime           Show your playtime; playtime buy <minutes> buys more with Favor
+  overlay start      Show Kwezt banners and a small HUD over your games (desktop overlay)
+  overlay stop       Close the overlay
+  overlay autostart on|off
+                     Start the overlay when you log in (Linux) or not
+  steam connect <SteamID> <web API key>
+                     Link Steam: new achievements pay a small Favor bonus
+  steam pull         Fetch new Steam achievements now (watch does it every 10 min)
   ra connect <user> <web API key>
                      Link RetroAchievements: unlocks pay a small Favor bonus (max 50 a day)
   ra pull            Fetch new RetroAchievements unlocks now (watch does it every 5 min)
@@ -350,6 +357,7 @@ fn react(new: &[&Event], now_ms: i64) -> Round {
     let mut missed_debt = 0;
     for e in new.iter().filter(|e| now_ms - e.at_ms <= RECENT_MS) {
         match &e.kind {
+            EventKind::TaskDone { title, favor: 0, grade, .. } if grade == "achievement" => r.banners.push(format!("Bonus! {title} (daily bonus limit reached)")),
             EventKind::TaskDone { title, favor, grade, .. } if grade == "achievement" => r.banners.push(format!("Bonus! {title}  +{favor} Favor")),
             EventKind::TaskDone { title, favor, .. } => r.banners.push(format!("Quest complete! {title}  +{favor} Favor")),
             EventKind::TaskMissed { title, debt, .. } if *debt > 0 => {
@@ -369,22 +377,79 @@ fn react(new: &[&Event], now_ms: i64) -> Round {
     r
 }
 
-fn cmd_watch(ctx: &Ctx) -> Result<(), String> {
-    println!("Watching for finished and missed quests. Leave this open; Ctrl+C stops it.");
-    println!("Ledger: {}", ctx.ledger.path.display());
-    let mut seen: HashSet<String> = ctx.ledger.events().map_err(|e| e.to_string())?.into_iter().map(|e| e.id).collect();
+/// Where `watch` reports. With `--feed` (used by the desktop overlay) stdout carries one JSON
+/// object per line and the human messages go to stderr.
+struct Out {
+    feed: bool,
+}
+
+impl Out {
+    fn say(&self, msg: &str) {
+        if self.feed {
+            // Never panic if the overlay closed its side of the pipe.
+            let _ = writeln!(std::io::stderr(), "{msg}");
+        } else {
+            println!("{msg}");
+        }
+    }
+
+    fn emit(&self, v: serde_json::Value) {
+        if self.feed {
+            let mut o = std::io::stdout();
+            let _ = writeln!(o, "{v}");
+            let _ = o.flush();
+        }
+    }
+
+    fn hud(&self, b: &kwezt_core::ledger::Balance, game: Option<&str>) {
+        self.emit(serde_json::json!({"type": "hud", "favor": b.favor, "debt": b.debt, "playtime_secs": b.playtime_secs, "game": game}));
+    }
+}
+
+/// Banner kind for the overlay's colours, from the banner's first word.
+fn banner_kind(text: &str) -> &'static str {
+    if text.starts_with("Quest complete") {
+        "done"
+    } else if text.starts_with("Bonus") {
+        "bonus"
+    } else if text.starts_with("Bane") {
+        "bane"
+    } else if text.starts_with("Missed") {
+        "missed"
+    } else {
+        "info"
+    }
+}
+
+fn cmd_watch(ctx: &Ctx, feed: bool) -> Result<(), String> {
+    let out = Out { feed };
+    out.say("Watching for finished and missed quests. Leave this open; Ctrl+C stops it.");
+    out.say(&format!("Ledger: {}", ctx.ledger.path.display()));
+    let start = ctx.ledger.events().map_err(|e| e.to_string())?;
+    let mut seen: HashSet<String> = start.iter().map(|e| e.id.clone()).collect();
+    let mut last_balance = balance(&start);
+    out.hud(&last_balance, None);
     let mut last_game: Option<String> = None;
     let mut connected = None;
     let mut last_status = Instant::now() - Duration::from_secs(60);
     let mut last_ra = Instant::now() - Duration::from_secs(3600);
+    let mut last_steam = Instant::now() - Duration::from_secs(3600);
     loop {
+        if last_steam.elapsed() >= Duration::from_secs(600) {
+            last_steam = Instant::now();
+            if load_steam(&ctx.dir).is_some() {
+                if let Err(e) = steam_pull(ctx) {
+                    out.say(&format!("Steam: {e}"));
+                }
+            }
+        }
         // RetroAchievements (every 5 min, when linked): new unlocks land in the ledger and get a
         // banner below like any other event.
         if last_ra.elapsed() >= Duration::from_secs(300) {
             last_ra = Instant::now();
             if load_ra(&ctx.dir).is_some() {
                 if let Err(e) = ra_pull(ctx) {
-                    println!("RetroAchievements: {e}");
+                    out.say(&format!("RetroAchievements: {e}"));
                 }
             }
         }
@@ -395,20 +460,22 @@ fn cmd_watch(ctx: &Ctx) -> Result<(), String> {
             let st = ra.status().ok();
             let now_connected = st.is_some();
             if connected != Some(now_connected) {
-                println!("{}", if now_connected { "RetroArch connected." } else { "Waiting for RetroArch (with network commands on)..." });
+                out.say(if now_connected { "RetroArch connected." } else { "Waiting for RetroArch (with network commands on)..." });
                 connected = Some(now_connected);
             }
             let game = match &st {
                 Some(Status::Running { game, .. }) => Some(game.clone()),
                 _ => None,
             };
-            if game.is_some() && game != last_game {
+            if game != last_game {
                 let b = balance(&ctx.ledger.events().unwrap_or_default());
-                let g = game.clone().unwrap_or_default();
-                println!("Game started: {g}");
-                if ctx.settings.banners {
-                    let _ = ra.show_message(&format!("Kwezt: {} Favor, {} Debt", b.favor, b.debt));
+                if let Some(g) = &game {
+                    out.say(&format!("Game started: {g}"));
+                    if ctx.settings.banners {
+                        let _ = ra.show_message(&format!("Kwezt: {} Favor, {} Debt", b.favor, b.debt));
+                    }
                 }
+                out.hud(&b, game.as_deref());
             }
             last_game = game;
         }
@@ -420,11 +487,18 @@ fn cmd_watch(ctx: &Ctx) -> Result<(), String> {
             for e in &new {
                 seen.insert(e.id.clone());
             }
+            let b = balance(&events);
+            if b != last_balance {
+                out.hud(&b, last_game.as_deref());
+                last_balance = b;
+            }
             let ra = ctx.ra()?;
             if ctx.settings.banners {
-                for (i, b) in round.banners.iter().enumerate() {
-                    println!("{b}");
-                    if ra.show_message(b).is_ok() && i + 1 < round.banners.len() {
+                for (i, text) in round.banners.iter().enumerate() {
+                    out.say(text);
+                    let in_game = ra.show_message(text).is_ok() && last_game.is_some();
+                    out.emit(serde_json::json!({"type": "banner", "kind": banner_kind(text), "text": text, "in_retroarch": in_game}));
+                    if i + 1 < round.banners.len() {
                         sleep(Duration::from_millis(2500)); // let each banner be read
                     }
                 }
@@ -432,7 +506,7 @@ fn cmd_watch(ctx: &Ctx) -> Result<(), String> {
             if round.punished > 0 && ctx.settings.pause_on_miss_secs > 0 {
                 let secs = (ctx.settings.pause_on_miss_secs * round.punished).min(ctx.settings.pause_max_secs.max(1));
                 if matches!(ra.status(), Ok(Status::Running { .. })) {
-                    println!("Pausing the game for {secs} s.");
+                    out.say(&format!("Pausing the game for {secs} s."));
                     let _ = pause_for(&ra, secs);
                 }
             }
@@ -456,7 +530,7 @@ fn run(args: Vec<String>) -> Result<(), String> {
     let ctx = Ctx { cfg: load_config(&dir)?, settings: load_settings(&dir)?, ledger: Ledger::new(dir.join("events.jsonl")), dir };
     match cmd {
         "status" => cmd_status(&ctx),
-        "watch" => cmd_watch(&ctx),
+        "watch" => cmd_watch(&ctx, rest.iter().any(|a| a == "--feed")),
         "say" => {
             let text = rest.join(" ");
             if text.trim().is_empty() {
@@ -481,6 +555,27 @@ fn run(args: Vec<String>) -> Result<(), String> {
         "buy" => cmd_buy(&ctx, &rest.join(" ")),
         "peek" => cmd_peek(&ctx, rest),
         "playtime" => cmd_playtime(&ctx, rest),
+        "overlay" => cmd_overlay(rest),
+        "steam" => match rest.first().map(String::as_str) {
+            Some("connect") => {
+                let (id, key) = match (rest.get(1), rest.get(2)) {
+                    (Some(i), Some(k)) if i.len() == 17 && i.chars().all(|c| c.is_ascii_digit()) => (i.clone(), k.clone()),
+                    _ => return Err("use: kwezt-games steam connect <your 17-digit SteamID> <Web API key>".into()),
+                };
+                let games = achievements::parse_steam_recent(&http_get(&achievements::steam_recent_url(&id, &key))?)?;
+                save_steam(&ctx.dir, &SteamLink { steamid: id, key, since_ms: kwezt_core::ledger::now_ms() })?;
+                println!("Linked Steam ({} game(s) played in the last two weeks). New achievements pay {} Favor each (max {} a day with RetroAchievements).",
+                    games.len(), ctx.settings.achievements.steam_favor, ctx.settings.achievements.daily_cap);
+                Ok(())
+            }
+            Some("pull") => {
+                if steam_pull(&ctx)? == 0 {
+                    println!("No new achievements.");
+                }
+                Ok(())
+            }
+            _ => Err("use: kwezt-games steam connect <SteamID> <key>, or kwezt-games steam pull".into()),
+        },
         "ra" => match rest.first().map(String::as_str) {
             Some("connect") => {
                 let (user, key) = match (rest.get(1), rest.get(2)) {
@@ -550,6 +645,95 @@ fn main() -> ExitCode {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Desktop overlay (a separate Godot program next to kwezt-games).
+
+const OVERLAY_EXE: &str = if cfg!(windows) { "KweztOverlay.exe" } else { "kwezt-overlay.x86_64" };
+
+fn overlay_path() -> Result<PathBuf, String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let p = exe.with_file_name(OVERLAY_EXE);
+    if p.is_file() {
+        Ok(p)
+    } else {
+        Err(format!("{OVERLAY_EXE} not found next to kwezt-games ({}). Download the overlay from the release and put it there.", p.display()))
+    }
+}
+
+fn overlay_running() -> bool {
+    if cfg!(windows) {
+        return Command::new("tasklist")
+            .args(["/FI", &format!("IMAGENAME eq {OVERLAY_EXE}"), "/NH"])
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).contains(OVERLAY_EXE))
+            .unwrap_or(false);
+    }
+    overlay_pids().next().is_some()
+}
+
+/// Linux: processes whose program is the overlay.
+fn overlay_pids() -> impl Iterator<Item = u32> {
+    std::fs::read_dir("/proc").into_iter().flatten().flatten().filter_map(|e| {
+        let pid: u32 = e.file_name().to_str()?.parse().ok()?;
+        let cmd = std::fs::read(e.path().join("cmdline")).ok()?;
+        let first = cmd.split(|b| *b == 0).next()?;
+        String::from_utf8_lossy(first).ends_with(OVERLAY_EXE).then_some(pid)
+    })
+}
+
+fn cmd_overlay(args: &[String]) -> Result<(), String> {
+    match args.first().map(String::as_str) {
+        Some("start") | None => {
+            if overlay_running() {
+                println!("The overlay is already running.");
+                return Ok(());
+            }
+            let p = overlay_path()?;
+            Command::new(&p).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|e| format!("could not start the overlay: {e}"))?;
+            println!("Overlay started. Banners and your Favor show over games; it never takes clicks. Stop it with: kwezt-games overlay stop");
+            Ok(())
+        }
+        Some("stop") => {
+            if cfg!(windows) {
+                let _ = Command::new("taskkill").args(["/IM", OVERLAY_EXE, "/F"]).output();
+            } else {
+                for pid in overlay_pids().collect::<Vec<_>>() {
+                    let _ = Command::new("kill").arg(pid.to_string()).status();
+                }
+            }
+            println!("Overlay stopped.");
+            Ok(())
+        }
+        Some("autostart") => {
+            let on = match args.get(1).map(String::as_str) {
+                Some("on") => true,
+                Some("off") => false,
+                _ => return Err("use: kwezt-games overlay autostart on (or off)".into()),
+            };
+            if cfg!(windows) {
+                return Err("autostart is Linux-only for now; on Windows put a shortcut to KweztOverlay.exe in shell:startup".into());
+            }
+            let dir = dirs::config_dir().ok_or("no config folder")?.join("autostart");
+            let file = dir.join("kwezt-overlay.desktop");
+            if on {
+                let p = overlay_path()?;
+                std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+                let entry = format!(
+                    "[Desktop Entry]\nType=Application\nName=Kwezt overlay\nComment=Kwezt banners and HUD over games\nExec=\"{}\"\nX-GNOME-Autostart-enabled=true\nNoDisplay=false\n",
+                    p.display()
+                );
+                std::fs::write(&file, entry).map_err(|e| e.to_string())?;
+                println!("The overlay will start when you log in ({}).", file.display());
+            } else {
+                let _ = std::fs::remove_file(&file);
+                println!("The overlay will no longer start when you log in.");
+            }
+            Ok(())
+        }
+        _ => Err("use: kwezt-games overlay start | stop | autostart on|off".into()),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
 // RetroAchievements.
 
 #[derive(Serialize, Deserialize)]
@@ -582,17 +766,80 @@ fn save_ra(dir: &Path, link: &RaLink) -> Result<(), String> {
 }
 
 fn http_get(url: &str) -> Result<String, String> {
-    // Tests point this at a local fake server.
-    let url = match std::env::var("KWEZT_RA_BASE") {
-        Ok(base) => url.replacen("https://retroachievements.org", &base, 1),
-        Err(_) => url.to_string(),
-    };
+    let steam = url.starts_with(achievements::STEAM_API);
+    let service = if steam { "Steam" } else { "RetroAchievements" };
+    // Tests point these at a local fake server.
+    let mut url = url.to_string();
+    if let Ok(base) = std::env::var("KWEZT_RA_BASE") {
+        url = url.replacen("https://retroachievements.org", &base, 1);
+    }
+    if let Ok(base) = std::env::var("KWEZT_STEAM_BASE") {
+        url = url.replacen(achievements::STEAM_API, &base, 1);
+    }
     let resp = ureq::get(&url).timeout(Duration::from_secs(20)).call().map_err(|e| match e {
-        ureq::Error::Status(401, _) | ureq::Error::Status(403, _) => "RetroAchievements refused the key: copy the Web API Key from your RetroAchievements settings page".to_string(),
-        ureq::Error::Status(code, _) => format!("RetroAchievements answered with error {code}"),
-        other => format!("could not reach RetroAchievements: {other}"),
+        ureq::Error::Status(401, _) | ureq::Error::Status(403, _) => {
+            if steam {
+                "Steam refused the key: check the key at steamcommunity.com/dev/apikey and your 17-digit SteamID".to_string()
+            } else {
+                "RetroAchievements refused the key: copy the Web API Key from your RetroAchievements settings page".to_string()
+            }
+        }
+        ureq::Error::Status(code, _) => format!("{service} answered with error {code}"),
+        other => format!("could not reach {service}: {other}"),
     })?;
     resp.into_string().map_err(|e| e.to_string())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Steam achievements.
+
+#[derive(Serialize, Deserialize)]
+struct SteamLink {
+    steamid: String,
+    key: String,
+    since_ms: i64,
+}
+
+fn load_steam(dir: &Path) -> Option<SteamLink> {
+    serde_json::from_str(&std::fs::read_to_string(dir.join("steam.json")).ok()?).ok()
+}
+
+fn save_steam(dir: &Path, link: &SteamLink) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let path = dir.join("steam.json");
+    std::fs::write(&path, serde_json::to_string_pretty(link).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+    }
+    Ok(())
+}
+
+/// Checks the achievements of games played in the last two weeks. Returns how many were new.
+fn steam_pull(ctx: &Ctx) -> Result<usize, String> {
+    let mut link = load_steam(&ctx.dir).ok_or("Steam is not linked: kwezt-games steam connect <SteamID> <key>")?;
+    let now = kwezt_core::ledger::now_ms();
+    let games = achievements::parse_steam_recent(&http_get(&achievements::steam_recent_url(&link.steamid, &link.key))?)?;
+    let mut unlocks = Vec::new();
+    for (appid, _) in games.iter().take(20) {
+        match http_get(&achievements::steam_achievements_url(&link.steamid, &link.key, *appid)) {
+            Ok(body) => unlocks.extend(achievements::parse_steam_achievements(&body, *appid).unwrap_or_default()),
+            // Games without achievements answer with an error status on some apps: skip them.
+            Err(_) => continue,
+        }
+    }
+    let existing = ctx.ledger.events().map_err(|e| e.to_string())?;
+    let new = achievements::plan_steam(&unlocks, &existing, &ctx.cfg.device_id, &ctx.settings.achievements, link.since_ms - 60_000, now);
+    for e in &new {
+        ctx.ledger.append(e).map_err(|e| e.to_string())?;
+        if let EventKind::TaskDone { title, favor, .. } = &e.kind {
+            println!("{title}  +{favor} Favor");
+        }
+    }
+    link.since_ms = link.since_ms.max(now - 24 * 3600 * 1000); // unlocks reported late still count for a day
+    save_steam(&ctx.dir, &link)?;
+    Ok(new.len())
 }
 
 /// Fetches unlocks since the last pull and pays them. Returns how many were new.
