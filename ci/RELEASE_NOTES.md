@@ -1,5 +1,8 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
-and whether the native quick-capture tile opens in under 300 ms. Nothing is graded or synced yet.
+and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
+
+**New in 0.1.1:** a home-screen quick-capture widget, and the journal now scrolls with a finger drag.
+It installs over 0.1.0 and keeps your inbox.
 
 | File | For |
 | --- | --- |
@@ -19,7 +22,11 @@ and whether the native quick-capture tile opens in under 300 ms. Nothing is grad
 5. Tap the **Kwezt quest** tile. *You see:* a small "Quick capture" box with the keyboard up and
    "ready in N ms" under the text field. Type a task and tap **Add**. *You see:* "Saved to Kwezt inbox".
 6. Open Kwezt. *You see:* your task in **Inbox** and the capture time (budget 300 ms) in **Quick capture**.
-7. Bonus: long-press the Kwezt icon on the home screen and pick **Quick capture**.
+7. **Add the widget:** long-press an empty spot on the home screen → **Widgets** → **Kwezt** →
+   drag **Kwezt quick capture** onto the screen. *You see:* a dark bar saying "New quest…".
+   Tap it: the same capture box opens.
+8. Bonus: long-press the Kwezt icon on the home screen and pick **Quick capture**.
+9. In Kwezt, drag the page up and down with your finger. *You see:* it scrolls.
 
 ### Linux Mint
 
@@ -34,4 +41,4 @@ and whether the native quick-capture tile opens in under 300 ms. Nothing is grad
    (the test build is not code-signed).
 3. *You see:* the Kwezt window with the start-up time.
 
-Please send the numbers from step 3 and 6 (Android) back in the Kwezt project.
+Please send the numbers from steps 3 and 6 (Android) back in the Kwezt project.

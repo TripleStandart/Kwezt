@@ -41,11 +41,26 @@ class CaptureActivity : Activity() {
     private var imeReadyMs = -1L
     private var timingSaved = false
     private var drawn = false
+    private var measuredFrom = "tap"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Tile taps carry the tap time. Shortcut/other launches fall back to onCreate time.
-        startedAt = intent.getLongExtra(EXTRA_TAPPED_AT, SystemClock.elapsedRealtime())
+        // Tile taps carry the tap time. Widget and shortcut taps run no code of ours at the tap,
+        // so use the moment Android was asked to start this process (cold start, Android 13+),
+        // else the moment this screen was created.
+        val now = SystemClock.elapsedRealtime()
+        measuredFrom = "screen_open"
+        startedAt = now
+        if (intent.hasExtra(EXTRA_TAPPED_AT)) {
+            startedAt = intent.getLongExtra(EXTRA_TAPPED_AT, now)
+            measuredFrom = "tap"
+        } else if (Build.VERSION.SDK_INT >= 33 && now - android.os.Process.getStartElapsedRealtime() < 3000) {
+            val requested = android.os.Process.getStartRequestedElapsedRealtime()
+            if (requested > 0) {
+                startedAt = requested
+                measuredFrom = "process_request"
+            }
+        }
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
 
         val dp = { v: Int -> TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt() }
@@ -140,7 +155,7 @@ class CaptureActivity : Activity() {
             put("window_ms", windowReadyMs)
             if (imeReadyMs >= 0) put("ime_ms", imeReadyMs)
             put("source", intent.getStringExtra(EXTRA_SOURCE) ?: "other")
-            put("measured_from_tap", intent.hasExtra(EXTRA_TAPPED_AT))
+            put("measured_from", measuredFrom)
             put("android_sdk", Build.VERSION.SDK_INT)
             put("device", "${Build.MANUFACTURER} ${Build.MODEL}")
             put("at_ms", System.currentTimeMillis())

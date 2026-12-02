@@ -34,5 +34,19 @@
                 android:name="android.service.quicksettings.ACTIVE_TILE"
                 android:value="false" />
         </service>
+
+        <!-- Home-screen widget: a quick-capture bar. Also in ":capture", so Godot never starts. -->
+        <receiver
+            android:name="io.github.triplestandart.kwezt.android.CaptureWidgetProvider"
+            android:exported="true"
+            android:process=":capture"
+            android:label="@string/kwezt_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/kwezt_widget_capture_info" />
+        </receiver>
     </application>
 </manifest>
