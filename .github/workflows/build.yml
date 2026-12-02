@@ -108,9 +108,10 @@ jobs:
 
       - name: Godot tests
         run: |
-          export KWEZT_DATA_DIR=$(mktemp -d)
           for t in app/tests/test_*.gd; do
             echo "== $t"
+            # Each test gets its own empty data folder, so tasks from one test never leak into another.
+            export KWEZT_DATA_DIR=$(mktemp -d)
             $GODOT --headless --path app -s "res://tests/$(basename "$t")"
           done
 
