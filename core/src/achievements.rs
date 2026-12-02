@@ -17,13 +17,15 @@ use std::collections::HashSet;
 pub struct AchievementRules {
     /// Favor per achievement point (provisional 0.5).
     pub favor_per_point: f64,
-    /// Most Favor a day from achievements (provisional 50).
+    /// Most Favor a day from achievements (provisional 50), RetroAchievements and Steam together.
     pub daily_cap: i64,
+    /// Favor per Steam achievement; Steam has no points (provisional 5).
+    pub steam_favor: i64,
 }
 
 impl Default for AchievementRules {
     fn default() -> Self {
-        AchievementRules { favor_per_point: 0.5, daily_cap: 50 }
+        AchievementRules { favor_per_point: 0.5, daily_cap: 50, steam_favor: 5 }
     }
 }
 
@@ -114,6 +116,96 @@ pub fn plan_ra(unlocks: &[RaUnlock], existing: &[Event], device: &str, rules: &A
     out
 }
 
+// ---------------------------------------------------------------------------------------------
+// Steam (Web API with the player's own key, so a private profile works too).
+
+pub const STEAM_API: &str = "https://api.steampowered.com";
+
+pub fn steam_recent_url(steamid: &str, key: &str) -> String {
+    format!("{STEAM_API}/IPlayerService/GetRecentlyPlayedGames/v1/?key={key}&steamid={steamid}")
+}
+
+pub fn steam_achievements_url(steamid: &str, key: &str, appid: u64) -> String {
+    format!("{STEAM_API}/ISteamUserStats/GetPlayerAchievements/v1/?key={key}&steamid={steamid}&appid={appid}&l=english")
+}
+
+/// App ids and names of games played in the last two weeks.
+pub fn parse_steam_recent(json: &str) -> Result<Vec<(u64, String)>, String> {
+    let v: serde_json::Value = serde_json::from_str(json).map_err(|e| format!("unexpected answer from Steam: {e}"))?;
+    Ok(v["response"]["games"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|g| Some((g["appid"].as_u64()?, g["name"].as_str().unwrap_or("").to_string()))).collect())
+        .unwrap_or_default())
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SteamUnlock {
+    pub appid: u64,
+    pub apiname: String,
+    pub name: String,
+    pub game: String,
+    pub unlock_ms: i64,
+}
+
+/// Unlocked achievements of one game. A game without achievements answers `success: false`;
+/// that is just an empty list.
+pub fn parse_steam_achievements(json: &str, appid: u64) -> Result<Vec<SteamUnlock>, String> {
+    let v: serde_json::Value = serde_json::from_str(json).map_err(|e| format!("unexpected answer from Steam: {e}"))?;
+    let ps = &v["playerstats"];
+    let game = ps["gameName"].as_str().unwrap_or("").to_string();
+    Ok(ps["achievements"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter(|x| x["achieved"].as_i64() == Some(1))
+                .filter_map(|x| {
+                    let apiname = x["apiname"].as_str()?.to_string();
+                    Some(SteamUnlock {
+                        appid,
+                        name: x["name"].as_str().unwrap_or(&apiname).to_string(),
+                        apiname,
+                        game: game.clone(),
+                        unlock_ms: x["unlocktime"].as_i64().unwrap_or(0) * 1000,
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default())
+}
+
+/// Events for Steam unlocks after `since_ms` that were not paid yet (same daily cap as above).
+pub fn plan_steam(unlocks: &[SteamUnlock], existing: &[Event], device: &str, rules: &AchievementRules, since_ms: i64, now_ms: i64) -> Vec<Event> {
+    let known: HashSet<&str> = existing.iter().map(|e| e.id.as_str()).collect();
+    let mut all: Vec<Event> = existing.to_vec();
+    let mut out = Vec::new();
+    let mut sorted: Vec<&SteamUnlock> = unlocks.iter().filter(|u| u.unlock_ms >= since_ms).collect();
+    sorted.sort_by_key(|u| u.unlock_ms);
+    for u in sorted {
+        let id = format!("steam:ach:{}:{}", u.appid, u.apiname);
+        if known.contains(id.as_str()) || out.iter().any(|e: &Event| e.id == id) {
+            continue;
+        }
+        let at = u.unlock_ms.min(now_ms);
+        let room = (rules.daily_cap - paid_on_day(&all, at)).max(0);
+        let favor = rules.steam_favor.max(1).min(room);
+        let game = if u.game.is_empty() { String::new() } else { format!(" ({})", u.game) };
+        let ev = Event::with_id(
+            id,
+            device,
+            at,
+            EventKind::TaskDone {
+                title: format!("Achievement: {}{game}", u.name),
+                grade: "achievement".into(),
+                favor,
+                source: Some(format!("steam:{}:{}", u.appid, u.apiname)),
+            },
+        );
+        all.push(ev.clone());
+        out.push(ev);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -137,6 +229,26 @@ mod tests {
         assert_eq!(ev[0].id, "ra:ach:98012");
         // Pulling again pays nothing.
         assert!(plan_ra(&u, &ev, "d", &AchievementRules::default(), now).is_empty());
+    }
+
+    #[test]
+    fn steam_unlocks() {
+        let recent = r#"{"response":{"total_count":1,"games":[{"appid":620,"name":"Portal 2","playtime_2weeks":30}]}}"#;
+        assert_eq!(parse_steam_recent(recent).unwrap(), vec![(620, "Portal 2".to_string())]);
+        assert!(parse_steam_recent(r#"{"response":{}}"#).unwrap().is_empty());
+        let ach = r#"{"playerstats":{"steamID":"1","gameName":"Portal 2","achievements":[
+            {"apiname":"A","achieved":1,"unlocktime":2000000000,"name":"Wake Up Call"},
+            {"apiname":"B","achieved":0,"unlocktime":0},
+            {"apiname":"OLD","achieved":1,"unlocktime":1000}],"success":true}}"#;
+        let u = parse_steam_achievements(ach, 620).unwrap();
+        assert_eq!(u.len(), 2);
+        assert!(parse_steam_achievements(r#"{"playerstats":{"error":"Requested app has no stats","success":false}}"#, 1).unwrap().is_empty());
+        let now = 2_000_000_100_000;
+        let ev = plan_steam(&u, &[], "d", &AchievementRules::default(), 1_999_000_000_000, now);
+        assert_eq!(ev.len(), 1); // OLD is from before linking
+        assert_eq!(ev[0].id, "steam:ach:620:A");
+        assert!(matches!(&ev[0].kind, EventKind::TaskDone { favor: 5, title, .. } if title == "Achievement: Wake Up Call (Portal 2)"));
+        assert!(plan_steam(&u, &ev, "d", &AchievementRules::default(), 1_999_000_000_000, now).is_empty());
     }
 
     #[test]

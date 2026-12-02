@@ -44,6 +44,15 @@ settings page; stored in `retroachievements.json`, readable only by you). `watch
 50 Favor a day (provisional, `games.json` → `achievements`). Fixed event ids (`ra:ach:<id>`) mean
 an unlock is never paid twice, even across devices. Tested by `achievements_test.sh`.
 
+## Steam achievements (`kwezt-games steam`)
+
+`kwezt-games steam connect <17-digit SteamID> <Web API key>` (key from steamcommunity.com/dev/apikey;
+stored in `steam.json`, readable only by you). Using your own key, Steam answers even for a private
+profile. `watch` checks the games you played in the last two weeks every 10 min, `steam pull` checks
+now. Each new unlock pays 5 Favor (provisional, `achievements.steam_favor`), sharing the 50-a-day cap
+with RetroAchievements. Ids `steam:ach:<appid>:<apiname>`, never paid twice. The game itself is never
+touched (Web API only), so this is safe for online games. Tested by `achievements_test.sh`.
+
 ## RetroArch (`kwezt-games`)
 
 Uses RetroArch's Network Control Interface (UDP port 55355). Tested end to end in CI against
