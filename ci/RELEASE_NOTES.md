@@ -8,6 +8,12 @@ calendar's colour. Kwezt only reads your calendar and never changes it. Tap **+*
 into a Kwezt task that earns Favor. A tall Month widget now also lists today's tasks and events under the
 calendar. Steps under "Phone calendar (Android)" below.
 
+**In 0.7.1:** the phone syncs too. The Android app now has a "Your devices" card: type the
+code from `kwezt pair` on your computer to join, or show a code for another device. While the
+app is open it syncs within seconds; in the background it syncs about every 15 minutes on Wi-Fi
+and right after a quick capture. Tasks you quick-capture on the phone appear in `kwezt list` on
+your computer. Steps in "Sync your phone" below.
+
 **In 0.7.0:** the app is now a real to-do app, and the phone gets calendar widgets and reminders.
 The app has Today, Week, Month, Tasks and Focus screens, a box at the top that adds tasks with the same
 markers as the command line (`Dentist @fri @14:00 ^1h #medium`), a tap to finish a task with the
@@ -289,3 +295,19 @@ You need the `kwezt` command (see above) on both computers, both on the same hom
 5. On the second computer run: `kwezt done "Test sync #easy"`, then `kwezt sync`
    *You see:* `Synced with <first computer>: 0 events in, 1 event out.` and the first computer's window shows it too.
 6. `kwezt peers` lists the devices you have synced with; `kwezt profile name "Your name"` sets the name others see when pairing.
+
+### Sync your phone
+
+Phone and computer on the same Wi-Fi. The computer needs the `kwezt` command (see above).
+
+1. Install `kwezt-android.apk` on the phone (it updates the earlier test app), open Kwezt and tap **More**.
+   *You see:* a card "Your devices" at the top, showing your profile and "No other devices yet".
+2. On the computer, run: `kwezt pair`
+   *You see:* `On the new device, run:  kwezt join 42-381-907` (your code differs).
+3. On the phone, type the 8 digits into the field under "Join your other device" and tap **Join**.
+   *You see:* within about 15 seconds `Joined <name>'s profile from <computer>.`, and the computer says `<phone> joined ...`.
+   If it says no device found, type the address from the computer's second line into the address field and tap Join again (start `kwezt pair` again first; each code works once).
+4. On the computer, run `kwezt lan` and leave it open. On the phone, tap **Sync now**.
+   *You see:* `Synced. <computer>: ... in, ... out`. The card's Favor matches `kwezt balance` on the computer.
+5. Close the app, quick-capture a task with the Kwezt tile or widget, wait a minute, then run `kwezt list` on the computer.
+   *You see:* the captured task in the list.

@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Sync with this person's other devices on the same Wi-Fi (see KweztCore / KweztSyncJob). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <!-- Keeps the 15-minute sync job scheduled after a restart. -->
     <!-- Task reminders: notifications, exact alarms, and re-arming them after a reboot. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
@@ -55,6 +61,11 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/kwezt_widget_capture_info" />
         </receiver>
+        <!-- Background sync: woken by Android about every 15 minutes on Wi-Fi and after a capture. -->
+        <service
+            android:name="io.github.triplestandart.kwezt.android.KweztSyncJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <!-- More home-screen widgets, drawn from schedule.json and inbox.jsonl (never start Godot). -->
         <receiver

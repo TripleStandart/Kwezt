@@ -166,6 +166,7 @@ class CaptureActivity : Activity() {
         val text = input.text.toString().trim()
         if (text.isNotEmpty()) {
             KweztStore.addInboxItem(this, text, intent.getStringExtra(EXTRA_SOURCE) ?: "other")
+            KweztSyncJob.syncSoon(this)
             Toast.makeText(this, R.string.kwezt_capture_saved, Toast.LENGTH_SHORT).show()
             KweztWidgets.refreshAll(this)
         }

@@ -33,6 +33,62 @@ class KweztNativePlugin(godot: Godot) : GodotPlugin(godot) {
         return super.onMainCreate(activity)
     }
 
+    // ---------------------------------------------------------------- sync with other devices
+
+    private var multicast: android.net.wifi.WifiManager.MulticastLock? = null
+    private val asyncResults = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** While the journal is open: listen and announce on Wi-Fi so other devices push at once. */
+    override fun onMainResume() {
+        super.onMainResume()
+        val c = ctx ?: return
+        Thread {
+            try {
+                KweztCore.ensureInit(c)
+                if (multicast == null) multicast = KweztCore.multicastLock(c)
+                KweztCore.call("service_start", "{}")
+                KweztSyncJob.schedulePeriodic(c)
+            } catch (e: Throwable) {
+                asyncResults["service_start"] = JSONObject().put("ok", false).put("error", e.toString()).toString()
+            }
+        }.start()
+    }
+
+    /** Leaving the journal: stop listening (the periodic job keeps devices in step). */
+    override fun onMainPause() {
+        super.onMainPause()
+        Thread {
+            try {
+                KweztCore.call("service_stop", "{}")
+            } catch (e: Throwable) {
+            }
+            multicast?.release()
+            multicast = null
+        }.start()
+    }
+
+    /** Quick core commands (status, pair_start, pair_cancel, profile_name). Returns JSON. */
+    @UsedByGodot
+    fun core(cmd: String, arg: String): String {
+        val c = ctx ?: return """{"ok":false,"error":"no context"}"""
+        return try {
+            KweztCore.ensureInit(c)
+            KweztCore.call(cmd, arg)
+        } catch (e: Throwable) {
+            JSONObject().put("ok", false).put("error", e.toString()).toString()
+        }
+    }
+
+    /** Slow core commands (join, sync_once) on a background thread; poll with coreResult(cmd). */
+    @UsedByGodot
+    fun coreAsync(cmd: String, arg: String) {
+        asyncResults[cmd] = """{"ok":true,"running":true}"""
+        Thread { asyncResults[cmd] = core(cmd, arg) }.start()
+    }
+
+    @UsedByGodot
+    fun coreResult(cmd: String): String = asyncResults[cmd] ?: ""
+
     override fun onGodotSetupCompleted() {
         setupCompletedAt = SystemClock.elapsedRealtime()
     }

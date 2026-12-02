@@ -344,43 +344,7 @@ impl KweztCore {
     fn schedule(&self, days: i64) -> GString {
         let run = || -> Result<GString, String> {
             let (_, list) = self.load()?;
-            let today = kwezt_today();
-            let last = today + Duration::days(days.clamp(1, 31) - 1);
-            let agenda = items::agenda(&list, today, last);
-            let mut out_days = Vec::new();
-            let mut d = today;
-            while d <= last {
-                let entries: Vec<Value> = agenda
-                    .iter()
-                    .filter(|e| e.day == d)
-                    .map(|e| json!({ "time": e.time.map(|x| x.format("%H:%M").to_string()), "title": e.title, "done": e.done }))
-                    .collect();
-                out_days.push(json!({ "day": d.to_string(), "entries": entries }));
-                d += Duration::days(1);
-            }
-            // Reminders in the next 14 days (Android allows plenty of alarms; cap at 64 anyway).
-            let now = Local::now().naive_local();
-            let mut reminders = Vec::new();
-            for r in items::upcoming_reminders(&list, now, now + Duration::days(14)).into_iter().take(64) {
-                let fire_ms = Local.from_local_datetime(&r.fire_at).earliest().map(|t| t.timestamp_millis()).unwrap_or(0);
-                let when = if r.minutes_before == 0 { "Due now".to_string() } else { format!("Due {}", r.due.format("%a %H:%M")) };
-                reminders.push(json!({ "key": r.key, "fire_ms": fire_ms, "title": r.title, "body": when }));
-            }
-            // What to do now, most urgent first (for the "Up next" widget).
-            let focus: Vec<Value> = items::focus(&list, today).into_iter().take(20).map(|f| focus_json(&f)).collect();
-            // Open tasks per day of this month (for the month widget).
-            let first = today.with_day(1).unwrap_or(today);
-            let month_end = kwezt_core::habits::add_months(first, 1) - Duration::days(1);
-            let mut counts = Map::new();
-            for e in items::agenda(&list, first, month_end).iter().filter(|e| !e.done) {
-                let k = e.day.to_string();
-                let n = counts.get(&k).and_then(Value::as_i64).unwrap_or(0) + 1;
-                counts.insert(k, n.into());
-            }
-            Ok(ok(json!({
-                "generated_ms": now_ms(), "today": today.to_string(), "days": out_days, "reminders": reminders,
-                "focus": focus, "month": { "first": first.to_string(), "last": month_end.to_string(), "open": counts },
-            })))
+            Ok(ok(schedule_value(&list, days)))
         };
         run().unwrap_or_else(err)
     }
@@ -390,6 +354,48 @@ impl KweztCore {
     fn now_ms(&self) -> i64 {
         now_ms()
     }
+}
+
+/// Agenda, reminders, "up next" and month counts for the Android widgets (schedule.json).
+/// Also used by the background sync job through JNI.
+pub fn schedule_value(list: &[Task], days: i64) -> Value {
+    let today = kwezt_today();
+    let last = today + Duration::days(days.clamp(1, 31) - 1);
+    let agenda = items::agenda(&list, today, last);
+    let mut out_days = Vec::new();
+    let mut d = today;
+    while d <= last {
+        let entries: Vec<Value> = agenda
+            .iter()
+            .filter(|e| e.day == d)
+            .map(|e| json!({ "time": e.time.map(|x| x.format("%H:%M").to_string()), "title": e.title, "done": e.done }))
+            .collect();
+        out_days.push(json!({ "day": d.to_string(), "entries": entries }));
+        d += Duration::days(1);
+    }
+    // Reminders in the next 14 days (Android allows plenty of alarms; cap at 64 anyway).
+    let now = Local::now().naive_local();
+    let mut reminders = Vec::new();
+    for r in items::upcoming_reminders(&list, now, now + Duration::days(14)).into_iter().take(64) {
+        let fire_ms = Local.from_local_datetime(&r.fire_at).earliest().map(|t| t.timestamp_millis()).unwrap_or(0);
+        let when = if r.minutes_before == 0 { "Due now".to_string() } else { format!("Due {}", r.due.format("%a %H:%M")) };
+        reminders.push(json!({ "key": r.key, "fire_ms": fire_ms, "title": r.title, "body": when }));
+    }
+    // What to do now, most urgent first (for the "Up next" widget).
+    let focus: Vec<Value> = items::focus(&list, today).into_iter().take(20).map(|f| focus_json(&f)).collect();
+    // Open tasks per day of this month (for the month widget).
+    let first = today.with_day(1).unwrap_or(today);
+    let month_end = kwezt_core::habits::add_months(first, 1) - Duration::days(1);
+    let mut counts = Map::new();
+    for e in items::agenda(&list, first, month_end).iter().filter(|e| !e.done) {
+        let k = e.day.to_string();
+        let n = counts.get(&k).and_then(Value::as_i64).unwrap_or(0) + 1;
+        counts.insert(k, n.into());
+    }
+    json!({
+        "generated_ms": now_ms(), "today": today.to_string(), "days": out_days, "reminders": reminders,
+        "focus": focus, "month": { "first": first.to_string(), "last": month_end.to_string(), "open": counts },
+    })
 }
 
 fn focus_json(f: &items::FocusEntry) -> Value {
@@ -407,3 +413,6 @@ fn focus_json(f: &items::FocusEntry) -> Value {
 fn uuid_v4() -> String {
     uuid::Uuid::new_v4().to_string()
 }
+
+#[cfg(target_os = "android")]
+mod android_jni;
