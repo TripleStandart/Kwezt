@@ -68,6 +68,29 @@ jobs:
           mkdir -p ~/.local/share/godot/keystores
           cp "$GITHUB_WORKSPACE/ci/kwezt-debug.keystore" ~/.local/share/godot/keystores/debug.keystore
 
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: gdext
+
+      - name: Build the Kwezt core for Godot (Linux, Windows and Android libraries)
+        run: |
+          sudo apt-get install -y -q gcc-mingw-w64-x86-64 >/dev/null
+          rustup target add x86_64-pc-windows-gnu aarch64-linux-android
+          tc="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$tc/aarch64-linux-android24-clang"
+          export CC_aarch64_linux_android="$tc/aarch64-linux-android24-clang"
+          export AR_aarch64_linux_android="$tc/llvm-ar"
+          export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc
+          cd gdext
+          cargo build --release
+          cargo build --release --target x86_64-pc-windows-gnu
+          cargo build --release --target aarch64-linux-android
+          mkdir -p ../app/bin/linux ../app/bin/windows ../app/bin/android
+          cp target/release/libkwezt_gdext.so ../app/bin/linux/
+          cp target/x86_64-pc-windows-gnu/release/kwezt_gdext.dll ../app/bin/windows/
+          cp target/aarch64-linux-android/release/libkwezt_gdext.so ../app/bin/android/
+          ls -la ../app/bin/*
+
       - name: Build native Android plugin (Kotlin)
         working-directory: android
         run: |
@@ -76,10 +99,16 @@ jobs:
           ls -la ../app/addons/kwezt_native/bin
 
       - name: Import Godot project
-        run: $GODOT --headless --path app --import
+        # Godot 4.7.2 crashes while closing the editor after the very first import of a project
+        # that loads a GDExtension (the import itself has finished). A second import on the now
+        # existing .godot cache exits cleanly, so a real import problem still fails here.
+        run: |
+          $GODOT --headless --path app --import || echo "First import exited with $?; importing again"
+          $GODOT --headless --path app --import
 
       - name: Godot tests
         run: |
+          export KWEZT_DATA_DIR=$(mktemp -d)
           for t in app/tests/test_*.gd; do
             echo "== $t"
             $GODOT --headless --path app -s "res://tests/$(basename "$t")"
@@ -101,9 +130,10 @@ jobs:
         run: |
           bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$bt/aapt2" dump xmltree --file AndroidManifest.xml dist/kwezt-android.apk > /tmp/manifest.txt
-          for s in CaptureTileService CaptureActivity CaptureWidgetProvider android.appwidget.provider QS_TILE org.godotengine.plugin.v2.KweztNative :capture android.app.shortcuts io.github.triplestandart.kwezt; do
+          for s in CaptureTileService CaptureActivity CaptureWidgetProvider AgendaWidgetProvider UpNextWidgetProvider WeekWidgetProvider MonthWidgetProvider InboxWidgetProvider ReminderReceiver POST_NOTIFICATIONS android.appwidget.provider QS_TILE org.godotengine.plugin.v2.KweztNative :capture android.app.shortcuts io.github.triplestandart.kwezt; do
             grep -q -- "$s" /tmp/manifest.txt || { echo "missing in manifest: $s"; cat /tmp/manifest.txt; exit 1; }
           done
+          unzip -l dist/kwezt-android.apk | grep -q "lib/arm64-v8a/libkwezt_gdext.so" || { echo "Kwezt core library missing from the APK"; exit 1; }
           "$bt/apksigner" verify --print-certs dist/kwezt-android.apk | head -3
           unzip -l dist/kwezt-android.apk | grep -E "lib/|classes" || true
 
@@ -113,6 +143,7 @@ jobs:
           $GODOT --headless --path app --export-release "Linux" ../dist/linux/kwezt.x86_64
           $GODOT --headless --path app --export-release "Windows" ../dist/windows/Kwezt.exe
           test -s dist/linux/kwezt.x86_64 && test -s dist/windows/Kwezt.exe
+          test -s dist/linux/libkwezt_gdext.so && test -s dist/windows/kwezt_gdext.dll
 
       - name: Desktop overlay (test and export)
         run: |
@@ -130,8 +161,8 @@ jobs:
         run: |
           cd dist
           chmod +x linux/kwezt.x86_64
-          tar -czf kwezt-linux-x86_64.tar.gz -C linux kwezt.x86_64
-          (cd windows && zip -q ../kwezt-windows-x86_64.zip Kwezt.exe)
+          tar -czf kwezt-linux-x86_64.tar.gz -C linux kwezt.x86_64 libkwezt_gdext.so
+          (cd windows && zip -q ../kwezt-windows-x86_64.zip Kwezt.exe kwezt_gdext.dll)
           ls -la
 
       - uses: actions/upload-artifact@v4

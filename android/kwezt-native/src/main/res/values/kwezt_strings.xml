@@ -10,4 +10,15 @@
     <string name="kwezt_widget_label">Kwezt quick capture</string>
     <string name="kwezt_widget_hint">New quest…</string>
     <string name="kwezt_widget_description">Tap to add a task to your Kwezt inbox</string>
+    <string name="kwezt_agenda_label">Kwezt today</string>
+    <string name="kwezt_agenda_description">Today\'s tasks, then the next days</string>
+    <string name="kwezt_upnext_label">Kwezt up next</string>
+    <string name="kwezt_upnext_description">Overdue, due and important tasks first</string>
+    <string name="kwezt_week_label">Kwezt week</string>
+    <string name="kwezt_week_description">The next seven days, one line each</string>
+    <string name="kwezt_month_label">Kwezt month</string>
+    <string name="kwezt_month_description">This month; dots mark days with tasks</string>
+    <string name="kwezt_inbox_label">Kwezt inbox</string>
+    <string name="kwezt_inbox_description">Quick captures waiting to become tasks</string>
+    <string name="kwezt_reminder_channel">Task reminders</string>
 </resources>

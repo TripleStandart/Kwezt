@@ -1,7 +1,15 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
-**New in 0.6.3:** Steam achievements pay a small Favor bonus too (5 each, sharing the 50-a-day limit
+**New in 0.7.0:** the app is now a real to-do app, and the phone gets calendar widgets and reminders.
+The app has Today, Week, Month, Tasks and Focus screens, a box at the top that adds tasks with the same
+markers as the command line (`Dentist @fri @14:00 ^1h #medium`), a tap to finish a task with the
+celebration banner, and a 25/5 focus timer. Today puts overdue, due-today and important tasks first.
+On Android there are six widgets (quick capture, Today, Up next, Week, Month, Inbox), a "Widget look"
+section under More for your own colours and corner rounding, and reminders that arrive as phone
+notifications even when the app is closed. Steps under "The app" and "Android widgets and reminders" below.
+
+**In 0.6.3:** Steam achievements pay a small Favor bonus too (5 each, sharing the 50-a-day limit
 with RetroAchievements). Steps under "Achievement bonus" below.
 
 **In 0.6.2:** the desktop overlay: Kwezt banners and your Favor, Debt and playtime float over
@@ -68,6 +76,20 @@ Also since 0.1.1: Android home-screen quick-capture widget, finger scrolling.
 On Windows: unzip `kwezt-cli-windows-x86_64.zip`, open the folder, type `cmd` in the address bar,
 press Enter, then use `kwezt.exe help` and the same commands. `kwezt-games.exe` works the same way with
 RetroArch for Windows (run `kwezt-games.exe setup` with RetroArch closed).
+
+### The app (Linux Mint first, then Android and Windows)
+
+1. Download `kwezt-linux-x86_64.tar.gz`, then in a terminal run
+   `cd ~/Downloads && tar -xzf kwezt-linux-x86_64.tar.gz && ./kwezt.x86_64`.
+   *You see:* the Kwezt window on the Today screen. Tasks you added with the `kwezt` command are there.
+2. Type `Water plants @today #easy` in the box at the top and press Enter.
+   *You see:* "Water plants" under Today.
+3. Tap the circle next to it. *You see:* the gold banner "Quest complete! +10 Favor", and the Favor at the
+   top right goes up.
+4. Open Month and tap a day. *You see:* that day's tasks under the calendar. Week shows day by day.
+5. Open Focus, pick a task and tap Start focus. *You see:* a 25:00 countdown.
+6. Android: install `kwezt-android.apk` over the old one, tap the Kwezt tile or widget, type a task,
+   then open the app. *You see:* the task on the Tasks screen.
 
 ### Tasks, calendar and reminders (Linux Mint; needs the kwezt command from above)
 
@@ -173,6 +195,26 @@ Tasks you finished before step 2 never pay. Untagged tasks pay (as easy) but nev
 A task with a due day or deadline that passes while still open adds Debt the next day (days
 start at 4 AM). If "Super Productivity did not answer" appears, Super Productivity is closed or
 the REST API switch from step 1 is off.
+
+### Android widgets and reminders
+
+1. Install `kwezt-android.apk` over the old one (same steps as under "Android" below) and open Kwezt once.
+2. Type `Test reminder @today @HH:MM ^0` in the box at the top, with a time three minutes from now
+   (for example `@18:05`), and press Enter. If Android asks to allow notifications, tap **Allow**.
+3. Close Kwezt. *You see,* at that time: a notification "Test reminder", even with the app closed.
+   Tapping it opens Kwezt.
+4. Long-press an empty spot on the home screen, tap **Widgets**, then **Kwezt**. *You see:* six widgets:
+   Kwezt quick capture, Kwezt today, Kwezt up next, Kwezt week, Kwezt month and Kwezt inbox.
+5. Drag **Kwezt up next** and **Kwezt month** onto the screen. *You see:* Up next lists overdue tasks first
+   (in red), then today's, then important ones. Month shows the calendar with today circled and a dot on
+   days that have tasks.
+6. Long-press a widget and drag its edges bigger. *You see:* more rows (or bigger text on Month), and the
+   quick-capture bar stays a slim bar in the middle instead of filling the space.
+7. In Kwezt open **More**, scroll to **Widget look**, pick a background colour and set the corner slider,
+   then tap **Apply to widgets**. *You see:* "Widget look saved", and all Kwezt widgets on the home screen
+   change. **Reset** goes back to the dark default.
+
+Please tell me if a reminder arrived late or not at all, and send a screenshot of the widgets.
 
 ### Android
 

@@ -1,7 +1,7 @@
 extends Control
-## Kwezt spike 1: journal screen that measures its own start-up time and shows
-## what the native Android quick-capture tile saved. Built in code so the scene
-## stays tiny (fast to load) and easy to read.
+## Kwezt journal: today, week and month views, all tasks, a focus timer, and the spike
+## measurements. Built in code so the scene stays tiny (fast to load) and easy to read.
+## The rules live in the Rust core (KweztCore, a GDExtension); this file only draws.
 
 const JOURNAL_BUDGET_MS := 1500
 const CAPTURE_BUDGET_MS := 300
@@ -15,20 +15,54 @@ const MUTED := Color("9a94ad")
 const GOOD := Color("7bd88f")
 const BAD := Color("ff7a7a")
 
-var native: Object = null
+const TABS := ["Today", "Week", "Month", "Tasks", "Focus", "More"]
+const WEEKDAY_NAMES := ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+const MONTH_NAMES := ["January", "February", "March", "April", "May", "June", "July",
+	"August", "September", "October", "November", "December"]
+
+var native: Object = null      # Android helper (quick capture, start-up timing)
+var core: Object = null        # Rust core (tasks, calendar, economy)
+var core_error := ""
+
+var tab := 0
+var week_shift := 0
+var month_shift := 0
+var month_selected := ""
+
+var balance_label: Label
+var add_field: LineEdit
+var tab_bar: HBoxContainer
+var scroll: ScrollContainer
+var content: VBoxContainer
+var banner: PanelContainer
+var banner_label: Label
+
+# Stats tab
+var startup_text := ""
+var history_text := ""
 var startup_label: RichTextLabel
 var history_label: RichTextLabel
 var capture_label: RichTextLabel
 var inbox_box: VBoxContainer
-var banner: PanelContainer
-var scroll: ScrollContainer
+
+# Focus timer (pomodoro)
+var focus_minutes := 25
+var break_minutes := 5
+var focus_running := false
+var focus_is_break := false
+var focus_end_ms := 0
+var focus_start_ms := 0
+var focus_task_id := ""
+var focus_label: Label
+var focus_timer: Timer
 
 
 func _ready() -> void:
 	if Engine.has_singleton("KweztNative"):
 		native = Engine.get_singleton("KweztNative")
+	_open_core()
 	_build_ui()
-	_refresh_inbox()
+	_show_tab(0)
 	# Wait until the first frame of this screen has really been drawn, then stop the clock.
 	await RenderingServer.frame_post_draw
 	_record_startup()
@@ -36,11 +70,678 @@ func _ready() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_IN or what == NOTIFICATION_APPLICATION_RESUMED:
-		if inbox_box:
-			_refresh_inbox()
+		if content:
+			_import_inbox()
+			_refresh()
 
 
-# ------------------------------------------------------------------ start-up timing
+func _open_core() -> void:
+	if not ClassDB.class_exists("KweztCore"):
+		core_error = "The Kwezt core library is missing from this build."
+		return
+	core = ClassDB.instantiate("KweztCore")
+	# Desktop: share the kwezt command's data folder. Android: the app's own folder.
+	var dir := OS.get_user_data_dir() if OS.get_name() == "Android" else ""
+	var r := _call(core.open(dir))
+	if not r.get("ok", false):
+		core_error = str(r.get("error", "could not open the data folder"))
+		core = null
+
+
+func _call(json_text: String) -> Dictionary:
+	var v = JSON.parse_string(json_text)
+	return v if v is Dictionary else {"ok": false, "error": "bad answer from core"}
+
+
+# ------------------------------------------------------------------ layout
+
+func _build_ui() -> void:
+	var t := Theme.new()
+	t.default_font_size = 20
+	theme = t
+
+	var bg := ColorRect.new()
+	bg.color = BG
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(bg)
+
+	var outer := VBoxContainer.new()
+	outer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	outer.add_theme_constant_override("separation", 8)
+	add_child(outer)
+
+	var top := MarginContainer.new()
+	for side in ["left", "right", "top"]:
+		top.add_theme_constant_override("margin_" + side, 16)
+	outer.add_child(top)
+	var top_col := VBoxContainer.new()
+	top_col.add_theme_constant_override("separation", 8)
+	top.add_child(top_col)
+
+	var head := HBoxContainer.new()
+	top_col.add_child(head)
+	var title := _label("Kwezt", GOLD, 34)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	balance_label = _label("", TEXT, 18)
+	balance_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	balance_label.tooltip_text = "Favor you can spend, Debt you owe. Finish tasks to earn Favor."
+	balance_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	head.add_child(balance_label)
+
+	var add_row := HBoxContainer.new()
+	add_row.add_theme_constant_override("separation", 8)
+	top_col.add_child(add_row)
+	add_field = LineEdit.new()
+	add_field.placeholder_text = "Add a task: Dentist @fri @14:00 ^1h #medium"
+	add_field.tooltip_text = "@fri @14:00 due day and time · *weekly repeat · ^1h reminder · #hard grade · ~30m estimate · +Home project"
+	add_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	add_field.custom_minimum_size = Vector2(0, 48)
+	add_field.text_submitted.connect(func(_t): _on_add())
+	add_row.add_child(add_field)
+	add_row.add_child(_button("Add", "Add the task (or press Enter).", _on_add))
+
+	tab_bar = HBoxContainer.new()
+	tab_bar.add_theme_constant_override("separation", 4)
+	top_col.add_child(tab_bar)
+	for i in TABS.size():
+		var b := _button(TABS[i], _tab_tip(i), _show_tab.bind(i))
+		b.toggle_mode = true
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(0, 44)
+		b.add_theme_font_size_override("font_size", 16)
+		tab_bar.add_child(b)
+
+	scroll = ScrollContainer.new()
+	scroll.name = "Scroll"
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.scroll_deadzone = 8
+	outer.add_child(scroll)
+	var margin := MarginContainer.new()
+	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for side in ["left", "right", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 16)
+	margin.mouse_filter = Control.MOUSE_FILTER_PASS
+	scroll.add_child(margin)
+	content = VBoxContainer.new()
+	content.add_theme_constant_override("separation", 12)
+	content.mouse_filter = Control.MOUSE_FILTER_PASS
+	margin.add_child(content)
+
+	focus_timer = Timer.new()
+	focus_timer.wait_time = 1.0
+	focus_timer.timeout.connect(_on_focus_tick)
+	add_child(focus_timer)
+
+	banner = PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = GOLD
+	sb.set_corner_radius_all(14)
+	sb.set_content_margin_all(16)
+	banner.add_theme_stylebox_override("panel", sb)
+	# Full width minus a margin, near the top. (A centred, size-to-content panel let the
+	# autowrapping label shrink to one letter per line.)
+	banner.anchor_left = 0.0
+	banner.anchor_right = 1.0
+	banner.offset_left = 24
+	banner.offset_right = -24
+	banner.offset_top = 30
+	banner.visible = false
+	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	banner_label = _label("Quest complete!  +20 Favor", BG, 24)
+	banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	banner.add_child(banner_label)
+	add_child(banner)
+
+
+func _tab_tip(i: int) -> String:
+	return ["Overdue tasks and today's tasks. Tap the box to finish one.",
+		"This week day by day.",
+		"The month at a glance. Tap a day to see its tasks.",
+		"Every open task, with or without a date.",
+		"A focus (pomodoro) timer: 25 minutes of focus, 5 minutes of break.",
+		"Widget look, start-up time, quick-capture time and the quick-capture inbox."][i]
+
+
+func _show_tab(i: int) -> void:
+	tab = i
+	for j in tab_bar.get_child_count():
+		(tab_bar.get_child(j) as Button).button_pressed = (j == i)
+	_refresh()
+
+
+func _refresh() -> void:
+	for child in content.get_children():
+		child.queue_free()
+	_update_balance()
+	if core == null and tab != 5:
+		var c := _card("Tasks are not available", core_error)
+		c.add_child(_label("The More tab still works.", MUTED, 16))
+	else:
+		match tab:
+			0: _build_today()
+			1: _build_week()
+			2: _build_month()
+			3: _build_tasks()
+			4: _build_focus()
+			5: _build_stats()
+	# Touch scrolling: ScrollContainer only sees a finger drag if nothing above it stops the
+	# event. Panels and rich text stop events by default, so let them pass through.
+	let_touch_through(scroll)
+	_push_schedule()
+
+
+## Android: hand the next week and upcoming reminders to the native side, so reminders and
+## the agenda widget keep working while the app is closed.
+func _push_schedule() -> void:
+	if native == null or core == null or not native.has_method("updateSchedule"):
+		return
+	var json: String = core.schedule(7)
+	if _call(json).get("ok", false):
+		native.updateSchedule(json)
+
+
+func _update_balance() -> void:
+	if core == null:
+		balance_label.text = ""
+		return
+	var b := _call(core.balance())
+	if b.get("ok", false):
+		var debt := int(b.get("debt", 0))
+		balance_label.text = "%d Favor%s" % [int(b.get("favor", 0)), ("   %d Debt" % debt) if debt > 0 else ""]
+
+
+static func let_touch_through(root: Node) -> void:
+	for child in root.get_children():
+		if child is Control and child.mouse_filter == Control.MOUSE_FILTER_STOP:
+			child.mouse_filter = Control.MOUSE_FILTER_PASS
+		let_touch_through(child)
+
+
+# ------------------------------------------------------------------ adding and finishing
+
+func _on_add() -> void:
+	var line := add_field.text.strip_edges()
+	if line.is_empty() or core == null:
+		return
+	var r := _call(core.add(line))
+	if not r.get("ok", false):
+		_flash(str(r.get("error", "Could not add the task")), BAD)
+		return
+	add_field.text = ""
+	var unclear: Array = r.get("unclear", [])
+	var task: Dictionary = r.get("task", {})
+	var msg := "Added: %s" % task.get("title", "")
+	if not unclear.is_empty():
+		msg += "  (not understood: %s)" % " ".join(unclear)
+	_flash(msg, GOOD)
+	_refresh()
+
+
+func _finish(id: String) -> void:
+	var r := _call(core.finish(id))
+	if not r.get("ok", false):
+		_flash(str(r.get("error", "Could not finish the task")), BAD)
+		return
+	var text := "Quest complete!  +%d Favor" % int(r.get("favor", 0))
+	if r.get("late", false):
+		text = "Done late  +%d Favor, Debt back" % int(r.get("favor", 0))
+	_celebrate(text)
+	_refresh()
+
+
+func _delete(id: String, title: String) -> void:
+	var dlg := ConfirmationDialog.new()
+	dlg.dialog_text = "Delete \"%s\"? Favor and Debt it already earned stay." % title
+	dlg.ok_button_text = "Delete"
+	dlg.confirmed.connect(func():
+		core.delete(id)
+		_refresh()
+		dlg.queue_free())
+	dlg.canceled.connect(dlg.queue_free)
+	add_child(dlg)
+	dlg.popup_centered()
+
+
+func _edit(task: Dictionary) -> void:
+	var dlg := AcceptDialog.new()
+	dlg.title = "Change task"
+	dlg.ok_button_text = "Save"
+	var col := VBoxContainer.new()
+	col.add_child(_label(task.get("title", ""), GOLD, 20))
+	col.add_child(_label("Type only what changes: a new name, @mon @15:00, *weekly, ^1h, #hard", MUTED, 15))
+	var field := LineEdit.new()
+	field.custom_minimum_size = Vector2(420, 48)
+	col.add_child(field)
+	var clear := CheckBox.new()
+	clear.text = "Remove date, time, repeat and reminders"
+	col.add_child(clear)
+	dlg.add_child(col)
+	dlg.confirmed.connect(func():
+		if clear.button_pressed:
+			core.clear_schedule(task["id"])
+		if not field.text.strip_edges().is_empty():
+			var r := _call(core.edit(task["id"], field.text))
+			if not r.get("ok", false):
+				_flash(str(r.get("error", "")), BAD)
+		_refresh()
+		dlg.queue_free())
+	dlg.canceled.connect(dlg.queue_free)
+	add_child(dlg)
+	dlg.popup_centered()
+	field.grab_focus()
+
+
+func _task_row(parent: Control, task: Dictionary, show_day := false) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	parent.add_child(row)
+	var check := _button("○", "Finish this task: +%d Favor." % int(task.get("favor", 0)), _finish.bind(task["id"]))
+	check.custom_minimum_size = Vector2(48, 48)
+	row.add_child(check)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 0)
+	row.add_child(col)
+	col.add_child(_label(task.get("title", ""), TEXT, 20))
+	var bits: Array[String] = []
+	if show_day and task.get("next_day") != null and task.get("due_day") != null:
+		bits.append(_nice_day(task["next_day"]))
+	if task.get("due_time") != null:
+		bits.append(task["due_time"])
+	if task.get("repeating", false):
+		bits.append("repeats")
+	if not (task.get("reminders", []) as Array).is_empty():
+		bits.append("reminder")
+	var worth := "+%d" % int(task.get("favor", 0))
+	if int(task.get("debt", 0)) > 0:
+		worth += " / -%d" % int(task.get("debt", 0))
+	bits.append("%s %s" % [task.get("grade", ""), worth])
+	if int(task.get("overdue", 0)) > 0:
+		bits.append("overdue: half Favor, Debt back")
+	col.add_child(_label(" · ".join(bits), BAD if int(task.get("overdue", 0)) > 0 else MUTED, 15))
+	row.add_child(_button("✎", "Change this task.", _edit.bind(task)))
+	row.add_child(_button("✕", "Delete this task.", _delete.bind(task["id"], task.get("title", ""))))
+
+
+func _tasks() -> Array:
+	var r := _call(core.tasks())
+	return r.get("tasks", []) if r.get("ok", false) else []
+
+
+# ------------------------------------------------------------------ views
+
+func _build_today() -> void:
+	# The core decides the order: overdue, due today (by time, then priority), important
+	# (priority 1-2 or due tomorrow), soon, later.
+	var today := str(core.today())
+	var by_id := {}
+	for t in _tasks():
+		by_id[t["id"]] = t
+	var groups := {"overdue": [], "today": [], "important": []}
+	var later := 0
+	var f := _call(core.focus())
+	for e in f.get("focus", []):
+		var u: String = e.get("urgency", "later")
+		if groups.has(u) and by_id.has(e["id"]):
+			groups[u].append(by_id[e["id"]])
+		else:
+			later += 1
+	if not groups["overdue"].is_empty():
+		var c := _card("Overdue", "Finish these for half Favor, and the Debt they cost comes back.")
+		for t in groups["overdue"]:
+			_task_row(c, t)
+	var c2 := _card("Today, %s" % _nice_day(today), "Tap the circle to finish a task.")
+	if groups["today"].is_empty():
+		c2.add_child(_label("Nothing due today. Add a task above, e.g. \"Water plants @today #easy\".", MUTED, 16))
+	for t in groups["today"]:
+		_task_row(c2, t)
+	if not groups["important"].is_empty():
+		var c3 := _card("Important", "Priority !1 or !2, or due tomorrow.")
+		for t in groups["important"]:
+			_task_row(c3, t, true)
+	if later > 0:
+		content.add_child(_label("%d more task(s) under Week and Tasks." % later, MUTED, 15))
+
+
+func _build_week() -> void:
+	var monday := _monday_of(str(core.today()), week_shift)
+	var sunday := _add_days(monday, 6)
+	var nav := HBoxContainer.new()
+	content.add_child(nav)
+	nav.add_child(_button("‹", "Previous week.", func(): week_shift -= 1; _refresh()))
+	var l := _label("%s – %s" % [_nice_day(monday), _nice_day(sunday)], GOLD, 20)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nav.add_child(l)
+	nav.add_child(_button("›", "Next week.", func(): week_shift += 1; _refresh()))
+	var entries := _agenda(monday, sunday)
+	var today := str(core.today())
+	for i in 7:
+		var d := _add_days(monday, i)
+		var c := _card(_nice_day(d) + ("   today" if d == today else ""), "")
+		_day_entries(c, entries, d)
+
+
+func _build_month() -> void:
+	var today := str(core.today())
+	var first := _month_first(today, month_shift)
+	var parts := first.split("-")
+	var year := int(parts[0])
+	var month := int(parts[1])
+	var days_in := _days_in_month(year, month)
+	var last := "%04d-%02d-%02d" % [year, month, days_in]
+	if month_selected.is_empty() or month_selected.substr(0, 7) != first.substr(0, 7):
+		month_selected = today if today.substr(0, 7) == first.substr(0, 7) else first
+	var nav := HBoxContainer.new()
+	content.add_child(nav)
+	nav.add_child(_button("‹", "Previous month.", func(): month_shift -= 1; _refresh()))
+	var l := _label("%s %d" % [MONTH_NAMES[month - 1], year], GOLD, 22)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nav.add_child(l)
+	nav.add_child(_button("›", "Next month.", func(): month_shift += 1; _refresh()))
+
+	var entries := _agenda(first, last)
+	var grid := GridContainer.new()
+	grid.columns = 7
+	grid.add_theme_constant_override("h_separation", 4)
+	grid.add_theme_constant_override("v_separation", 4)
+	content.add_child(grid)
+	for n in WEEKDAY_NAMES:
+		var h := _label(n, MUTED, 14)
+		h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(h)
+	for i in _weekday(first):
+		grid.add_child(Control.new())
+	for dnum in range(1, days_in + 1):
+		var d := "%04d-%02d-%02d" % [year, month, dnum]
+		var open := 0
+		for e in entries:
+			if e["day"] == d and not e["done"]:
+				open += 1
+		var b := _button("%d%s" % [dnum, "\n•" if open > 0 else "\n "], "%d open task(s)" % open, func(): month_selected = d; _refresh())
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(0, 56)
+		b.add_theme_font_size_override("font_size", 16)
+		if d == today:
+			b.add_theme_color_override("font_color", GOLD)
+		b.toggle_mode = true
+		b.button_pressed = (d == month_selected)
+		grid.add_child(b)
+	var c := _card(_nice_day(month_selected), "")
+	_day_entries(c, entries, month_selected)
+
+
+func _build_tasks() -> void:
+	var list := _tasks()
+	var dated := []
+	var undated := []
+	for t in list:
+		(dated if t.get("due_day") != null else undated).append(t)
+	dated.sort_custom(func(a, b): return str(a.get("next_day", "")) + str(a.get("due_time", "")) < str(b.get("next_day", "")) + str(b.get("due_time", "")))
+	if list.is_empty():
+		_card("No open tasks", "Add one above, e.g. \"Water plants @tomorrow #easy\".")
+		return
+	if not dated.is_empty():
+		var c := _card("With a date", "")
+		for t in dated:
+			_task_row(c, t, true)
+	if not undated.is_empty():
+		var c2 := _card("No date", "Give one a date with ✎ and @fri.")
+		for t in undated:
+			_task_row(c2, t)
+
+
+func _build_focus() -> void:
+	var c := _card("Focus timer", "Work on one thing for %d minutes, then rest for %d. Time is logged to the task." % [focus_minutes, break_minutes])
+	focus_label = _label(_focus_text(), GOLD, 56)
+	focus_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	c.add_child(focus_label)
+	var pick := OptionButton.new()
+	pick.tooltip_text = "The task this focus time counts for."
+	pick.add_item("No task")
+	pick.set_item_metadata(0, "")
+	var sel := 0
+	for t in _tasks():
+		pick.add_item(t.get("title", ""))
+		pick.set_item_metadata(pick.item_count - 1, t["id"])
+		if t["id"] == focus_task_id:
+			sel = pick.item_count - 1
+	pick.select(sel)
+	pick.item_selected.connect(func(i): focus_task_id = str(pick.get_item_metadata(i)))
+	pick.disabled = focus_running
+	c.add_child(pick)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	c.add_child(row)
+	if focus_running:
+		row.add_child(_button("Stop", "Stop the timer. A focus round stopped early logs the minutes so far.", _focus_stop))
+	else:
+		row.add_child(_button("Start focus", "Start %d minutes of focus." % focus_minutes, _focus_start.bind(false)))
+		row.add_child(_button("Start break", "Start a %d minute break." % break_minutes, _focus_start.bind(true)))
+	c.add_child(_label("Focused today: %d min" % int(core.focus_minutes_today()), MUTED, 16))
+
+
+func _build_stats() -> void:
+	if native != null and native.has_method("setWidgetStyle"):
+		_build_widget_look()
+	var c1 := _card("Start-up", "How long this screen took to appear. Budget on a 2019 mid-range phone: %d ms." % JOURNAL_BUDGET_MS)
+	startup_label = _rich(c1)
+	startup_label.text = startup_text if not startup_text.is_empty() else _muted("Measuring…")
+	history_label = _rich(c1)
+	history_label.text = history_text
+	var c2 := _card("Quick capture", "Time from tapping the tile, widget or shortcut until you can type. Budget: %d ms." % CAPTURE_BUDGET_MS)
+	capture_label = _rich(c2)
+	var c3 := _card("Inbox", "Tasks saved by quick capture. They move into your task list when the app opens.")
+	inbox_box = VBoxContainer.new()
+	inbox_box.mouse_filter = Control.MOUSE_FILTER_PASS
+	c3.add_child(inbox_box)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	c3.add_child(row)
+	row.add_child(_button("Refresh", "Reload the inbox and capture timings.", _refresh_inbox))
+	row.add_child(_button("Celebrate", "Preview the banner a finished task shows.", _on_celebrate_pressed))
+	_refresh_inbox()
+
+
+const WIDGET_DEFAULTS := {"background": Color("221f2ef0"), "text": TEXT, "muted": MUTED,
+	"accent": GOLD, "urgent": BAD, "radius": 20.0, "border": true}
+
+
+## Android home-screen widgets: your own colours and corner rounding, applied to all of them.
+func _build_widget_look() -> void:
+	var look := WIDGET_DEFAULTS.duplicate()
+	var saved = JSON.parse_string(native.readWidgetStyle())
+	if saved is Dictionary:
+		for k in ["background", "text", "muted", "accent", "urgent"]:
+			if saved.has(k):
+				look[k] = _from_argb(int(saved[k]))
+		look["radius"] = float(saved.get("radius", look["radius"]))
+		look["border"] = bool(saved.get("border", look["border"]))
+	var c := _card("Widget look", "Colours and corner rounding for every Kwezt widget on your home screen.")
+	var preview := PanelContainer.new()
+	var psb := StyleBoxFlat.new()
+	psb.set_content_margin_all(14)
+	preview.add_theme_stylebox_override("panel", psb)
+	var pcol := VBoxContainer.new()
+	preview.add_child(pcol)
+	var ptitle := _label("Up next", GOLD, 18)
+	var prow := _label("14:00  Dentist", TEXT, 16)
+	var purgent := _label("Overdue  Tax return", BAD, 16)
+	var pmuted := _label("Fri  Bins out", MUTED, 16)
+	for l in [ptitle, prow, purgent, pmuted]:
+		pcol.add_child(l)
+	c.add_child(preview)
+	var redraw := func():
+		psb.bg_color = look["background"]
+		psb.set_corner_radius_all(int(look["radius"]))
+		psb.border_color = Color(look["accent"], 0.33)
+		psb.set_border_width_all(1 if look["border"] else 0)
+		ptitle.add_theme_color_override("font_color", look["accent"])
+		prow.add_theme_color_override("font_color", look["text"])
+		purgent.add_theme_color_override("font_color", look["urgent"])
+		pmuted.add_theme_color_override("font_color", look["muted"])
+	redraw.call()
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 12)
+	c.add_child(grid)
+	for pair in [["background", "Background"], ["text", "Text"], ["muted", "Dates and hints"], ["accent", "Titles and highlights"], ["urgent", "Overdue"]]:
+		var key: String = pair[0]
+		grid.add_child(_label(pair[1], TEXT, 16))
+		var pick := ColorPickerButton.new()
+		pick.color = look[key]
+		pick.edit_alpha = key == "background"
+		pick.custom_minimum_size = Vector2(120, 40)
+		pick.tooltip_text = "Tap to choose the %s colour." % pair[1].to_lower()
+		pick.color_changed.connect(func(col): look[key] = col; redraw.call())
+		grid.add_child(pick)
+	grid.add_child(_label("Corner rounding", TEXT, 16))
+	var slider := HSlider.new()
+	slider.min_value = 0
+	slider.max_value = 40
+	slider.step = 1
+	slider.value = look["radius"]
+	slider.custom_minimum_size = Vector2(160, 40)
+	slider.tooltip_text = "0 = square corners, 40 = very round."
+	slider.value_changed.connect(func(v): look["radius"] = v; redraw.call())
+	grid.add_child(slider)
+	var border := CheckBox.new()
+	border.text = "Thin border"
+	border.button_pressed = look["border"]
+	border.toggled.connect(func(on): look["border"] = on; redraw.call())
+	c.add_child(border)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	c.add_child(row)
+	row.add_child(_button("Apply to widgets", "Save this look and redraw all Kwezt widgets.", func():
+		var out := {"radius": look["radius"], "border": look["border"]}
+		for k in ["background", "text", "muted", "accent", "urgent"]:
+			out[k] = (look[k] as Color).to_argb32()
+		native.setWidgetStyle(JSON.stringify(out))
+		_flash("Widget look saved", GOOD)))
+	row.add_child(_button("Reset", "Back to the Kwezt colours.", func():
+		native.setWidgetStyle("{}")
+		_refresh()))
+
+
+func _from_argb(v: int) -> Color:
+	return Color8((v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF, (v >> 24) & 0xFF)
+
+
+func _day_entries(parent: Control, entries: Array, d: String) -> void:
+	var any := false
+	for e in entries:
+		if e["day"] != d:
+			continue
+		any = true
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		parent.add_child(row)
+		var mark := "✓" if e["done"] else ("!" if e["missed"] else "○")
+		var b := _button(mark, "Finish this task." if not e["done"] else "Finished.", _finish.bind(e["id"]))
+		b.custom_minimum_size = Vector2(44, 44)
+		b.disabled = e["done"]
+		row.add_child(b)
+		var time: String = e["time"] if e["time"] != null else ""
+		var l := _label(("%s  %s" % [time, e["title"]]).strip_edges() + ("  ↻" if e["repeating"] else ""), MUTED if e["done"] else TEXT, 18)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(l)
+	if not any:
+		parent.add_child(_label("Nothing planned.", MUTED, 15))
+
+
+func _agenda(from: String, to: String) -> Array:
+	var r := _call(core.agenda(from, to))
+	return r.get("entries", []) if r.get("ok", false) else []
+
+
+# ------------------------------------------------------------------ focus timer
+
+func _focus_text() -> String:
+	if not focus_running:
+		return "%02d:00" % focus_minutes
+	var left := maxi(0, int((focus_end_ms - int(core.now_ms())) / 1000))
+	return "%s %02d:%02d" % ["Break" if focus_is_break else "", left / 60, left % 60]
+
+
+func _focus_start(is_break: bool) -> void:
+	focus_running = true
+	focus_is_break = is_break
+	focus_start_ms = int(core.now_ms())
+	focus_end_ms = focus_start_ms + (break_minutes if is_break else focus_minutes) * 60000
+	focus_timer.start()
+	_refresh()
+
+
+func _focus_stop() -> void:
+	_focus_log()
+	focus_running = false
+	focus_timer.stop()
+	_refresh()
+
+
+func _focus_log() -> void:
+	var minutes := int(round((int(core.now_ms()) - focus_start_ms) / 60000.0))
+	core.log_time(focus_task_id, focus_start_ms, minutes, "break" if focus_is_break else "focus")
+
+
+func _on_focus_tick() -> void:
+	if not focus_running:
+		return
+	if int(core.now_ms()) >= focus_end_ms:
+		_focus_log()
+		var was_break := focus_is_break
+		focus_running = false
+		focus_timer.stop()
+		_celebrate("Break over. Ready?" if was_break else "Focus round done! Take a break.")
+		_refresh()
+	elif focus_label and is_instance_valid(focus_label):
+		focus_label.text = _focus_text()
+
+
+# ------------------------------------------------------------------ dates (YYYY-MM-DD strings)
+
+func _unix(d: String) -> int:
+	return Time.get_unix_time_from_datetime_string(d + "T12:00:00")
+
+
+func _add_days(d: String, n: int) -> String:
+	return Time.get_date_string_from_unix_time(_unix(d) + n * 86400)
+
+
+func _weekday(d: String) -> int:
+	# 0 = Monday
+	var wd: int = Time.get_datetime_dict_from_unix_time(_unix(d))["weekday"]
+	return (wd + 6) % 7
+
+
+func _monday_of(d: String, shift_weeks: int) -> String:
+	return _add_days(d, -_weekday(d) + 7 * shift_weeks)
+
+
+func _month_first(d: String, shift: int) -> String:
+	var p := d.split("-")
+	var total := int(p[0]) * 12 + int(p[1]) - 1 + shift
+	return "%04d-%02d-01" % [total / 12, total % 12 + 1]
+
+
+func _days_in_month(year: int, month: int) -> int:
+	var next := "%04d-%02d-01" % [year + (1 if month == 12 else 0), 1 if month == 12 else month + 1]
+	return int(_add_days(next, -1).split("-")[2])
+
+
+func _nice_day(d: String) -> String:
+	var p := d.split("-")
+	if p.size() != 3:
+		return d
+	return "%s %d %s" % [WEEKDAY_NAMES[_weekday(d)], int(p[2]), MONTH_NAMES[int(p[1]) - 1].substr(0, 3)]
+
+
+# ------------------------------------------------------------------ start-up timing (spike 1)
 
 func _record_startup() -> void:
 	var lines: Array[String] = []
@@ -62,31 +763,53 @@ func _record_startup() -> void:
 		lines.append(_muted("Measured from engine start (%s). Android also counts process start." % OS.get_name()))
 		_append_line(STARTUP_LOG, {"total_ms": total, "cold": true, "at": Time.get_unix_time_from_system()})
 		history = _parse_lines(_read_text(STARTUP_LOG))
-	startup_label.text = "\n".join(lines)
-	_show_history(history)
+	startup_text = "\n".join(lines)
+	history_text = _history_text(history)
+	if startup_label and is_instance_valid(startup_label):
+		startup_label.text = startup_text
+		history_label.text = history_text
 
 
-func _show_history(entries: Array) -> void:
+func _history_text(entries: Array) -> String:
 	var cold_times: Array[int] = []
 	for e in entries:
 		if e is Dictionary and e.get("cold", false):
 			cold_times.append(int(e.get("total_ms", 0)))
 	if cold_times.is_empty():
-		history_label.text = _muted("No cold starts recorded yet. Close the app fully and open it again.")
-		return
+		return _muted("No cold starts recorded yet. Close the app fully and open it again.")
 	var recent := cold_times.slice(-10)
-	history_label.text = _muted("Cold starts recorded: %d · median of last %d: %d ms · best: %d ms" % [
+	return _muted("Cold starts recorded: %d · median of last %d: %d ms · best: %d ms" % [
 		cold_times.size(), recent.size(), _median(recent), recent.min()])
 
 
-# ------------------------------------------------------------------ inbox and capture
+# ------------------------------------------------------------------ quick-capture inbox
+
+## Moves texts saved by the Android quick-capture tile or widget into the task list.
+func _import_inbox() -> void:
+	if native == null or core == null:
+		return
+	var items := _parse_lines(native.readInbox())
+	if items.is_empty():
+		return
+	var added := 0
+	for item in items:
+		var text := str(item.get("text", "")).strip_edges()
+		if not text.is_empty() and _call(core.add(text)).get("ok", false):
+			added += 1
+	native.clearInbox()
+	if added > 0:
+		_flash("%d task(s) from quick capture added" % added, GOOD)
+
 
 func _refresh_inbox() -> void:
+	if inbox_box == null or not is_instance_valid(inbox_box):
+		return
 	for child in inbox_box.get_children():
 		child.queue_free()
 	if native == null:
 		capture_label.text = _muted("The quick-capture tile is Android only. On this computer the screen only measures start-up time.")
-		inbox_box.add_child(_label("Nothing here on desktop yet.", MUTED))
+		inbox_box.add_child(_label("Nothing here on desktop.", MUTED))
+		let_touch_through(inbox_box)
 		return
 
 	var timings := _parse_lines(native.readCaptureTimings())
@@ -105,23 +828,22 @@ func _refresh_inbox() -> void:
 
 	var items := _parse_lines(native.readInbox())
 	if items.is_empty():
-		inbox_box.add_child(_label("Inbox is empty.", MUTED))
-		return
-	items.reverse()
-	for item in items.slice(0, 30):
-		var when := Time.get_datetime_string_from_unix_time(int(item.get("created_ms", 0)) / 1000, true)
-		inbox_box.add_child(_label("• %s" % item.get("text", ""), TEXT))
-		inbox_box.add_child(_label("   %s (UTC) via %s" % [when, item.get("source", "?")], MUTED, 15))
+		inbox_box.add_child(_label("Inbox is empty (captures move into your tasks).", MUTED))
+	else:
+		for item in items:
+			inbox_box.add_child(_label("• %s" % item.get("text", ""), TEXT))
+	let_touch_through(inbox_box)
 
 
-func _on_clear_pressed() -> void:
-	if native:
-		native.clearInbox()
-	_refresh_inbox()
-
+# ------------------------------------------------------------------ banner
 
 func _on_celebrate_pressed() -> void:
-	# Preview of the 3-5 s celebration banner a finished task will play.
+	_celebrate("Quest complete!  +20 Favor")
+
+
+func _celebrate(text: String) -> void:
+	# The 3-5 s celebration banner a finished task plays.
+	banner_label.text = text
 	banner.visible = true
 	banner.modulate.a = 0.0
 	var tw := create_tween()
@@ -131,103 +853,33 @@ func _on_celebrate_pressed() -> void:
 	tw.tween_callback(func(): banner.visible = false)
 
 
-# ------------------------------------------------------------------ UI building
-
-func _build_ui() -> void:
-	var t := Theme.new()
-	t.default_font_size = 20
-	theme = t
-
-	var bg := ColorRect.new()
-	bg.color = BG
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(bg)
-
-	scroll = ScrollContainer.new()
-	scroll.name = "Scroll"
-	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.scroll_deadzone = 8
-	add_child(scroll)
-
-	var margin := MarginContainer.new()
-	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 20)
-	scroll.add_child(margin)
-
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 14)
-	margin.add_child(col)
-
-	col.add_child(_label("Kwezt", GOLD, 40))
-	col.add_child(_label("Spike 1: start-up time and quick capture", MUTED, 17))
-
-	var c1 := _card(col, "Start-up", "How long this screen took to appear. Budget on a 2019 mid-range phone: %d ms." % JOURNAL_BUDGET_MS)
-	startup_label = _rich(c1)
-	startup_label.text = _muted("Measuring…")
-	history_label = _rich(c1)
-
-	var c2 := _card(col, "Quick capture", "Time from tapping the tile, widget or shortcut until you can type. Budget: %d ms." % CAPTURE_BUDGET_MS)
-	capture_label = _rich(c2)
-
-	var c3 := _card(col, "Inbox", "Tasks saved by quick capture. Kwezt never opens on its own; check here.")
-	inbox_box = VBoxContainer.new()
-	inbox_box.mouse_filter = Control.MOUSE_FILTER_PASS
-	c3.add_child(inbox_box)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	c3.add_child(row)
-	row.add_child(_button("Refresh", "Reload the inbox and capture timings.", _refresh_inbox))
-	row.add_child(_button("Clear inbox", "Delete all captured test tasks.", _on_clear_pressed))
-	row.add_child(_button("Celebrate", "Preview the banner a finished task will show.", _on_celebrate_pressed))
-
-	# Touch scrolling: ScrollContainer only sees a finger drag if nothing above it stops the
-	# event. Panels and rich text stop events by default, so let them pass through.
-	let_touch_through(scroll)
-
-	banner = PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = GOLD
-	sb.set_corner_radius_all(14)
-	sb.set_content_margin_all(16)
-	banner.add_theme_stylebox_override("panel", sb)
-	# Full width minus a margin, near the top. (A centred, size-to-content panel let the
-	# autowrapping label shrink to one letter per line.)
-	banner.anchor_left = 0.0
-	banner.anchor_right = 1.0
-	banner.offset_left = 24
-	banner.offset_right = -24
-	banner.offset_top = 30
-	banner.visible = false
-	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var bl := _label("Quest complete!  +20 Favor", BG, 24)
-	bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	banner.add_child(bl)
-	add_child(banner)
+func _flash(text: String, color: Color) -> void:
+	add_field.placeholder_text = text
+	add_field.add_theme_color_override("font_placeholder_color", color)
+	var tw := create_tween()
+	tw.tween_interval(4.0)
+	tw.tween_callback(func():
+		add_field.placeholder_text = "Add a task: Dentist @fri @14:00 ^1h #medium"
+		add_field.remove_theme_color_override("font_placeholder_color"))
 
 
-static func let_touch_through(root: Node) -> void:
-	for child in root.get_children():
-		if child is Control and child.mouse_filter == Control.MOUSE_FILTER_STOP:
-			child.mouse_filter = Control.MOUSE_FILTER_PASS
-		let_touch_through(child)
+# ------------------------------------------------------------------ UI helpers
 
-
-func _card(parent: Control, title: String, tip: String) -> VBoxContainer:
+func _card(title: String, tip: String) -> VBoxContainer:
 	var panel := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = CARD
 	sb.set_corner_radius_all(12)
-	sb.set_content_margin_all(16)
+	sb.set_content_margin_all(14)
 	panel.add_theme_stylebox_override("panel", sb)
 	panel.tooltip_text = tip
-	parent.add_child(panel)
+	content.add_child(panel)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	panel.add_child(v)
-	v.add_child(_label(title, GOLD, 24))
-	v.add_child(_label(tip, MUTED, 15))
+	v.add_child(_label(title, GOLD, 22))
+	if not tip.is_empty():
+		v.add_child(_label(tip, MUTED, 15))
 	return v
 
 
@@ -258,8 +910,6 @@ func _button(text: String, tip: String, callback: Callable) -> Button:
 	b.pressed.connect(callback)
 	return b
 
-
-# ------------------------------------------------------------------ helpers
 
 func _verdict(what: String, ms: int, budget: int) -> String:
 	if ms < 0:
