@@ -1,7 +1,11 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
-**New in 0.12.1:** games run smoother, rewards feel better, and all Steam games can be gated at once. The desktop overlay no longer keeps
+**New in 0.13.0:** habit streaks pay a bonus. From day 8 of a streak, each day pays 2 % more
+Favor, up to +50 % at day 32 (the approved habit rule). The Habits tab shows what today pays, and
+the banner says "🔥 11-day streak! +22 Favor (streak bonus +8 %)".
+
+**In 0.12.1:** games run smoother, rewards feel better, and all Steam games can be gated at once. The desktop overlay no longer keeps
 an invisible window over your whole screen (that can slow games down); a banner window now appears
 only for the few seconds it shows. Finished quests pop in with sparkles, the Favor counting up and a
 soft chime; Debt banners stay plain. The game watcher also stopped re-reading your whole history every
