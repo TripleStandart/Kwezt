@@ -28,6 +28,9 @@ pub struct KweztCore {
     dir: Option<PathBuf>,
     device: String,
     tables: Tables,
+    /// The parsed ledger, reused while the file is unchanged (size and modified time). Most
+    /// screens call several methods in a row; parsing once instead of each time keeps them fast.
+    cache: std::cell::RefCell<Option<(u64, std::time::SystemTime, std::rc::Rc<Vec<Event>>)>>,
 }
 
 fn kwezt_today() -> NaiveDate {
@@ -60,6 +63,23 @@ fn err(msg: impl std::fmt::Display) -> GString {
 }
 
 impl KweztCore {
+    /// Every event, parsed once per change of the ledger file.
+    fn events(&self, ledger: &Ledger) -> Result<std::rc::Rc<Vec<Event>>, String> {
+        let meta = std::fs::metadata(&ledger.path).ok();
+        let stamp = meta.as_ref().map(|m| (m.len(), m.modified().unwrap_or(std::time::UNIX_EPOCH)));
+        if let (Some((len, at)), Some((clen, cat, ev))) = (stamp, self.cache.borrow().as_ref()) {
+            if len == *clen && at == *cat {
+                return Ok(ev.clone());
+            }
+        }
+        let ev = std::rc::Rc::new(ledger.events().map_err(|e| e.to_string())?);
+        if let Some((len, at)) = stamp {
+            // The ledger only ever grows (appends), so a change always changes the size.
+            *self.cache.borrow_mut() = Some((len, at, ev.clone()));
+        }
+        Ok(ev)
+    }
+
     fn ledger(&self) -> Result<Ledger, String> {
         let dir = self.dir.as_ref().ok_or("call open() first")?;
         Ok(Ledger::new(dir.join("events.jsonl")))
@@ -68,7 +88,7 @@ impl KweztCore {
     /// Records misses for days that passed, then returns the current task list.
     fn load(&self) -> Result<(Ledger, Vec<Task>), String> {
         let ledger = self.ledger()?;
-        let events = ledger.events().map_err(|e| e.to_string())?;
+        let events = self.events(&ledger)?;
         let list = items::tasks(&events);
         let misses = items::settle(&list, &events, &self.device, kwezt_today(), now_ms(), local_day_of, &self.tables);
         if misses.is_empty() {
@@ -77,7 +97,7 @@ impl KweztCore {
         for e in &misses {
             ledger.append(e).map_err(|e| e.to_string())?;
         }
-        let list = items::tasks(&ledger.events().map_err(|e| e.to_string())?);
+        let list = items::tasks(&self.events(&ledger)?);
         Ok((ledger, list))
     }
 
@@ -214,7 +234,7 @@ impl KweztCore {
     #[func]
     fn setting(&self, name: GString) -> GString {
         let Ok(ledger) = self.ledger() else { return GString::new() };
-        let events = ledger.events().unwrap_or_default();
+        let events = self.events(&ledger).unwrap_or_default();
         match kwezt_core::views::settings(&events).get(&name.to_string()) {
             Some(v) if !v.is_null() => GString::from(&v.to_string()),
             _ => GString::new(),
@@ -610,7 +630,7 @@ impl KweztCore {
     fn balance(&self) -> GString {
         let run = || -> Result<GString, String> {
             let (ledger, _) = self.load()?;
-            let b = balance(&ledger.events().map_err(|e| e.to_string())?);
+            let b = balance(&self.events(&ledger)?);
             Ok(ok(json!({ "favor": b.favor, "debt": b.debt, "xp": b.xp, "done": b.done, "missed": b.missed })))
         };
         run().unwrap_or_else(err)
@@ -637,8 +657,7 @@ impl KweztCore {
     fn focus_minutes_today(&self) -> i64 {
         let Ok(ledger) = self.ledger() else { return 0 };
         let today = kwezt_today();
-        ledger
-            .events()
+        self.events(&ledger)
             .unwrap_or_default()
             .iter()
             .filter_map(|e| match &e.kind {

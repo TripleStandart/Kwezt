@@ -4,7 +4,9 @@ and whether native quick capture opens in under 300 ms. Nothing is graded or syn
 **New in 0.12.0:** a **Kwezt habits** widget for the phone's home screen. It lists today's
 habits with their streaks (🔥) and "2/4 today" in the title. Tap a habit to tick it off right
 there, without opening Kwezt: you get the same Favor as in the app and a short "+20 Favor" note.
-Steps under "Habits widget (0.12.0)" below.
+Steps under "Habits widget (0.12.0)" below. The app also starts a little faster: it reads your
+task list once per change instead of once per question, and hands reminders and the widget data
+to the phone only after the first screen is drawn.
 
 **In 0.11.0:** reminders you can rely on, your own views, and tags.
 - **Task reminders on the phone arrive on time.** Android 14 and newer hold back exact alarms for
