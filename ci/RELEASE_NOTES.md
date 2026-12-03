@@ -1,7 +1,15 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
-**New in 0.13.0:** habit streaks pay a bonus. From day 8 of a streak, each day pays 2 % more
+**New in 0.13.1:** pick how Kwezt looks. **More → App look** has ready-made looks (Kwezt Night,
+Daylight, Ember, Ocean), colour pickers, corner rounding, border width and text size, and **Save
+look** keeps your own looks under a name. **More → Widget look** (phone) is fixed: the names no
+longer show as a column of single letters, the border width can now be set (0 = none), and **Match
+app** gives the widgets the app's colours. The app also draws fewer frames while you are not
+touching it and almost none in the background, to save battery and CPU. The Focus tab is now a Godot scene
+(first screen moved, so the layout can be edited in the Godot editor).
+
+**In 0.13.0:** habit streaks pay a bonus. From day 8 of a streak, each day pays 2 % more
 Favor, up to +50 % at day 32 (the approved habit rule). The Habits tab shows what today pays, and
 the banner says "🔥 11-day streak! +22 Favor (streak bonus +8 %)".
 

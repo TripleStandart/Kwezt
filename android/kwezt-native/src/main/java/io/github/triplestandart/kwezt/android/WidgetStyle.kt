@@ -11,7 +11,8 @@ import java.io.File
 
 /**
  * The look of every Kwezt widget, set in the app (More > Widget look): colours, corner
- * rounding and border. Saved as widget_style.json. Colours are ARGB ints.
+ * rounding and border width (dp, 0 = none; older files only have "border": true/false).
+ * Saved as widget_style.json. Colours are ARGB ints.
  *
  * RemoteViews cannot change a corner radius at run time on older Android versions, so the
  * background is drawn into a bitmap at the widget's real size and shown in an ImageView.
@@ -23,7 +24,7 @@ data class WidgetStyle(
     val accent: Int = 0xFFF2B84B.toInt(),
     val urgent: Int = 0xFFFF7A7A.toInt(),
     val radiusDp: Float = 20f,
-    val border: Boolean = true,
+    val borderDp: Float = 1f,
 ) {
     companion object {
         const val FILE = "widget_style.json"
@@ -41,7 +42,9 @@ data class WidgetStyle(
                     accent = o.optLong("accent", d.accent.toLong() and 0xFFFFFFFFL).toInt(),
                     urgent = o.optLong("urgent", d.urgent.toLong() and 0xFFFFFFFFL).toInt(),
                     radiusDp = o.optDouble("radius", d.radiusDp.toDouble()).toFloat().coerceIn(0f, 48f),
-                    border = o.optBoolean("border", d.border),
+                    borderDp = if (o.has("border_width")) {
+                        o.optDouble("border_width", 1.0).toFloat().coerceIn(0f, 8f)
+                    } else if (o.optBoolean("border", true)) 1f else 0f,
                 )
             } catch (e: Exception) {
                 WidgetStyle()
@@ -79,12 +82,13 @@ data class WidgetStyle(
     fun drawCard(c: Canvas, w: Float, h: Float, s: Float) {
         val r = (radiusDp * s).coerceAtMost(minOf(w, h) / 2f)
         val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = background }
-        val half = s / 2f
+        val bw = borderDp * s
+        val half = maxOf(bw, s) / 2f
         c.drawRoundRect(RectF(half, half, w - half, h - half), r, r, fill)
-        if (border) {
+        if (borderDp > 0f) {
             val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = s
+                strokeWidth = bw
                 color = (accent and 0x00FFFFFF) or (0x55 shl 24)
             }
             c.drawRoundRect(RectF(half, half, w - half, h - half), r, r, stroke)

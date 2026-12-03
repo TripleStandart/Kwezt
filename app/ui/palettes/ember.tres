@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="ThemePalette" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://addons/theme_palette/theme_palette.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+display_name = "Ember"
+background = Color(0.101961, 0.0705882, 0.0666667, 1)
+surface = Color(0.14902, 0.101961, 0.0941176, 1)
+raised = Color(0.207843, 0.141176, 0.121569, 1)
+raised_hover = Color(0.262745, 0.188235, 0.164706, 1)
+field = Color(0.121569, 0.0823529, 0.0745098, 1)
+line = Color(0.290196, 0.203922, 0.176471, 1)
+accent = Color(1, 0.541176, 0.298039, 1)
+text = Color(0.964706, 0.921569, 0.901961, 1)
+muted = Color(0.701961, 0.611765, 0.580392, 1)
+good = Color(0.545098, 0.831373, 0.478431, 1)
+bad = Color(1, 0.419608, 0.419608, 1)
+extra = {
+"widget_background": Color(0.14902, 0.101961, 0.0941176, 0.94)
+}
+corner_radius = 12
+border_width = 1
+font_size = 20

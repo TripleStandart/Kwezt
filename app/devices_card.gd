@@ -3,9 +3,10 @@ extends VBoxContainer
 ## sync on its own, and see sync status. Talks to the Rust core through an object with
 ## core / coreAsync / coreResult: the KweztNative plugin on Android, core_bridge.gd on a computer.
 
-const GOLD := Color("f2b84b")
-const TEXT := Color("ece8f5")
-const MUTED := Color("9a94ad")
+const KTheme := preload("res://ui/kwezt_theme.gd")
+var GOLD: Color = KTheme.GOLD
+var TEXT: Color = KTheme.TEXT
+var MUTED: Color = KTheme.MUTED
 
 var native: Object = null
 var ui: Node = null   # main.gd, for its label/button helpers and colours

@@ -34,8 +34,8 @@ func _run() -> void:
 	for i in main.TABS.size():
 		main._show_tab(i)
 		await process_frame
-	main._focus_start(false)
-	main._focus_stop()
+	main.pomodoro.start_focus()
+	main.pomodoro.stop()
 	if failures.is_empty():
 		print("Tasks test passed.")
 		quit(0)

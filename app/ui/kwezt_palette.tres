@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="ThemePalette" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://addons/theme_palette/theme_palette.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+display_name = "Kwezt Night"
+background = Color(0.0862745, 0.0784314, 0.121569, 1)
+surface = Color(0.133333, 0.121569, 0.180392, 1)
+raised = Color(0.172549, 0.156863, 0.25098, 1)
+raised_hover = Color(0.215686, 0.196078, 0.309804, 1)
+field = Color(0.105882, 0.0980392, 0.14902, 1)
+line = Color(0.227451, 0.207843, 0.313726, 1)
+accent = Color(0.94902, 0.721569, 0.294118, 1)
+text = Color(0.92549, 0.909804, 0.960784, 1)
+muted = Color(0.603922, 0.580392, 0.678431, 1)
+good = Color(0.482353, 0.847059, 0.560784, 1)
+bad = Color(1, 0.478431, 0.478431, 1)
+extra = {
+"day": Color(0.352941, 0.662745, 1, 1),
+"estimate": Color(0.309804, 0.819608, 0.772549, 1),
+"grade": Color(0.482353, 0.847059, 0.560784, 1),
+"priority": Color(1, 0.478431, 0.478431, 1),
+"project": Color(0.898039, 0.560784, 0.839216, 1),
+"remind": Color(1, 0.701961, 0.352941, 1),
+"repeat": Color(0.705882, 0.54902, 1, 1),
+"tag": Color(0.603922, 0.580392, 0.678431, 1),
+"time": Color(0.352941, 0.662745, 1, 1),
+"widget_background": Color(0.133333, 0.121569, 0.180392, 0.941176)
+}
+corner_radius = 12
+border_width = 1
+font_size = 20
