@@ -19,6 +19,23 @@ func _initialize() -> void:
 		f.append("banner queue: %s" % [s.queue])
 	if OverlayState.format_secs(3720) != "1 h 02 min" or OverlayState.format_secs(-61) != "-2 min":
 		f.append("format_secs")
+	var hex := '{"banners":[{"text":"Quest complete! Water plants  +20 Favor","kind":"done"}],"favor":120,"debt":5,"playtime_secs":0}'.to_utf8_buffer().hex_encode()
+	var s2 := OverlayState.new()
+	if not s2.apply_show(hex) or s2.queue.size() != 1 or s2.favor != 120 or s2.debt != 5:
+		f.append("apply_show")
+	if s2.apply_show("zz"):
+		f.append("apply_show accepted garbage")
+	var sp := OverlayState.split_banner("Quest complete! Water plants  +20 Favor")
+	if sp["headline"] != "QUEST COMPLETE" or sp["title"] != "Water plants" or sp["amount"] != 20 or sp["unit"] != "Favor":
+		f.append("split_banner done: %s" % [sp])
+	sp = OverlayState.split_banner("Bane! Missed Taxes  +12 Debt")
+	if sp["headline"] != "BANE" or sp["title"] != "Missed Taxes" or sp["amount"] != 12:
+		f.append("split_banner bane: %s" % [sp])
+	sp = OverlayState.split_banner("Missed: Walk (no Debt, untagged)")
+	if sp["headline"] != "MISSED" or sp["amount"] != 0:
+		f.append("split_banner missed: %s" % [sp])
+	if OverlayState.split_banner("Kwezt overlay is on")["title"] != "Kwezt overlay is on":
+		f.append("split_banner plain")
 	if f.is_empty():
 		print("Overlay state test passed.")
 		quit(0)
