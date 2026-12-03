@@ -41,6 +41,41 @@ object KweztSchedule {
         tmp.renameTo(File(context.filesDir, FILE))
         reschedule(context)
         KweztWidgets.refreshAll(context)
+        // Phone calendar writes can take a moment; never on the caller's thread.
+        if (PhoneCalendar.writeEnabled(context)) Thread { PhoneCalendar.mirror(context) }.start()
+    }
+
+    /** Can reminders arrive on time? {"notifications":bool,"exact":bool,"next":{title,fire_ms}|null} */
+    fun status(context: Context): JSONObject {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val notifications = nm.areNotificationsEnabled() && (Build.VERSION.SDK_INT < 33 ||
+            context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED)
+        val exact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
+        val now = System.currentTimeMillis()
+        var next: JSONObject? = null
+        val list = read(context)?.optJSONArray("reminders")
+        if (list != null) {
+            for (i in 0 until list.length()) {
+                val r = list.getJSONObject(i)
+                if (r.optLong("fire_ms") > now && (next == null || r.optLong("fire_ms") < next.optLong("fire_ms"))) next = r
+            }
+        }
+        return JSONObject().apply {
+            put("notifications", notifications)
+            put("exact", exact)
+            put("next", next ?: JSONObject.NULL)
+        }
+    }
+
+    /** A test reminder in [seconds] seconds, sent the same way as real ones. */
+    fun test(context: Context, seconds: Int) {
+        ensureChannel(context)
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val at = System.currentTimeMillis() + seconds.coerceIn(1, 3600) * 1000L
+        val pi = pending(context, "kwezt-test", "Kwezt test reminder", "Reminders work. Real ones look like this.")
+        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
     }
 
     /** Cancels the alarms set last time and sets one for every future reminder in the file. */

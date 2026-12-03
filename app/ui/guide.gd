@@ -12,6 +12,7 @@ Prefer buttons? Tap [b]⋯[/b] next to Add (or ✎ on any task). The editor has 
 [color=#5aa9ff]@+3d[/color]  in 3 days, [color=#5aa9ff]@+2w[/color] in 2 weeks, [color=#5aa9ff]@+1m[/color] in a month
 Kwezt days start at 4 AM, so 1 AM still counts as yesterday."""],
 	["Time: @ with a clock", """[color=#5aa9ff]@14:00[/color]  [color=#5aa9ff]@9:30[/color]  24-hour clock. A time without a day means today.
+In the editor, tap [b]Set a time[/b]: type the hour and minutes, or drag the boxes up and down.
 Example: [b]Dentist @fri @14:00[/b]"""],
 	["Repeat: *", """[color=#b48cff]*daily[/color]  [color=#b48cff]*weekdays[/color] (Mon to Fri)  [color=#b48cff]*weekly[/color]  [color=#b48cff]*monthly[/color]  [color=#b48cff]*yearly[/color]
 [color=#b48cff]*2d[/color] every 2 days, [color=#b48cff]*3w[/color] every 3 weeks
@@ -19,20 +20,24 @@ Example: [b]Dentist @fri @14:00[/b]"""],
 [color=#b48cff]*after-weekly[/color]  a week after you last finished it
 Example: [b]Bins out @mon *weekly[/b]"""],
 	["Reminder: ^", """[color=#ffb35a]^0[/color] at the time, [color=#ffb35a]^15m[/color] 15 minutes before, [color=#ffb35a]^1h[/color] an hour before, [color=#ffb35a]^1d[/color] a day before.
-Without a time the reminder counts from 9:00. On the phone it is a notification, also when Kwezt is closed."""],
+Without a time the reminder counts from 9:00. On the phone it is a notification, also when Kwezt is closed. On a computer it shows while Kwezt is open, and also when it is closed once you tick that under [b]More > Reminders[/b]. That card also sends a test."""],
 	["Difficulty: #", """[color=#7bd88f]#trivial[/color]  [color=#7bd88f]#easy[/color]  [color=#7bd88f]#medium[/color]  [color=#7bd88f]#hard[/color]  [color=#7bd88f]#epic[/color]
 Harder pays more Favor, and a missed graded task adds Debt. No difficulty = easy, and it never costs Debt. Any other #word is a tag."""],
 	["Importance and length: ! and ~", """[color=#ff7a7a]!1[/color] urgent, [color=#ff7a7a]!2[/color] important, !3 normal, !4 low. Urgent and important tasks go to the top and pay a bit more.
 [color=#4fd1c5]~30m[/color]  [color=#4fd1c5]~2h[/color]  how long it takes; longer tasks pay more.
 [color=#e58fd6]+Home[/color]  a project."""],
+	["Tags, projects and views", """[color=#9a94ad]#garden[/color]  any # word that is not a difficulty is a tag. A task can have many.
+[color=#e58fd6]+Home[/color]  one project per task. The editor (✎) has both under "Tags and project".
+On [b]Tasks[/b], tap a tag chip to see only those tasks. Tap [b]＋ View[/b] to save your own view: pick tags, projects, difficulty, importance, dates or habits, then how to sort and group. Views sync to your other devices."""],
 	["Habits", """A habit is a task that repeats and counts your streak. Open [b]Habits[/b] and tap [b]New habit[/b], or tick "Track as a habit" in the editor. Give it a time and a reminder (for example 07:30, at the time) and your phone reminds you every day.
-The streak grows by one each time you finish it on its day, and a missed day starts it again."""],
+The streak grows by one each time you finish it on its day, and a missed day starts it again.
+[color=#f2b84b]Streak bonus:[/color] from day 8 of a streak, each day pays 2 % more Favor, up to +50 % at day 32."""],
 	["Favor and Debt", """Finishing a task earns [color=#f2b84b]Favor[/color]: 10 × difficulty × length × importance. A graded task still open when its day ends adds Debt the next day. Finishing it late pays half and gives the Debt back.
 Spend Favor on rewards and game time; too much Debt locks games until you catch up."""],
 	["Screens and widgets", """[b]Today[/b]: overdue first, then today (your phone calendar too, when switched on), then important.
 [b]Calendar[/b]: week or month. [b]Tasks[/b]: everything open. [b]Focus[/b]: a 25/5 timer.
-[b]More[/b]: phone calendar, widget colours and corners, your devices, start-up times.
-Home-screen widgets (long-press the home screen, Widgets, Kwezt): quick capture, today, up next, week, month, inbox."""],
+[b]More[/b]: reminders, which tabs to show, phone calendar (show its events, or put your tasks into it), widget look, your devices, start-up times.
+Home-screen widgets (long-press the home screen, Widgets, Kwezt): quick capture, today, up next, week, month, inbox and habits (tap a habit there to tick it off)."""],
 ]
 
 

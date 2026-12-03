@@ -28,6 +28,9 @@ pub struct KweztCore {
     dir: Option<PathBuf>,
     device: String,
     tables: Tables,
+    /// The parsed ledger, reused while the file is unchanged (size and modified time). Most
+    /// screens call several methods in a row; parsing once instead of each time keeps them fast.
+    cache: std::cell::RefCell<Option<(u64, std::time::SystemTime, std::rc::Rc<Vec<Event>>)>>,
 }
 
 fn kwezt_today() -> NaiveDate {
@@ -60,6 +63,23 @@ fn err(msg: impl std::fmt::Display) -> GString {
 }
 
 impl KweztCore {
+    /// Every event, parsed once per change of the ledger file.
+    fn events(&self, ledger: &Ledger) -> Result<std::rc::Rc<Vec<Event>>, String> {
+        let meta = std::fs::metadata(&ledger.path).ok();
+        let stamp = meta.as_ref().map(|m| (m.len(), m.modified().unwrap_or(std::time::UNIX_EPOCH)));
+        if let (Some((len, at)), Some((clen, cat, ev))) = (stamp, self.cache.borrow().as_ref()) {
+            if len == *clen && at == *cat {
+                return Ok(ev.clone());
+            }
+        }
+        let ev = std::rc::Rc::new(ledger.events().map_err(|e| e.to_string())?);
+        if let Some((len, at)) = stamp {
+            // The ledger only ever grows (appends), so a change always changes the size.
+            *self.cache.borrow_mut() = Some((len, at, ev.clone()));
+        }
+        Ok(ev)
+    }
+
     fn ledger(&self) -> Result<Ledger, String> {
         let dir = self.dir.as_ref().ok_or("call open() first")?;
         Ok(Ledger::new(dir.join("events.jsonl")))
@@ -68,7 +88,7 @@ impl KweztCore {
     /// Records misses for days that passed, then returns the current task list.
     fn load(&self) -> Result<(Ledger, Vec<Task>), String> {
         let ledger = self.ledger()?;
-        let events = ledger.events().map_err(|e| e.to_string())?;
+        let events = self.events(&ledger)?;
         let list = items::tasks(&events);
         let misses = items::settle(&list, &events, &self.device, kwezt_today(), now_ms(), local_day_of, &self.tables);
         if misses.is_empty() {
@@ -77,7 +97,7 @@ impl KweztCore {
         for e in &misses {
             ledger.append(e).map_err(|e| e.to_string())?;
         }
-        let list = items::tasks(&ledger.events().map_err(|e| e.to_string())?);
+        let list = items::tasks(&self.events(&ledger)?);
         Ok((ledger, list))
     }
 
@@ -109,6 +129,7 @@ impl KweztCore {
             "habit": t.habit,
             "streak": t.streak(today).0,
             "best_streak": t.streak(today).1,
+            "streak_bonus_pct": ((items::streak_bonus(t, today) - 1.0) * 100.0).round() as i64,
             "done_today": t.occurrences(today, today).iter().any(|(k, _)| t.done.contains_key(k)),
             "repeat_text": t.repeat.as_ref().map(items::describe_repeat),
             "repeat_word": t.repeat.as_ref().map(repeat_word),
@@ -208,6 +229,128 @@ impl KweztCore {
         GString::from(r.as_str())
     }
 
+    // ------------------------------------------------------------ synced settings and views
+
+    /// A synced setting as JSON text ("" when never set). Settings travel with sync like tasks.
+    #[func]
+    fn setting(&self, name: GString) -> GString {
+        let Ok(ledger) = self.ledger() else { return GString::new() };
+        let events = self.events(&ledger).unwrap_or_default();
+        match kwezt_core::views::settings(&events).get(&name.to_string()) {
+            Some(v) if !v.is_null() => GString::from(&v.to_string()),
+            _ => GString::new(),
+        }
+    }
+
+    /// Saves a synced setting (`json` = any JSON; "null" removes it). Returns {"ok":true}.
+    #[func]
+    fn set_setting(&self, name: GString, json_text: GString) -> GString {
+        let run = || -> Result<GString, String> {
+            let v: Value = serde_json::from_str(&json_text.to_string()).map_err(|e| e.to_string())?;
+            let ledger = self.ledger()?;
+            ledger.append(&kwezt_core::views::setting_event(&self.device, &name.to_string(), v)).map_err(|e| e.to_string())?;
+            Ok(ok(json!({})))
+        };
+        run().unwrap_or_else(err)
+    }
+
+    /// The saved views (or the starting ones): {"ok":true,"views":[{name, tags, sort, group, ...}]}.
+    #[func]
+    fn views(&self) -> GString {
+        let saved = self.setting(GString::from("views")).to_string();
+        let list: Vec<kwezt_core::views::ViewSpec> = serde_json::from_str(&saved).unwrap_or_else(|_| kwezt_core::views::default_views());
+        ok(json!({ "views": list }))
+    }
+
+    /// Applies a view (JSON of a ViewSpec): {"ok":true,"groups":[{"name":"Home","tasks":[task...]}],"count":N}.
+    #[func]
+    fn view(&self, spec_json: GString) -> GString {
+        let run = || -> Result<GString, String> {
+            let spec: kwezt_core::views::ViewSpec = serde_json::from_str(&spec_json.to_string()).map_err(|e| e.to_string())?;
+            let (_, list) = self.load()?;
+            let today = kwezt_today();
+            let worth = |t: &Task| grade(&t.to_item(), Outcome::Done, &self.tables).map(|g| g.favor).unwrap_or(0);
+            let groups = kwezt_core::views::apply(&list, &spec, today, &worth);
+            let count: usize = groups.iter().map(|g| g.tasks.len()).sum();
+            let out: Vec<Value> = groups.iter().map(|g| json!({ "name": g.name, "tasks": g.tasks.iter().map(|t| self.task_json(t, today)).collect::<Vec<_>>() })).collect();
+            Ok(ok(json!({ "groups": out, "count": count })))
+        };
+        run().unwrap_or_else(err)
+    }
+
+    /// Tags and projects on open tasks: {"ok":true,"tags":[["home",3]],"projects":[["Work",2]]}.
+    #[func]
+    fn tags(&self) -> GString {
+        let run = || -> Result<GString, String> {
+            let (_, list) = self.load()?;
+            let (tags, projects) = kwezt_core::views::tags_and_projects(&list);
+            Ok(ok(json!({ "tags": tags, "projects": projects })))
+        };
+        run().unwrap_or_else(err)
+    }
+
+    // ------------------------------------------------------------ reminders on a computer
+
+    /// Shows reminders that are due now and not shown yet on this device. `notify_os`: also as
+    /// a desktop notification. Returns {"ok":true,"fired":[{"title":..,"body":..,"task_id":..}]}.
+    #[func]
+    fn remind_tick(&self, notify_os: bool) -> GString {
+        let run = || -> Result<GString, String> {
+            let dir = self.dir.clone().ok_or("call open() first")?;
+            let (_, list) = self.load()?;
+            let fired: Vec<Value> = kwezt_core::reminders::fire_due(&list, &dir, notify_os)
+                .into_iter()
+                .map(|(r, body)| json!({ "title": r.title, "body": body, "task_id": r.task_id }))
+                .collect();
+            Ok(ok(json!({ "fired": fired })))
+        };
+        run().unwrap_or_else(err)
+    }
+
+    /// {"ok":true,"installed":bool,"running":bool,"next":{"title":..,"at":"Thu 03 Dec 18:00"}|null}
+    #[func]
+    fn remind_status(&self) -> GString {
+        let run = || -> Result<GString, String> {
+            let dir = self.dir.clone().ok_or("call open() first")?;
+            let (_, list) = self.load()?;
+            let next = items::next_reminder(&list, Local::now().naive_local())
+                .map(|r| json!({ "title": r.title, "at": r.fire_at.format("%a %d %b %H:%M").to_string() }));
+            Ok(ok(json!({
+                "installed": kwezt_core::reminders::installed(),
+                "running": kwezt_core::reminders::watcher_pid(&dir).is_some(),
+                "next": next,
+            })))
+        };
+        run().unwrap_or_else(err)
+    }
+
+    /// Turns reminders while the app is closed on or off. `exe`: the `kwezt` command that ships
+    /// next to the app. Returns {"ok":true} or {"ok":false,"error":...}.
+    #[func]
+    fn remind_background(&self, on: bool, exe: GString) -> GString {
+        let run = || -> Result<GString, String> {
+            let dir = self.dir.clone().ok_or("call open() first")?;
+            if on {
+                let exe = PathBuf::from(exe.to_string());
+                if !exe.exists() {
+                    return Err(format!("the kwezt command is missing next to the app ({})", exe.display()));
+                }
+                kwezt_core::reminders::install(&exe, Some(&dir))?;
+                kwezt_core::reminders::notify("Kwezt reminders are on", "Reminders now arrive here, also when Kwezt is closed.");
+            } else {
+                kwezt_core::reminders::uninstall(&dir);
+            }
+            Ok(ok(json!({})))
+        };
+        run().unwrap_or_else(err)
+    }
+
+    /// Shows a desktop notification now (for "Send a test reminder"). Returns {"ok":true,"shown":bool}.
+    #[func]
+    fn notify(&self, title: GString, body: GString) -> GString {
+        ok(json!({ "shown": kwezt_core::reminders::notify(&title.to_string(), &body.to_string()) }))
+    }
+
     /// Today's Kwezt day, `YYYY-MM-DD` (days start at 04:00).
     #[func]
     fn today(&self) -> GString {
@@ -275,16 +418,37 @@ impl KweztCore {
                             f.insert("repeat".into(), serde_json::to_value(r).map_err(|e| e.to_string())?);
                         }
                     },
-                    "grade" => {
-                        let mut tags: Vec<String> = existing.map(|t| t.tags.clone()).unwrap_or_default();
-                        tags.retain(|t| !items::GRADE_WORDS.contains(&t.as_str()));
-                        if let Some(g) = val.as_str().filter(|g| items::GRADE_WORDS.contains(g)) {
-                            tags.insert(0, g.to_string());
-                        }
-                        f.insert("tags".into(), json!(tags));
+                    "project" => {
+                        let p = val.as_str().map(|p| p.trim().trim_start_matches('+').to_string()).filter(|p| !p.is_empty());
+                        f.insert("project".into(), p.map(Value::from).unwrap_or(Value::Null));
                     }
                     _ => {}
                 }
+            }
+            // Tags: the difficulty word stays first, then the person's own tags.
+            if v.contains_key("grade") || v.contains_key("tags") {
+                let old: Vec<String> = existing.map(|t| t.tags.clone()).unwrap_or_default();
+                let grade_word = match v.get("grade") {
+                    Some(g) => g.as_str().filter(|g| items::GRADE_WORDS.contains(g)).map(str::to_string),
+                    None => old.iter().find(|t| items::GRADE_WORDS.contains(&t.as_str())).cloned(),
+                };
+                let mut own: Vec<String> = match v.get("tags").and_then(Value::as_array) {
+                    Some(list) => list
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(|t| t.trim().trim_start_matches('#').to_lowercase())
+                        .filter(|t| !t.is_empty() && !t.contains(char::is_whitespace) && !items::GRADE_WORDS.contains(&t.as_str()))
+                        .collect(),
+                    None => old.iter().filter(|t| !items::GRADE_WORDS.contains(&t.as_str())).cloned().collect(),
+                };
+                own.dedup();
+                let mut tags: Vec<String> = grade_word.into_iter().collect();
+                for t in own {
+                    if !tags.contains(&t) {
+                        tags.push(t);
+                    }
+                }
+                f.insert("tags".into(), json!(tags));
             }
             if existing.is_none() && !f.contains_key("title") {
                 return Err("the task needs a name".into());
@@ -394,6 +558,8 @@ impl KweztCore {
             let (ledger, list) = self.load()?;
             let t = list.iter().find(|t| t.id == id.to_string()).ok_or("task not found")?;
             let was_late = t.missed.keys().any(|k| !t.done.contains_key(k));
+            let bonus = if was_late { 1.0 } else { items::streak_bonus(t, kwezt_today()) };
+            let streak = if t.habit { t.streak(kwezt_today()).0 + 1 } else { 0 };
             let events = items::finish(t, &self.device, now_ms(), kwezt_today(), &self.tables)?;
             self.append_all(&ledger, &events)?;
             let mut favor = 0;
@@ -405,7 +571,8 @@ impl KweztCore {
                     _ => {}
                 }
             }
-            Ok(ok(json!({ "title": t.title, "favor": favor, "late": was_late, "debt_cleared": cleared })))
+            let bonus_pct = ((bonus - 1.0) * 100.0).round() as i64;
+            Ok(ok(json!({ "title": t.title, "favor": favor, "late": was_late, "debt_cleared": cleared, "habit": t.habit, "streak": streak, "bonus_pct": bonus_pct })))
         };
         run().unwrap_or_else(err)
     }
@@ -467,7 +634,7 @@ impl KweztCore {
     fn balance(&self) -> GString {
         let run = || -> Result<GString, String> {
             let (ledger, _) = self.load()?;
-            let b = balance(&ledger.events().map_err(|e| e.to_string())?);
+            let b = balance(&self.events(&ledger)?);
             Ok(ok(json!({ "favor": b.favor, "debt": b.debt, "xp": b.xp, "done": b.done, "missed": b.missed })))
         };
         run().unwrap_or_else(err)
@@ -494,8 +661,7 @@ impl KweztCore {
     fn focus_minutes_today(&self) -> i64 {
         let Ok(ledger) = self.ledger() else { return 0 };
         let today = kwezt_today();
-        ledger
-            .events()
+        self.events(&ledger)
             .unwrap_or_default()
             .iter()
             .filter_map(|e| match &e.kind {
@@ -550,6 +716,26 @@ pub fn schedule_value(list: &[Task], days: i64) -> Value {
         let when = if r.minutes_before == 0 { "Due now".to_string() } else { format!("Due {}", r.due.format("%a %H:%M")) };
         reminders.push(json!({ "key": r.key, "fire_ms": fire_ms, "title": r.title, "body": when }));
     }
+    // Dated tasks of the next 8 weeks, for "Put my tasks in the phone calendar".
+    let calendar: Vec<Value> = kwezt_core::views::calendar_items(list, today - Duration::days(7), today + Duration::days(56))
+        .into_iter()
+        .map(|c| json!({ "key": c.key, "title": c.title, "day": c.day.to_string(), "time": c.time.map(|t| t.format("%H:%M").to_string()), "minutes": c.minutes, "done": c.done }))
+        .collect();
+    // Habits for the habits widget: today's state and streak, in time order.
+    let mut habit_list: Vec<&Task> = list.iter().filter(|t| t.habit && !t.deleted && !t.is_finished()).collect();
+    habit_list.sort_by(|a, b| a.due_time.is_none().cmp(&b.due_time.is_none()).then(a.due_time.cmp(&b.due_time)).then(a.title.cmp(&b.title)));
+    let habits: Vec<Value> = habit_list
+        .iter()
+        .map(|t| {
+            let due = t.occurrences(today, today);
+            let (streak, best) = t.streak(today);
+            json!({
+                "id": t.id, "title": t.title, "time": t.due_time.map(|x| x.format("%H:%M").to_string()),
+                "due_today": !due.is_empty(), "done_today": due.iter().any(|(k, _)| t.done.contains_key(k)),
+                "streak": streak, "best": best,
+            })
+        })
+        .collect();
     // What to do now, most urgent first (for the "Up next" widget).
     let focus: Vec<Value> = items::focus(&list, today).into_iter().take(20).map(|f| focus_json(&f)).collect();
     // Open tasks per day of this month (for the month widget).
@@ -562,7 +748,7 @@ pub fn schedule_value(list: &[Task], days: i64) -> Value {
         counts.insert(k, n.into());
     }
     json!({
-        "generated_ms": now_ms(), "today": today.to_string(), "days": out_days, "reminders": reminders,
+        "generated_ms": now_ms(), "today": today.to_string(), "days": out_days, "reminders": reminders, "calendar_items": calendar, "habits": habits,
         "focus": focus, "month": { "first": first.to_string(), "last": month_end.to_string(), "open": counts },
     })
 }

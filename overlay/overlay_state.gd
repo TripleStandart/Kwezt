@@ -3,7 +3,7 @@ extends RefCounted
 ## Pure logic of the overlay (tested headless): reads the JSON lines `kwezt-games watch --feed`
 ## prints and keeps what the window shows.
 
-const BANNER_SECONDS := 4.0
+const BANNER_SECONDS := 3.5
 const COLORS := {
 	"done": Color(0.95, 0.72, 0.29),
 	"bonus": Color(0.55, 0.8, 0.98),
@@ -66,3 +66,38 @@ static func format_secs(s: int) -> String:
 
 static func color_for(kind: String) -> Color:
 	return COLORS.get(kind, COLORS["info"])
+
+
+## Reads the `--show <hex>` argument kwezt-games passes: hex of a JSON object
+## {banners: [{text, kind}], favor, debt, playtime_secs}. Returns false if it is not valid.
+func apply_show(hex: String) -> bool:
+	if hex.is_empty() or hex.length() % 2 != 0 or not hex.is_valid_hex_number():
+		return false
+	var json := JSON.new()
+	if json.parse(hex.hex_decode().get_string_from_utf8()) != OK or typeof(json.data) != TYPE_DICTIONARY:
+		return false
+	var v: Dictionary = json.data
+	favor = int(v.get("favor", 0))
+	debt = int(v.get("debt", 0))
+	playtime_secs = int(v.get("playtime_secs", 0))
+	for b in v.get("banners", []):
+		if typeof(b) == TYPE_DICTIONARY:
+			queue.append({"text": str(b.get("text", "")), "kind": str(b.get("kind", "info"))})
+	return not queue.is_empty()
+
+
+## Splits a banner text into what the window shows big and small:
+## "Quest complete! Water plants  +20 Favor" -> {headline: "QUEST COMPLETE", title: "Water plants",
+## amount: 20, unit: "Favor"}. amount is 0 when the text names none.
+static func split_banner(text: String) -> Dictionary:
+	var out := {"headline": "", "title": text.strip_edges(), "amount": 0, "unit": ""}
+	var re := RegEx.create_from_string("^(Quest complete!|Bonus!|Bane!|Missed:)\\s*(.*?)(?:\\s+\\+(\\d+) (Favor|Debt))?$")
+	var m := re.search(text.strip_edges())
+	if m == null:
+		return out
+	out["headline"] = m.get_string(1).trim_suffix("!").trim_suffix(":").to_upper()
+	out["title"] = m.get_string(2).strip_edges()
+	if m.get_string(3) != "":
+		out["amount"] = int(m.get_string(3))
+		out["unit"] = m.get_string(4)
+	return out

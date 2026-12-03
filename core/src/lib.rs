@@ -28,7 +28,13 @@ pub mod lan;
 pub mod ledger;
 pub mod profile;
 pub mod retroarch;
+/// Valve KeyValues text files (Steam config), used by the Steam launch gate.
+pub mod vdf;
+/// Gate Steam games by editing their Launch Options (Steam closed).
+pub mod steam_gate;
 pub mod http;
 pub mod items;
 pub mod sp;
 pub mod sync;
+pub mod reminders;
+pub mod views;

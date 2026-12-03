@@ -20,6 +20,7 @@ const TABS := ["Today", "Calendar", "Tasks", "Habits", "Focus", "More"]
 const KTheme := preload("res://ui/kwezt_theme.gd")
 const TaskEditor := preload("res://ui/task_editor.gd")
 const Guide := preload("res://ui/guide.gd")
+const ViewEditor := preload("res://ui/view_editor.gd")
 const ADD_HINT := "Add a task: Dentist @fri @14:00 ^1h #medium"
 const WEEKDAY_NAMES := ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 const MONTH_NAMES := ["January", "February", "March", "April", "May", "June", "July",
@@ -64,6 +65,14 @@ var focus_task_id := ""
 var cal_status := {}
 var governor: IdleGovernor        # keeps CPU use near zero while nobody touches the app
 
+# Tasks tab: which saved view is open (-1 = all tasks) and a quick tag filter.
+var view_sel := -1
+var tag_filter := ""
+# Tabs the person switched off under More > Screens (names from TABS; More always stays).
+var hidden_tabs: Array = []
+var remind_timer: Timer
+var first_frame_done := false   # the start screen is drawn; slower background work may run
+
 
 func _ready() -> void:
 	get_tree().quit_on_go_back = false
@@ -79,7 +88,9 @@ func _ready() -> void:
 		native = Engine.get_singleton("KweztNative")
 	_open_core()
 	_build_ui()
-	_show_tab(0)
+	_load_hidden_tabs()
+	_show_tab(_first_visible_tab())
+	_start_desktop_reminders()
 	# Events from another device: refresh what is on screen (cheap check every 3 s).
 	var t := Timer.new()
 	t.wait_time = 3.0
@@ -89,6 +100,10 @@ func _ready() -> void:
 	# Wait until the first frame of this screen has really been drawn, then stop the clock.
 	await RenderingServer.frame_post_draw
 	_record_startup()
+	# Only now hand the week and reminders to the phone (alarms, widgets, phone calendar):
+	# it is not needed for the first screen, so it no longer delays it.
+	first_frame_done = true
+	_push_schedule()
 
 
 func _notification(what: int) -> void:
@@ -263,6 +278,134 @@ func _show_tab(i: int) -> void:
 	_refresh()
 
 
+## Tabs the person switched off (synced setting "tabs": {"hidden": ["Focus", ...]}).
+func _load_hidden_tabs() -> void:
+	hidden_tabs = []
+	if core != null and core.has_method("setting"):
+		var text := str(core.setting("tabs"))
+		var v = JSON.parse_string(text) if not text.is_empty() else null
+		if v is Dictionary:
+			hidden_tabs = v.get("hidden", []).filter(func(n): return n != "More")
+	for i in tab_bar.get_child_count():
+		(tab_bar.get_child(i) as Control).visible = not TABS[i] in hidden_tabs
+
+
+func _first_visible_tab() -> int:
+	for i in TABS.size():
+		if not TABS[i] in hidden_tabs:
+			return i
+	return TABS.size() - 1
+
+
+func _set_tab_shown(name: String, shown: bool) -> void:
+	if shown:
+		hidden_tabs.erase(name)
+	elif not name in hidden_tabs:
+		hidden_tabs.append(name)
+	core.set_setting("tabs", JSON.stringify({"hidden": hidden_tabs}))
+	_load_hidden_tabs()
+
+
+## Desktop: show reminders while the app is open (every 20 s, almost no CPU). When the
+## background helper is on, it shows them instead, so they never pop up twice.
+func _start_desktop_reminders() -> void:
+	if OS.get_name() == "Android" or core == null or not core.has_method("remind_tick"):
+		return
+	remind_timer = Timer.new()
+	remind_timer.wait_time = 20.0
+	remind_timer.timeout.connect(_desktop_reminder_tick)
+	add_child(remind_timer)
+	remind_timer.start()
+	_desktop_reminder_tick.call_deferred()
+
+
+func _desktop_reminder_tick() -> void:
+	if bool(_call(core.remind_status()).get("running", false)):
+		return
+	for f in _call(core.remind_tick(true)).get("fired", []):
+		_flash("⏰ %s  (%s)" % [f.get("title", ""), f.get("body", "")], GOLD)
+
+
+## The kwezt command that ships next to the app (runs reminders while the app is closed).
+func _kwezt_command() -> String:
+	var dir := OS.get_executable_path().get_base_dir()
+	return dir.path_join("kwezt-cli.exe" if OS.get_name() == "Windows" else "kwezt-cli")
+
+
+func _build_reminders_card() -> void:
+	var c := _card("Reminders", "Check that reminders can reach you, and send yourself a test.")
+	if _native_has("reminderStatus"):
+		var st := _call(native.reminderStatus())
+		var good: bool = st.get("notifications", false) and st.get("exact", false)
+		if not st.get("notifications", false):
+			c.add_child(_label("Notifications are off for Kwezt, so reminders can't appear.", BAD, 16))
+		elif not st.get("exact", false):
+			c.add_child(_label("\"Alarms and reminders\" is off for Kwezt, so Android may deliver reminders late.", BAD, 16))
+		else:
+			c.add_child(_label("Reminders are on and arrive on time, also when Kwezt is closed.", GOOD, 16))
+		var nxt = st.get("next")
+		if nxt is Dictionary:
+			var dt := Time.get_datetime_dict_from_unix_time(int(float(nxt.get("fire_ms", 0)) / 1000.0) + _tz_offset_s())
+			c.add_child(_label("Next: %s, %d.%d. at %02d:%02d" % [nxt.get("title", ""), dt["day"], dt["month"], dt["hour"], dt["minute"]], MUTED, 15))
+		var row := HFlowContainer.new()
+		row.add_theme_constant_override("h_separation", 8)
+		row.add_theme_constant_override("v_separation", 8)
+		c.add_child(row)
+		if not good:
+			row.add_child(_button("Fix it", "Opens the Android setting that keeps reminders from arriving.", func(): native.fixReminders()))
+		row.add_child(_button("Send a test in 10 s", "A test notification in 10 seconds, sent the same way as real reminders. You can close Kwezt meanwhile.", func():
+			native.testReminder(10)
+			_flash("Test reminder in 10 seconds", GOOD)))
+		return
+	if core == null or not core.has_method("remind_status"):
+		c.add_child(_label("Reminders need the Kwezt core.", MUTED, 15))
+		return
+	var rs := _call(core.remind_status())
+	var nxt2 = rs.get("next")
+	if nxt2 is Dictionary:
+		c.add_child(_label("Next: %s, %s" % [nxt2.get("title", ""), nxt2.get("at", "")], MUTED, 15))
+	var bg := CheckBox.new()
+	bg.text = "Also when Kwezt is closed (starts with the computer)"
+	bg.button_pressed = rs.get("installed", false)
+	bg.tooltip_text = "A tiny helper (kwezt-cli, next to the app) checks every 20 seconds and shows reminders as desktop notifications."
+	bg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bg.toggled.connect(func(on):
+		var r := _call(core.remind_background(on, _kwezt_command()))
+		if r.get("ok", false):
+			_flash("Reminders also when Kwezt is closed: " + ("on" if on else "off"), GOOD)
+		else:
+			_flash(str(r.get("error", "could not change it")), BAD)
+		_refresh())
+	c.add_child(bg)
+	c.add_child(_label("While Kwezt is open, reminders appear here and as desktop notifications.", MUTED, 15))
+	c.add_child(_button("Send a test now", "Shows a desktop notification right away.", func():
+		var r := _call(core.notify("Kwezt test reminder", "Reminders work. Real ones look like this."))
+		_flash("Test sent" if r.get("shown", false) else "No desktop notification: on Linux install libnotify-bin (notify-send).", GOOD if r.get("shown", false) else BAD)))
+
+
+func _tz_offset_s() -> int:
+	return int(Time.get_time_zone_from_system().get("bias", 0)) * 60
+
+
+func _build_screens_card() -> void:
+	var c := _card("Screens", "Switch off the tabs you don't use. More always stays. Syncs to your other devices.")
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 12)
+	flow.add_theme_constant_override("v_separation", 4)
+	c.add_child(flow)
+	for name in TABS:
+		if name == "More":
+			continue
+		var n: String = name
+		var cb := CheckBox.new()
+		cb.text = n
+		cb.button_pressed = not n in hidden_tabs
+		cb.tooltip_text = "Show the %s tab." % n
+		cb.toggled.connect(func(on): _set_tab_shown(n, on))
+		flow.add_child(cb)
+	c.add_child(_label("Your own views (filters, sorting, groups) are on the Tasks tab: tap ＋ View.", MUTED, 15))
+
+
 func _refresh() -> void:
 	for child in content.get_children():
 		child.queue_free()
@@ -326,6 +469,8 @@ func _native_has(method: String) -> bool:
 ## Android: hand the next week and upcoming reminders to the native side, so reminders and
 ## the agenda widget keep working while the app is closed.
 func _push_schedule() -> void:
+	if not first_frame_done:
+		return
 	if native == null or core == null or not _native_has("updateSchedule"):
 		return
 	var json: String = core.schedule(7)
@@ -379,6 +524,10 @@ func _finish(id: String) -> void:
 	var text := "Quest complete!  +%d Favor" % int(r.get("favor", 0))
 	if r.get("late", false):
 		text = "Done late  +%d Favor, Debt back" % int(r.get("favor", 0))
+	elif r.get("habit", false) and int(r.get("streak", 0)) > 1:
+		text = "🔥 %d-day streak!  +%d Favor" % [int(r["streak"]), int(r.get("favor", 0))]
+		if int(r.get("bonus_pct", 0)) > 0:
+			text += "  (streak bonus +%d %%)" % int(r["bonus_pct"])
 	_celebrate(text)
 	_refresh()
 
@@ -558,7 +707,14 @@ func _build_habits() -> void:
 		col.add_child(_label(" · ".join(bits), MUTED, 15))
 		var streak := int(h.get("streak", 0))
 		var best := int(h.get("best_streak", 0))
-		var sl := _label("Streak %d%s" % [streak, "  (best %d)" % best if best > streak else ""], GOLD if streak > 0 else MUTED, 15)
+		var bonus := int(h.get("streak_bonus_pct", 0))
+		var stext := "Streak %d%s" % [streak, "  (best %d)" % best if best > streak else ""]
+		if bonus > 0 and not done:
+			stext += "  · today pays +%d %%" % bonus
+		elif streak > 0 and streak < 7 and not done:
+			stext += "  · bonus from day 8"
+		var sl := _label(stext, GOLD if streak > 0 else MUTED, 15)
+		sl.tooltip_text = "Keep the streak going: from day 8 each day pays 2 % more, up to +50 %."
 		col.add_child(sl)
 		var edit := _button("✎", "Change or delete this habit.", _edit.bind(h))
 		edit.custom_minimum_size = Vector2(48, 48)
@@ -839,14 +995,60 @@ func _build_month() -> void:
 
 
 func _build_tasks() -> void:
+	var views: Array = _views()
+	if view_sel >= views.size():
+		view_sel = -1
+	# Views bar: all tasks, each saved view, and a button for a new one.
+	var bar := HFlowContainer.new()
+	bar.add_theme_constant_override("h_separation", 6)
+	bar.add_theme_constant_override("v_separation", 6)
+	content.add_child(bar)
+	_view_chip(bar, "All tasks", view_sel == -1, "Every open task, with or without a date.", func(): view_sel = -1)
+	for i in views.size():
+		var idx := i
+		_view_chip(bar, str(views[i].get("name", "View")), view_sel == i, "Your view. Tap again to change it.", func():
+			if view_sel == idx:
+				_open_view_editor(views, idx)
+			else:
+				view_sel = idx)
+	var add := _button("＋ View", "Make your own view: filter by tags, project, difficulty, importance or date, then sort and group.", func(): _open_view_editor(views, -1))
+	add.custom_minimum_size = Vector2(0, 40)
+	add.add_theme_font_size_override("font_size", 16)
+	bar.add_child(add)
+
+	if view_sel >= 0:
+		var spec: Dictionary = views[view_sel].duplicate(true)
+		if not tag_filter.is_empty():
+			spec["tags"] = [tag_filter]
+		var r := _call(core.view(JSON.stringify(spec)))
+		var groups: Array = r.get("groups", [])
+		var tools := HBoxContainer.new()
+		tools.add_theme_constant_override("separation", 8)
+		content.add_child(tools)
+		var info := _label(_view_summary(views[view_sel]), MUTED, 15)
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tools.add_child(info)
+		tools.add_child(_button("Change view", "Change what this view shows, its order and groups.", _open_view_editor.bind(views, view_sel)))
+		if groups.is_empty():
+			_card("Nothing here right now", "No open task matches this view.")
+			return
+		for g in groups:
+			var c := _card(str(g.get("name", "")) if not str(g.get("name", "")).is_empty() else str(views[view_sel].get("name", "")), "")
+			for t in g.get("tasks", []):
+				_task_row(c, t, true)
+		return
+
+	_tag_bar()
 	var list := _tasks()
+	if not tag_filter.is_empty():
+		list = list.filter(func(t): return tag_filter in t.get("tags", []))
 	var dated := []
 	var undated := []
 	for t in list:
 		(dated if t.get("due_day") != null else undated).append(t)
 	dated.sort_custom(func(a, b): return str(a.get("next_day", "")) + str(a.get("due_time", "")) < str(b.get("next_day", "")) + str(b.get("due_time", "")))
 	if list.is_empty():
-		_card("No open tasks", "Add one above, e.g. \"Water plants @tomorrow #easy\".")
+		_card("No open tasks", "Add one above, e.g. \"Water plants @tomorrow #easy\"." if tag_filter.is_empty() else "No open task has #%s." % tag_filter)
 		return
 	if not dated.is_empty():
 		var c := _card("With a date", "")
@@ -858,6 +1060,80 @@ func _build_tasks() -> void:
 			_task_row(c2, t)
 
 
+## Tags in use, as chips: tap one to see only tasks with that tag.
+func _tag_bar() -> void:
+	var r := _call(core.tags()) if core.has_method("tags") else {}
+	var tags: Array = r.get("tags", [])
+	if tags.is_empty():
+		return
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 6)
+	flow.add_theme_constant_override("v_separation", 6)
+	content.add_child(flow)
+	var lbl := _label("Tags:", MUTED, 15)
+	lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	flow.add_child(lbl)
+	for pair in tags:
+		var tag := str(pair[0])
+		var b := _button("#%s  %d" % [tag, int(pair[1])], "Show only tasks tagged #%s. Tap again for all." % tag, func():
+			tag_filter = "" if tag_filter == tag else tag
+			_refresh())
+		b.toggle_mode = true
+		b.button_pressed = tag_filter == tag
+		b.custom_minimum_size = Vector2(0, 36)
+		b.add_theme_font_size_override("font_size", 15)
+		b.add_theme_color_override("font_color", KTheme.TOKEN_COLORS["tag"].lightened(0.3))
+		flow.add_child(b)
+
+
+func _view_chip(parent: Control, text: String, on: bool, tip: String, cb: Callable) -> void:
+	var b := _button(text, tip, func():
+		cb.call()
+		_refresh())
+	b.toggle_mode = true
+	b.button_pressed = on
+	b.custom_minimum_size = Vector2(0, 40)
+	b.add_theme_font_size_override("font_size", 16)
+	parent.add_child(b)
+
+
+func _views() -> Array:
+	if core == null or not core.has_method("views"):
+		return []
+	return _call(core.views()).get("views", [])
+
+
+func _view_summary(v: Dictionary) -> String:
+	var bits: Array[String] = []
+	if not (v.get("tags", []) as Array).is_empty():
+		bits.append("tags " + ", ".join(v["tags"].map(func(t): return "#" + str(t))))
+	if not (v.get("projects", []) as Array).is_empty():
+		bits.append("project " + ", ".join(v["projects"].map(func(p): return str(p) if str(p) != "" else "none")))
+	if not (v.get("grades", []) as Array).is_empty():
+		bits.append(", ".join(v["grades"]))
+	var when := {"overdue": "overdue", "today": "due today", "week": "this week", "dated": "with a date", "nodate": "no date"}
+	if when.has(str(v.get("when", ""))):
+		bits.append(when[str(v["when"])])
+	var sort := {"due": "by date", "priority": "by importance", "title": "by name", "newest": "newest first", "worth": "pays most first", "length": "shortest first"}
+	bits.append(sort.get(str(v.get("sort", "")), "most urgent first"))
+	var group := {"project": "project", "tag": "tag", "day": "day", "priority": "importance", "grade": "difficulty", "urgency": "urgency"}
+	if group.has(str(v.get("group", ""))):
+		bits.append("grouped by " + group[str(v["group"])])
+	return " · ".join(bits)
+
+
+func _open_view_editor(views: Array, at: int) -> void:
+	var ed: Control = ViewEditor.new()
+	ed.add_to_group("kwezt_overlay")
+	add_child(ed)
+	ed.open(core, views, at)
+	ed.saved.connect(func(msg, idx):
+		view_sel = idx
+		_flash(msg, GOOD)
+		_refresh())
+
+
 func _build_focus() -> void:
 	var screen: Control = preload("res://screens/focus_screen.tscn").instantiate()
 	content.add_child(screen)
@@ -867,6 +1143,9 @@ func _build_focus() -> void:
 func _build_stats() -> void:
 	var g := _card("Guide", "How days, times, repeats, reminders, habits, Favor and Debt work, with examples.")
 	g.add_child(_button("Open the guide", "Every marker and rule on one page.", _open_guide))
+	_build_reminders_card()
+	if core != null and core.has_method("set_setting"):
+		_build_screens_card()
 	if _native_has("calendarStatus"):
 		_build_calendar_settings()
 	var cd := _card("Your devices", "Your phone and computers on the same Wi-Fi keep each other up to date. Pair once with a code.")
@@ -990,7 +1269,7 @@ func _event_row(parent: Control, ev: Dictionary, d: String) -> void:
 
 
 func _build_calendar_settings() -> void:
-	var c := _card("Phone calendar", "Show events from the calendars on this phone next to your tasks, in the app and in the widgets. Kwezt only reads them and never changes your calendar.")
+	var c := _card("Phone calendar", "Show events from the calendars on this phone next to your tasks, in the app and in the widgets. Kwezt never changes your own calendars.")
 	var on := CheckBox.new()
 	on.text = "Show phone calendar events"
 	on.button_pressed = cal_status.get("enabled", false)
@@ -999,6 +1278,18 @@ func _build_calendar_settings() -> void:
 		native.setCalendarEnabled(v)
 		_refresh())
 	c.add_child(on)
+	if _native_has("setCalendarWrite"):
+		var wr := CheckBox.new()
+		wr.text = "Put my Kwezt tasks in the phone calendar"
+		wr.button_pressed = cal_status.get("write", false)
+		wr.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		wr.tooltip_text = "Kwezt keeps its own calendar \"Kwezt tasks\" with your dated tasks (last week and the next 8 weeks). Your other calendars are never changed. Switching this off removes that calendar."
+		wr.toggled.connect(func(v):
+			native.setCalendarWrite(v)
+			_refresh())
+		c.add_child(wr)
+		if cal_status.get("write", false):
+			c.add_child(_label("Your dated tasks appear in the calendar \"Kwezt tasks\". Change them here in Kwezt: edits made in the calendar app are replaced." if cal_status.get("write_permission", false) else "Calendar access is not allowed yet. Switch it off and on, or allow \"Calendar\" for Kwezt in Android Settings.", MUTED if cal_status.get("write_permission", false) else BAD, 15))
 	if not cal_status.get("enabled", false):
 		return
 	if not cal_status.get("permission", false):

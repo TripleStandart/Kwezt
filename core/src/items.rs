@@ -203,6 +203,10 @@ pub fn tasks(events: &[Event]) -> Vec<Task> {
     for e in sorted {
         match &e.kind {
             EventKind::ItemSet { item, fields } => {
+                // Synced settings (views, theme) share the event type but are not tasks.
+                if item.starts_with(crate::views::SETTING_PREFIX) {
+                    continue;
+                }
                 let t = by_id.entry(item.clone()).or_insert_with(|| Task { id: item.clone(), created_ms: e.at_ms, ..Default::default() });
                 for (k, v) in fields {
                     apply(t, k, v);
@@ -435,7 +439,7 @@ pub fn finish(task: &Task, device: &str, now_ms: i64, today: NaiveDate, tables: 
         None => task.current(today).map(|(k, _)| k).ok_or("this task is already finished")?,
     };
     let source = Some(format!("{SOURCE_PREFIX}{}", task.id));
-    let favor = if late.is_some() { (g.favor as f64 * LATE_FACTOR + 0.5 + 1e-9).floor() as i64 } else { g.favor };
+    let favor = if late.is_some() { (g.favor as f64 * LATE_FACTOR + 0.5 + 1e-9).floor() as i64 } else { (g.favor as f64 * streak_bonus(task, today)).round() as i64 };
     let mut out = vec![Event::with_id(
         format!("kw:done:{}:{key}", task.id),
         device,
@@ -451,6 +455,18 @@ pub fn finish(task: &Task, device: &str, now_ms: i64, today: NaiveDate, tables: 
         ));
     }
     Ok(out)
+}
+
+/// The habit streak multiplier for finishing today (approved rule: +2 % per streak day after
+/// day 7, up to +50 % at day 32). 1.0 for tasks that are not habits.
+pub fn streak_bonus(task: &Task, today: NaiveDate) -> f64 {
+    if !task.habit {
+        return 1.0;
+    }
+    let done_today = task.occurrences(today, today).iter().any(|(k, _)| task.done.contains_key(k));
+    let streak = task.streak(today).0 as i64 + if done_today { 0 } else { 1 };
+    let t = crate::habits::HabitTables::default();
+    crate::habits::streak_mult(streak, &crate::habits::StreakSettings::default(), &t)
 }
 
 /// Misses to record: occurrences whose day is before `today`, unfinished, not yet charged,
@@ -836,6 +852,35 @@ mod tests {
         // Today still open does not break yesterday's run.
         let t2 = &tasks(&ev[..4])[0]; // done 28, 29, 30; 1 Dec missed
         assert_eq!(t2.streak(day("2026-11-30")), (3, 3));
+    }
+
+    #[test]
+    fn habit_streak_pays_a_bonus() {
+        // Done every day from 22 Nov to 1 Dec: finishing on 2 Dec makes an 11-day streak,
+        // which pays 1 + 0.02 x (11 - 7) = 1.08 x the Favor.
+        let mut ev = Vec::new();
+        let id = add(&mut ev, "Meditate #medium @2026-11-22 *daily", 0);
+        let mut e = edit_event("dev", &id, [("habit".to_string(), serde_json::json!(true))].into_iter().collect());
+        e.at_ms = 1;
+        ev.push(e);
+        let mut d = day("2026-11-22");
+        while d < day(TODAY) {
+            ev.push(Event::with_id(format!("kw:done:{id}:{d}"), "dev", 2, EventKind::TaskDone {
+                title: "Meditate".into(), grade: "medium".into(), favor: 20, source: Some(format!("{SOURCE_PREFIX}{id}")),
+            }));
+            d += Duration::days(1);
+        }
+        let t = &tasks(&ev)[0];
+        assert!(t.habit);
+        assert!((streak_bonus(t, day(TODAY)) - 1.08).abs() < 1e-9);
+        let out = finish(t, "dev", 3, day(TODAY), &Tables::default()).unwrap();
+        let EventKind::TaskDone { favor, .. } = &out[0].kind else { panic!() };
+        let base = grade(&t.to_item(), Outcome::Done, &Tables::default()).unwrap().favor;
+        assert_eq!(*favor, (base as f64 * 1.08).round() as i64);
+        // Not a habit: no bonus.
+        let mut plain = t.clone();
+        plain.habit = false;
+        assert_eq!(streak_bonus(&plain, day(TODAY)), 1.0);
     }
 
     #[test]

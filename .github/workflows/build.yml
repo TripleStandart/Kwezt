@@ -21,8 +21,38 @@ jobs:
   fixtures:
     name: Rule fixtures
     runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      new: ${{ steps.release.outputs.new }}
     steps:
       - uses: actions/checkout@v5
+      # Releases skip Actions artifacts entirely (their storage quota once blocked every release):
+      # on main with a new app version, a draft release is made here, each build job uploads its
+      # files straight to it, and the release job publishes it.
+      - name: Prepare a draft release for a new version
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^config\/version="\(.*\)"/\1/p' app/project.godot)
+          tag="v$version"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" != push ] || [ "${{ github.ref }}" != refs/heads/main ]; then
+            echo "new=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          state=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name==\"$tag\") | .draft" | head -1)
+          if [ "$state" = false ]; then
+            echo "Release $tag already exists; bump config/version in app/project.godot to publish a new one."
+            echo "new=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [ -z "$state" ]; then
+            pre=""; case "$version" in *-*) pre="--prerelease";; esac
+            gh release create "$tag" --draft $pre --target "$GITHUB_SHA" --title "Kwezt $tag (test build)" --notes-file ci/RELEASE_NOTES.md
+          else
+            # A draft left by an earlier failed run: point it at this commit.
+            gh release edit "$tag" --target "$GITHUB_SHA" --notes-file ci/RELEASE_NOTES.md
+          fi
+          echo "new=true" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -90,6 +120,11 @@ jobs:
           cp target/x86_64-pc-windows-gnu/release/kwezt_gdext.dll ../app/bin/windows/
           cp target/aarch64-linux-android/release/libkwezt_gdext.so ../app/bin/android/
           ls -la ../app/bin/*
+          # The small kwezt command ships next to the desktop app: it shows reminders while
+          # the app is closed (More > Reminders > "Also when Kwezt is closed").
+          cd ../core
+          cargo build --release --bin kwezt
+          cargo build --release --target x86_64-pc-windows-gnu --bin kwezt
 
       - name: Build native Android plugin (Kotlin)
         working-directory: android
@@ -131,7 +166,7 @@ jobs:
         run: |
           bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$bt/aapt2" dump xmltree --file AndroidManifest.xml dist/kwezt-android.apk > /tmp/manifest.txt
-          for s in KweztSyncJob CHANGE_WIFI_MULTICAST_STATE CaptureTileService CaptureActivity CaptureWidgetProvider AgendaWidgetProvider UpNextWidgetProvider WeekWidgetProvider MonthWidgetProvider InboxWidgetProvider ReminderReceiver CalendarWatchJob READ_CALENDAR POST_NOTIFICATIONS android.appwidget.provider QS_TILE org.godotengine.plugin.v2.KweztNative :capture android.app.shortcuts io.github.triplestandart.kwezt; do
+          for s in KweztSyncJob CHANGE_WIFI_MULTICAST_STATE CaptureTileService CaptureActivity CaptureWidgetProvider AgendaWidgetProvider UpNextWidgetProvider WeekWidgetProvider MonthWidgetProvider InboxWidgetProvider HabitsWidgetProvider ReminderReceiver CalendarWatchJob READ_CALENDAR WRITE_CALENDAR USE_EXACT_ALARM POST_NOTIFICATIONS android.appwidget.provider QS_TILE org.godotengine.plugin.v2.KweztNative :capture android.app.shortcuts io.github.triplestandart.kwezt; do
             grep -q -- "$s" /tmp/manifest.txt || { echo "missing in manifest: $s"; cat /tmp/manifest.txt; exit 1; }
           done
           unzip -l dist/kwezt-android.apk | grep -q "lib/arm64-v8a/libkwezt_gdext.so" || { echo "Kwezt core library missing from the APK"; exit 1; }
@@ -161,24 +196,19 @@ jobs:
       - name: Package
         run: |
           cd dist
-          chmod +x linux/kwezt.x86_64
-          tar -czf kwezt-linux-x86_64.tar.gz -C linux kwezt.x86_64 libkwezt_gdext.so
-          (cd windows && zip -q ../kwezt-windows-x86_64.zip Kwezt.exe kwezt_gdext.dll)
+          # Named kwezt-cli: on Windows "kwezt.exe" would clash with "Kwezt.exe" (no case there).
+          cp ../core/target/release/kwezt linux/kwezt-cli
+          cp ../core/target/x86_64-pc-windows-gnu/release/kwezt.exe windows/kwezt-cli.exe
+          chmod +x linux/kwezt.x86_64 linux/kwezt-cli
+          tar -czf kwezt-linux-x86_64.tar.gz -C linux kwezt.x86_64 libkwezt_gdext.so kwezt-cli
+          (cd windows && zip -q ../kwezt-windows-x86_64.zip Kwezt.exe kwezt_gdext.dll kwezt-cli.exe)
           ls -la
 
-      - uses: actions/upload-artifact@v4
-        # On pull requests a full artifact store must not hide real build/test results.
-        continue-on-error: ${{ github.event_name == 'pull_request' }}
-        with:
-          name: kwezt-builds
-          # Builds only live until the release job copies them; keeps the storage quota free.
-          retention-days: 2
-          path: |
-            dist/kwezt-android.apk
-            dist/kwezt-linux-x86_64.tar.gz
-            dist/kwezt-windows-x86_64.zip
-            dist/kwezt-overlay-linux-x86_64.tar.gz
-            dist/kwezt-overlay-windows-x86_64.zip
+      - name: Upload to the draft release
+        if: needs.fixtures.outputs.new == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ needs.fixtures.outputs.tag }}" dist/kwezt-android.apk dist/kwezt-linux-x86_64.tar.gz dist/kwezt-windows-x86_64.zip dist/kwezt-overlay-linux-x86_64.tar.gz dist/kwezt-overlay-windows-x86_64.zip --clobber --repo "$GITHUB_REPOSITORY"
 
 
   core:
@@ -218,14 +248,11 @@ jobs:
           cp core/target/release/kwezt core/target/release/kwezt-games games/retroarch/kwezt-test.json dist/cli/
           python3 games/retroarch/make_test_rom.py dist/cli/kwezt-test.gb
           tar -czf dist/kwezt-cli-linux-x86_64.tar.gz -C dist/cli .
-      - uses: actions/upload-artifact@v4
-        # On pull requests a full artifact store must not hide real build/test results.
-        continue-on-error: ${{ github.event_name == 'pull_request' }}
-        with:
-          name: kwezt-cli-linux
-          # Builds only live until the release job copies them; keeps the storage quota free.
-          retention-days: 2
-          path: dist/kwezt-cli-linux-x86_64.tar.gz
+      - name: Upload to the draft release
+        if: needs.fixtures.outputs.new == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ needs.fixtures.outputs.tag }}" dist/kwezt-cli-linux-x86_64.tar.gz --clobber --repo "$GITHUB_REPOSITORY"
 
   core-windows:
     name: Rust core (Windows)
@@ -257,41 +284,27 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
           Compress-Archive -Path core/target/release/kwezt.exe,core/target/release/kwezt-games.exe -DestinationPath dist/kwezt-cli-windows-x86_64.zip
-      - uses: actions/upload-artifact@v4
-        # On pull requests a full artifact store must not hide real build/test results.
-        continue-on-error: ${{ github.event_name == 'pull_request' }}
-        with:
-          name: kwezt-cli-windows
-          # Builds only live until the release job copies them; keeps the storage quota free.
-          retention-days: 2
-          path: dist/kwezt-cli-windows-x86_64.zip
+      - name: Upload to the draft release
+        if: needs.fixtures.outputs.new == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ needs.fixtures.outputs.tag }}" dist/kwezt-cli-windows-x86_64.zip --clobber --repo "$GITHUB_REPOSITORY"
 
   release:
     name: Publish release
     runs-on: ubuntu-24.04
-    needs: [build, core, core-windows]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [fixtures, build, core, core-windows]
+    if: needs.fixtures.outputs.new == 'true'
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
-        with:
-          path: dist
-          merge-multiple: true
-      - name: Publish release for a new version
+      - name: Add checksums and publish the draft release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.fixtures.outputs.tag }}
         run: |
-          version=$(sed -n 's/^config\/version="\(.*\)"/\1/p' app/project.godot)
-          tag="v$version"
-          if gh release view "$tag" >/dev/null 2>&1; then
-            echo "Release $tag already exists; bump config/version in app/project.godot to publish a new one."
-            exit 0
-          fi
-          cd dist
+          mkdir dist && cd dist
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'kwezt-*'
           sha256sum kwezt-* > SHA256SUMS.txt
           ls -la
-          pre=""; case "$version" in *-*) pre="--prerelease";; esac
-          gh release create "$tag" $pre --target "$GITHUB_SHA" \
-            --title "Kwezt $tag (test build)" \
-            --notes-file ../ci/RELEASE_NOTES.md \
-            kwezt-* SHA256SUMS.txt
+          gh release upload "$TAG" SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
+          gh release edit "$TAG" --draft=false --repo "$GITHUB_REPOSITORY"

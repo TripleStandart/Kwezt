@@ -1,12 +1,55 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
-**New in 0.10.1:** pick how Kwezt looks. **More → App look** has ready-made looks (Kwezt Night,
+**New in 0.13.1:** pick how Kwezt looks. **More → App look** has ready-made looks (Kwezt Night,
 Daylight, Ember, Ocean), colour pickers, corner rounding, border width and text size, and **Save
 look** keeps your own looks under a name. **More → Widget look** (phone) is fixed: the names no
 longer show as a column of single letters, the border width can now be set (0 = none), and **Match
 app** gives the widgets the app's colours. The app also draws fewer frames while you are not
-touching it and almost none in the background, to save battery and CPU.
+touching it and almost none in the background, to save battery and CPU. The Focus tab is now a Godot scene
+(first screen moved, so the layout can be edited in the Godot editor).
+
+**In 0.13.0:** habit streaks pay a bonus. From day 8 of a streak, each day pays 2 % more
+Favor, up to +50 % at day 32 (the approved habit rule). The Habits tab shows what today pays, and
+the banner says "🔥 11-day streak! +22 Favor (streak bonus +8 %)".
+
+**In 0.12.1:** games run smoother, rewards feel better, and all Steam games can be gated at once. The desktop overlay no longer keeps
+an invisible window over your whole screen (that can slow games down); a banner window now appears
+only for the few seconds it shows. Finished quests pop in with sparkles, the Favor counting up and a
+soft chime; Debt banners stay plain. The game watcher also stopped re-reading your whole history every
+second. New `kwezt-games gate check` tells you whether a gated game would start right now and why, and
+`kwezt-games gate mode playtime` makes gated games need playtime bought with Favor. With Steam closed,
+`kwezt-games gate steam on` puts the gate in front of every installed Steam game in one go (and
+`gate steam off` takes it away again), so you no longer paste a launch option into each game. Steps under
+"Desktop overlay" and "Launcher gate with Steam" below.
+
+**In 0.12.0:** a **Kwezt habits** widget for the phone's home screen. It lists today's
+habits with their streaks (🔥) and "2/4 today" in the title. Tap a habit to tick it off right
+there, without opening Kwezt: you get the same Favor as in the app and a short "+20 Favor" note.
+Steps under "Habits widget (0.12.0)" below. The app also starts a little faster: it reads your
+task list once per change instead of once per question, and hands reminders and the widget data
+to the phone only after the first screen is drawn.
+
+**In 0.11.0:** reminders you can rely on, your own views, and tags.
+- **Task reminders on the phone arrive on time.** Android 14 and newer hold back exact alarms for
+  newly installed apps, so task reminders came late or not at all. Kwezt now has the alarm
+  permission that reminder and calendar apps get. **More → Reminders** says whether reminders can
+  reach you, has a **Fix it** button when they can't, and **Send a test in 10 s**.
+- **Reminders on the computer.** While the app is open, reminders show as desktop notifications.
+  Tick **Also when Kwezt is closed** under **More → Reminders** and a tiny helper (`kwezt-cli`,
+  now included next to the app) keeps showing them after every login.
+- **Hour and minute boxes** in the editor: type the time, drag a box up or down (the further you
+  drag, the faster it goes), scroll with the mouse wheel or tap ▲ ▼. Going past :59 moves on to
+  the next hour. Quick buttons :00 :15 :30 :45 are next to it.
+- **Tags and projects in the editor**, and a row of tag chips on **Tasks** to filter with one tap.
+- **Your own views** on **Tasks**: tap **＋ View** and pick tags, projects, difficulty,
+  importance, dates or habits to show, then the order and the groups (by project, tag, day,
+  importance, difficulty or urgency). Views sync to your other devices.
+- **Switch tabs off** you don't use under **More → Screens** (syncs too).
+- **Kwezt tasks in your phone calendar** (opt-in): **More → Phone calendar → Put my Kwezt tasks
+  in the phone calendar**. Kwezt keeps its own calendar "Kwezt tasks" and never changes your
+  other calendars. Switching it off removes that calendar again.
+Steps under "Reminders, views and tags (0.11.0)" below.
 
 **In 0.10.0:** pair and sync from the computer app too. **More → Your devices** now works in
 the Linux and Windows app as well as on the phone. You can show a code, join with a code, tap Sync
@@ -165,31 +208,44 @@ Do the "kwezt command" steps above first.
 
 1. Download `kwezt-overlay-linux-x86_64.tar.gz`, then run
    `cd ~/Downloads && tar -xzf kwezt-overlay-linux-x86_64.tar.gz && mv kwezt-overlay.x86_64 ~/.local/bin/`
-2. Run `kwezt-games overlay start`. *You see:* your Favor in small white letters in the top-right corner
-   of the screen. Clicking anywhere still works as usual.
-3. Run `kwezt done "Stretch #easy"`. *You see:* within 2 seconds a dark banner at the top,
-   `Quest complete! Stretch +10 Favor`, for about 4 seconds, and the corner number goes up by 10.
-4. Start a game in a window (or borderless). *You see:* the corner number stays on top of the game.
-5. Run `kwezt-games overlay stop`. *You see:* the corner number disappears.
-   Optional: `kwezt-games overlay autostart on` starts it every time you log in.
+   (replace the old one if you had it).
+2. Run `kwezt-games overlay stop`, then `kwezt-games overlay start`. *You see:* `Overlay on. ...`.
+   Nothing appears on screen, and nothing stays there.
+3. Run `kwezt done "Stretch #easy"`. *You see:* within 2 seconds a banner at the top of the screen that
+   pops in with sparkles: `QUEST COMPLETE`, `Stretch`, `+10 Favor` counting up, a soft chime, and your new
+   total underneath. After about 4 seconds it fades and the window is gone.
+4. Start a game in a window or borderless, then repeat step 3 with another task. *You see:* the banner over
+   the game; the game keeps running smoothly and keeps your clicks.
+5. Run `kwezt miss "Test #easy"`. *You see:* a plain red `BANE` banner (no sparkles or sound), with `+6 Debt`.
+6. Run `kwezt-games overlay stop`. Optional: `kwezt-games overlay autostart on` turns it on at every log-in.
+   No sound wanted? Put `{ "sound": false }` in `~/.local/share/kwezt/overlay.json`.
 
 On Windows: unzip `kwezt-overlay-windows-x86_64.zip` into the same folder as `kwezt-games.exe`, then
-use `kwezt-games.exe overlay start` and the same steps.
+double-click `KweztOverlay.exe` (it turns the overlay on and says so), and do steps 3 to 5.
 
 ### Launcher gate with Steam (Linux Mint)
 
 Do the "kwezt command" steps above first.
 
-1. Run `kwezt-games steam-line`. *You see:* a line like `"/home/you/.local/bin/kwezt-games" gate -- %command%`.
-2. In Steam, right-click a single-player game → **Properties** → **Launch Options**, paste that line, close the window.
+Games are only checked when Steam starts them through the gate (step 2), and by default they lock only
+when your Debt reaches 100: Favor does not cancel Debt. `kwezt-games gate check` tells you at any time
+whether a gated game would start right now and why. The gate needs the regular Steam; the Flatpak
+version of Steam (from the Software Manager's Flatpak list) cannot start programs outside its sandbox.
+
+1. Close Steam completely (Steam menu → **Exit**). Run `kwezt-games gate steam on`. *You see:*
+   `Gate added to N launch option(s) for N game(s)`. (`kwezt-games gate steam list` shows each game as
+   [gated] or [free].)
+2. Start Steam again. Right-click any game → **Properties**. *You see:* under Launch Options a line like
+   `"/home/you/.local/bin/kwezt-games" gate -- %command%` (anything you had there before is kept).
 3. Start the game from Steam. *You see:* it starts as usual (your Debt is below 100).
 4. Quit the game. In a terminal run `kwezt miss "Test lock #epic ~5h !1"` twice (each adds 113 Debt).
 5. Start the game again. *You see:* a Kwezt window saying games are locked. Click **Not now**: the game does not start.
 6. Start it once more, click **Override**, wait for the 60-second bar, type a reason. *You see:* the game starts,
    and `kwezt log 3` shows `Gate override` with your reason and +20 Debt.
-7. Clean up: `kwezt pay 300 "gate test"`, and remove the launch option in Steam if you do not want the gate yet.
+7. Clean up: `kwezt pay 300 "gate test"`. If you do not want the gate yet: close Steam and run
+   `kwezt-games gate steam off`.
 
-Playtime vouchers (optional): create `~/.local/share/kwezt/games.json` containing `{ "gate": { "mode": "playtime" } }`,
+Playtime vouchers (optional): run `kwezt-games gate mode playtime` (back with `gate mode debt_only`),
 then `kwezt-games playtime buy 30` buys 30 minutes for 30 Favor. Gated games then need playtime, warn you
 5 minutes before it runs out, and remind you when it is up.
 
@@ -229,6 +285,50 @@ Tasks you finished before step 2 never pay. Untagged tasks pay (as easy) but nev
 A task with a due day or deadline that passes while still open adds Debt the next day (days
 start at 4 AM). If "Super Productivity did not answer" appears, Super Productivity is closed or
 the REST API switch from step 1 is off.
+
+### Habits widget (0.12.0)
+
+1. Install `kwezt-android.apk` over the old one, open Kwezt and make sure you have a habit (Habits tab).
+2. Long-press the home screen, tap **Widgets**, find **Kwezt** and drag **Kwezt habits** onto it.
+   *You see:* "Habits  0/1 today" and your habit with ○ in front.
+3. Tap the habit in the widget. *You see:* a short note "✓ Meditate  +20 Favor" (your habit's name
+   and Favor), the ○ turns into ✓ and the streak shows 🔥1.
+4. Tap it again. *You see:* "Already done today", nothing is paid twice.
+5. Open Kwezt. *You see:* the habit is ticked in the Habits tab and your Favor went up.
+
+### Reminders, views and tags (0.11.0)
+
+On the phone:
+1. Install `kwezt-android.apk` over the old one and open Kwezt. Open **More**. *You see:* a
+   **Reminders** card that says "Reminders are on and arrive on time". If it shows a red line
+   instead, tap **Fix it** and allow what Android asks, then come back.
+2. Tap **Send a test in 10 s** and close Kwezt. *You see:* "Kwezt test reminder" about 10 seconds later.
+3. Type `Test reminder @today ^0` in the box, tap **⋯**, tap **Set a time**. *You see:* two big boxes
+   with the hour and minutes. Drag the minutes box up or down: it counts faster the further you drag.
+   Tap it to type instead. Set a time 3 minutes from now and tap **Save**. Close Kwezt.
+   *You see,* at that time: a "Test reminder" notification. (This is the one that didn't come before.)
+4. Open **More → Phone calendar** and tick **Put my Kwezt tasks in the phone calendar**. Allow
+   calendar access. Open your phone's calendar app. *You see:* a calendar "Kwezt tasks" with your
+   dated tasks (in gold). Untick it in Kwezt again: the "Kwezt tasks" calendar disappears.
+
+On the phone or the computer:
+5. Tap ✎ on a task. Under **Tags and project**, type `garden` in "new tag" and press Enter, and
+   type `Home` as the project. **Save**. Open **Tasks**. *You see:* a "Tags:" row with `#garden 1`.
+   Tap it: only tasks with #garden stay. Tap it again for all.
+6. Tap **＋ View**. Name it `Home`, tap **Home** under Project, **Due date** under Sort by and
+   **Day** under Group by. The line at the bottom says how many tasks match. **Save**. *You see:*
+   a **Home** chip next to "All tasks", with your Home tasks grouped by day. Tap the chip again
+   (or **Change view**) to change or delete it.
+7. Open **More → Screens** and untick **Focus**. *You see:* the Focus tab disappears. Tick it again.
+
+On Linux or Windows:
+8. Download the new `kwezt-linux-x86_64.tar.gz` (or the Windows zip) and unpack it over the old
+   one. *You see:* a new file `kwezt-cli` (Windows: `kwezt-cli.exe`) next to the app.
+9. Open Kwezt, **More → Reminders**, tap **Send a test now**. *You see:* a desktop notification.
+10. Add `PC reminder @today ^0` with a time 2 minutes from now (⋯ → Set a time). Keep Kwezt open.
+    *You see,* at that time: a desktop notification and a gold line in the box at the top.
+11. Tick **Also when Kwezt is closed**. *You see:* "Kwezt reminders are on". Close Kwezt, add
+    nothing, and wait for another reminder (or log out and in): it still arrives.
 
 ### The new editor, habits and guide (Android, also works on Linux and Windows)
 

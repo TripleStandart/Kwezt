@@ -27,14 +27,46 @@ func _run() -> void:
 	var ed: Control = _editor(main)
 	ed.title_field.text = "Water plants"
 	ed.title_field.text_changed.emit("Water plants")
-	for label in ["Tomorrow", "18:00", "Every week", "1 h before", "Hard  +", "Urgent"]:
+	for label in ["Tomorrow", "Set a time", "Every week", "1 h before", "Hard  +", "Urgent"]:
 		var b := _button_starting(ed, label)
 		if b == null:
 			failures.append("editor has no '%s' button" % label)
 		else:
 			b.pressed.emit()
 			await process_frame
+	# Hour and minute boxes: typing, and minutes wrapping into the next hour.
+	var hour = ed.find_child("Hour", true, false)
+	var minute = ed.find_child("Minute", true, false)
+	_check(hour != null and minute != null, "no hour/minute boxes")
+	if hour != null and minute != null:
+		hour.field.text = "17"
+		hour.field.text_changed.emit("17")
+		minute.field.text = "59"
+		minute.field.text_changed.emit("59")
+		await process_frame
+		_check(ed.s["time"] == "17:59", "typed time is %s" % ed.s["time"])
+		minute.step(1)  # 17:59 -> 18:00
+		await process_frame
+		_check(ed.s["time"] == "18:00", "minute wrap gave %s" % ed.s["time"])
+		minute.step(-1)
+		minute.step(1)
+		hour.field.text = "99"
+		hour.field.text_changed.emit("99")
+		_check(int(hour.value) == 23, "hour not limited to 23: %s" % hour.value)
+		hour.field.text = "18"
+		hour.field.text_changed.emit("18")
+	# Tags and project.
+	var tag_box: LineEdit = null
+	for le in ed.find_children("*", "LineEdit", true, false):
+		if (le as LineEdit).placeholder_text == "new tag":
+			tag_box = le
+	_check(tag_box != null, "no tag box")
+	if tag_box:
+		tag_box.text_submitted.emit("#Garden")
+		await process_frame
+	ed.s["project"] = "Home"
 	_check(ed.typed_line().contains("@tomorrow @18:00 *weekly ^1h #hard !1"), "typed line is '%s'" % ed.typed_line())
+	_check(ed.typed_line().ends_with("#garden +Home"), "tags/project missing in '%s'" % ed.typed_line())
 	ed.save_button.pressed.emit()
 	await process_frame
 	var t := _task(main, "Water plants")
@@ -42,7 +74,8 @@ func _run() -> void:
 	if not t.is_empty():
 		_check(t.get("next_day") == tomorrow and t.get("due_time") == "18:00", "day/time wrong: %s %s" % [t.get("next_day"), t.get("due_time")])
 		_check(t.get("repeat_word") == "weekly" and t.get("reminders") == [60.0], "repeat/reminder wrong: %s %s" % [t.get("repeat_word"), t.get("reminders")])
-		_check("hard" in t.get("tags", []) and int(t.get("priority", 0)) == 1, "grade/priority wrong: %s %s" % [t.get("tags"), t.get("priority")])
+		_check(t.get("tags", []) == ["hard", "garden"] and int(t.get("priority", 0)) == 1, "grade/priority/tags wrong: %s %s" % [t.get("tags"), t.get("priority")])
+		_check(t.get("project") == "Home", "project wrong: %s" % t.get("project"))
 
 		# 2. Change it: no repeat, no date, normal, easy. Save works.
 		main._edit(t)
@@ -59,7 +92,7 @@ func _run() -> void:
 		await process_frame
 		t = _task(main, "Water plants")
 		_check(t.get("due_day") == null and t.get("repeat_word") == null and t.get("priority") == null, "edit not saved: %s" % str(t))
-		_check(t.get("tags", []) == ["easy"], "grade not changed: %s" % str(t.get("tags")))
+		_check(t.get("tags", []) == ["easy", "garden"], "grade not changed or tag lost: %s" % str(t.get("tags")))
 
 	# 3. A habit: listed under Habits, streak goes to 1 when done.
 	main._open_editor({}, {"habit": true, "repeat": "daily", "day": today, "title": "Meditate", "time": "07:30", "reminder": 0})
