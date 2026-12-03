@@ -1,7 +1,15 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
-**New in 0.10.0:** pair and sync from the computer app too. **More → Your devices** now works in
+**New in 0.10.1:** games run smoother and rewards feel better. The desktop overlay no longer keeps
+an invisible window over your whole screen (that can slow games down); a banner window now appears
+only for the few seconds it shows. Finished quests pop in with sparkles, the Favor counting up and a
+soft chime; Debt banners stay plain. The game watcher also stopped re-reading your whole history every
+second. New `kwezt-games gate check` tells you whether a gated game would start right now and why, and
+`kwezt-games gate mode playtime` makes gated games need playtime bought with Favor. Steps under
+"Desktop overlay" and "Launcher gate with Steam" below.
+
+**In 0.10.0:** pair and sync from the computer app too. **More → Your devices** now works in
 the Linux and Windows app as well as on the phone. You can show a code, join with a code, tap Sync
 now and see your devices. The app uses the same profile as the `kwezt` command, so devices you
 paired there show up at once. New **Sync on its own** choice on both: Off, or every 5 min (computer
@@ -158,20 +166,29 @@ Do the "kwezt command" steps above first.
 
 1. Download `kwezt-overlay-linux-x86_64.tar.gz`, then run
    `cd ~/Downloads && tar -xzf kwezt-overlay-linux-x86_64.tar.gz && mv kwezt-overlay.x86_64 ~/.local/bin/`
-2. Run `kwezt-games overlay start`. *You see:* your Favor in small white letters in the top-right corner
-   of the screen. Clicking anywhere still works as usual.
-3. Run `kwezt done "Stretch #easy"`. *You see:* within 2 seconds a dark banner at the top,
-   `Quest complete! Stretch +10 Favor`, for about 4 seconds, and the corner number goes up by 10.
-4. Start a game in a window (or borderless). *You see:* the corner number stays on top of the game.
-5. Run `kwezt-games overlay stop`. *You see:* the corner number disappears.
-   Optional: `kwezt-games overlay autostart on` starts it every time you log in.
+   (replace the old one if you had it).
+2. Run `kwezt-games overlay stop`, then `kwezt-games overlay start`. *You see:* `Overlay on. ...`.
+   Nothing appears on screen, and nothing stays there.
+3. Run `kwezt done "Stretch #easy"`. *You see:* within 2 seconds a banner at the top of the screen that
+   pops in with sparkles: `QUEST COMPLETE`, `Stretch`, `+10 Favor` counting up, a soft chime, and your new
+   total underneath. After about 4 seconds it fades and the window is gone.
+4. Start a game in a window or borderless, then repeat step 3 with another task. *You see:* the banner over
+   the game; the game keeps running smoothly and keeps your clicks.
+5. Run `kwezt miss "Test #easy"`. *You see:* a plain red `BANE` banner (no sparkles or sound), with `+6 Debt`.
+6. Run `kwezt-games overlay stop`. Optional: `kwezt-games overlay autostart on` turns it on at every log-in.
+   No sound wanted? Put `{ "sound": false }` in `~/.local/share/kwezt/overlay.json`.
 
 On Windows: unzip `kwezt-overlay-windows-x86_64.zip` into the same folder as `kwezt-games.exe`, then
-use `kwezt-games.exe overlay start` and the same steps.
+double-click `KweztOverlay.exe` (it turns the overlay on and says so), and do steps 3 to 5.
 
 ### Launcher gate with Steam (Linux Mint)
 
 Do the "kwezt command" steps above first.
+
+Games are only checked when Steam starts them through the gate (step 2), and by default they lock only
+when your Debt reaches 100: Favor does not cancel Debt. `kwezt-games gate check` tells you at any time
+whether a gated game would start right now and why. The gate needs the regular Steam; the Flatpak
+version of Steam (from the Software Manager's Flatpak list) cannot start programs outside its sandbox.
 
 1. Run `kwezt-games steam-line`. *You see:* a line like `"/home/you/.local/bin/kwezt-games" gate -- %command%`.
 2. In Steam, right-click a single-player game → **Properties** → **Launch Options**, paste that line, close the window.
@@ -182,7 +199,7 @@ Do the "kwezt command" steps above first.
    and `kwezt log 3` shows `Gate override` with your reason and +20 Debt.
 7. Clean up: `kwezt pay 300 "gate test"`, and remove the launch option in Steam if you do not want the gate yet.
 
-Playtime vouchers (optional): create `~/.local/share/kwezt/games.json` containing `{ "gate": { "mode": "playtime" } }`,
+Playtime vouchers (optional): run `kwezt-games gate mode playtime` (back with `gate mode debt_only`),
 then `kwezt-games playtime buy 30` buys 30 minutes for 30 Favor. Gated games then need playtime, warn you
 5 minutes before it runs out, and remind you when it is up.
 

@@ -37,10 +37,14 @@ Usage: kwezt-games <command>
   boons              List the boons for the running game
   buy <boon>         Spend Favor on a boon and apply it now
   gate -- <command>  Launcher gate: start a game only if Kwezt allows it (see steam-line)
+  gate check         What a gated game would do right now (start or locked) and why
+  gate mode debt_only|playtime
+                     Lock games only at the Debt limit, or also make them need playtime
   steam-line         Print the line to paste into a Steam game's Launch Options
   playtime           Show your playtime; playtime buy <minutes> buys more with Favor
-  overlay start      Show Kwezt banners and a small HUD over your games (desktop overlay)
-  overlay stop       Close the overlay
+  overlay start      Show Kwezt banners over your games for a few seconds when something
+                     happens (desktop overlay; no window stays on screen)
+  overlay stop       Turn the overlay off
   overlay autostart on|off
                      Start the overlay when you log in (Linux) or not
   steam connect <SteamID> <web API key>
@@ -381,6 +385,10 @@ fn react(new: &[&Event], now_ms: i64) -> Round {
 /// object per line and the human messages go to stderr.
 struct Out {
     feed: bool,
+    /// `watch --overlay`: the overlay program, started only while a banner shows (no window
+    /// over the game otherwise). None also when the program is missing: then desktop notifications.
+    overlay: Option<Option<PathBuf>>,
+    child: std::cell::RefCell<Option<std::process::Child>>,
 }
 
 impl Out {
@@ -398,6 +406,47 @@ impl Out {
             let mut o = std::io::stdout();
             let _ = writeln!(o, "{v}");
             let _ = o.flush();
+        }
+    }
+
+    /// Collects a finished banner window, so no dead process lingers.
+    fn reap(&self) {
+        let mut c = self.child.borrow_mut();
+        if c.as_mut().is_some_and(|ch| !matches!(ch.try_wait(), Ok(None))) {
+            *c = None;
+        }
+    }
+
+    /// Shows banners over the desktop: one short-lived overlay window for the whole round.
+    fn show_overlay(&self, banners: &[(String, &'static str)], b: &kwezt_core::ledger::Balance) {
+        let Some(exe) = &self.overlay else { return };
+        if banners.is_empty() {
+            return;
+        }
+        let Some(exe) = exe else {
+            for (text, _) in banners {
+                notify("Kwezt", text);
+            }
+            return;
+        };
+        // Wait for the previous banners to finish, so two windows never stack.
+        if let Some(mut c) = self.child.borrow_mut().take() {
+            let t = Instant::now();
+            while t.elapsed() < Duration::from_secs(30) && matches!(c.try_wait(), Ok(None)) {
+                sleep(Duration::from_millis(200));
+            }
+        }
+        let list: Vec<_> = banners.iter().map(|(t, k)| serde_json::json!({"text": t, "kind": k})).collect();
+        let msg = serde_json::json!({"banners": list, "favor": b.favor, "debt": b.debt, "playtime_secs": b.playtime_secs});
+        let hex: String = msg.to_string().bytes().map(|x| format!("{x:02x}")).collect();
+        match background(Command::new(exe).args(["--", "--show", &hex])).spawn() {
+            Ok(c) => *self.child.borrow_mut() = Some(c),
+            Err(e) => {
+                self.say(&format!("Could not start the overlay ({e}); using a notification."));
+                for (text, _) in banners {
+                    notify("Kwezt", text);
+                }
+            }
         }
     }
 
@@ -421,8 +470,14 @@ fn banner_kind(text: &str) -> &'static str {
     }
 }
 
-fn cmd_watch(ctx: &Ctx, feed: bool) -> Result<(), String> {
-    let out = Out { feed };
+/// Size and modification time of the ledger file: a cheap "did anything change?" check.
+fn ledger_stamp(path: &std::path::Path) -> Option<(u64, std::time::SystemTime)> {
+    let m = std::fs::metadata(path).ok()?;
+    Some((m.len(), m.modified().ok()?))
+}
+
+fn cmd_watch(ctx: &Ctx, feed: bool, overlay: bool) -> Result<(), String> {
+    let out = Out { feed, overlay: overlay.then(|| overlay_path().ok()), child: Default::default() };
     out.say("Watching for finished and missed quests. Leave this open; Ctrl+C stops it.");
     out.say(&format!("Ledger: {}", ctx.ledger.path.display()));
     let start = ctx.ledger.events().map_err(|e| e.to_string())?;
@@ -434,6 +489,9 @@ fn cmd_watch(ctx: &Ctx, feed: bool) -> Result<(), String> {
     let mut last_status = Instant::now() - Duration::from_secs(60);
     let mut last_ra = Instant::now() - Duration::from_secs(3600);
     let mut last_steam = Instant::now() - Duration::from_secs(3600);
+    // The ledger is only read again when its size or time stamp changed, so an idle watcher
+    // costs next to nothing even with years of history.
+    let mut stamp = ledger_stamp(&ctx.ledger.path);
     loop {
         if last_steam.elapsed() >= Duration::from_secs(600) {
             last_steam = Instant::now();
@@ -481,6 +539,13 @@ fn cmd_watch(ctx: &Ctx, feed: bool) -> Result<(), String> {
             last_game = game;
         }
 
+        out.reap();
+        let now_stamp = ledger_stamp(&ctx.ledger.path);
+        if now_stamp == stamp {
+            sleep(Duration::from_secs(1));
+            continue;
+        }
+        stamp = now_stamp;
         let events = ctx.ledger.events().unwrap_or_default();
         let new: Vec<&Event> = events.iter().filter(|e| !seen.contains(&e.id)).collect();
         if !new.is_empty() {
@@ -495,14 +560,21 @@ fn cmd_watch(ctx: &Ctx, feed: bool) -> Result<(), String> {
             }
             let ra = ctx.ra()?;
             if ctx.settings.banners {
+                let mut desktop = Vec::new();
                 for (i, text) in round.banners.iter().enumerate() {
                     out.say(text);
-                    let in_game = ra.show_message(text).is_ok() && last_game.is_some();
+                    // Only try RetroArch while a game runs there; otherwise the desktop shows it.
+                    let in_game = last_game.is_some() && ra.show_message(text).is_ok();
                     out.emit(serde_json::json!({"type": "banner", "kind": banner_kind(text), "text": text, "in_retroarch": in_game}));
-                    if i + 1 < round.banners.len() {
-                        sleep(Duration::from_millis(2500)); // let each banner be read
+                    if in_game {
+                        if i + 1 < round.banners.len() {
+                            sleep(Duration::from_millis(2500)); // let each banner be read
+                        }
+                    } else {
+                        desktop.push((text.clone(), banner_kind(text)));
                     }
                 }
+                out.show_overlay(&desktop, &last_balance);
             }
             if round.punished > 0 && ctx.settings.pause_on_miss_secs > 0 {
                 let secs = (ctx.settings.pause_on_miss_secs * round.punished).min(ctx.settings.pause_max_secs.max(1));
@@ -531,7 +603,7 @@ fn run(args: Vec<String>) -> Result<(), String> {
     let ctx = Ctx { cfg: load_config(&dir)?, settings: load_settings(&dir)?, ledger: Ledger::new(dir.join("events.jsonl")), dir };
     match cmd {
         "status" => cmd_status(&ctx),
-        "watch" => cmd_watch(&ctx, rest.iter().any(|a| a == "--feed")),
+        "watch" => cmd_watch(&ctx, rest.iter().any(|a| a == "--feed"), rest.iter().any(|a| a == "--overlay")),
         "say" => {
             let text = rest.join(" ");
             if text.trim().is_empty() {
@@ -661,15 +733,48 @@ fn overlay_path() -> Result<PathBuf, String> {
     }
 }
 
-fn overlay_running() -> bool {
-    if cfg!(windows) {
-        return Command::new("tasklist")
-            .args(["/FI", &format!("IMAGENAME eq {OVERLAY_EXE}"), "/NH"])
-            .output()
-            .map(|o| String::from_utf8_lossy(&o.stdout).contains(OVERLAY_EXE))
-            .unwrap_or(false);
+/// A command that runs in the background: no console window on Windows, no terminal attached.
+fn background(cmd: &mut Command) -> &mut Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // CREATE_NO_WINDOW | DETACHED_PROCESS
+        cmd.creation_flags(0x0800_0000 | 0x0000_0008);
     }
-    overlay_pids().next().is_some()
+    #[cfg(unix)]
+    {
+        // Own process group: closing the terminal does not stop it.
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+}
+
+/// The background watcher that `overlay start` runs, remembered by its process id.
+fn watcher_pid_file() -> PathBuf {
+    data_dir().join("overlay.pid")
+}
+
+fn watcher_pid() -> Option<u32> {
+    let pid: u32 = std::fs::read_to_string(watcher_pid_file()).ok()?.trim().parse().ok()?;
+    let alive = if cfg!(windows) {
+        Command::new("tasklist")
+            .args(["/FI", &format!("PID eq {pid}"), "/NH"])
+            .output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).contains("kwezt-games"))
+            .unwrap_or(false)
+    } else {
+        std::fs::read(format!("/proc/{pid}/cmdline")).map(|c| String::from_utf8_lossy(&c).contains("kwezt-games")).unwrap_or(false)
+    };
+    alive.then_some(pid)
+}
+
+fn kill_pid(pid: u32) {
+    if cfg!(windows) {
+        let _ = Command::new("taskkill").args(["/PID", &pid.to_string(), "/F"]).output();
+    } else {
+        let _ = Command::new("kill").arg(pid.to_string()).status();
+    }
 }
 
 /// Linux: processes whose program is the overlay.
@@ -685,21 +790,30 @@ fn overlay_pids() -> impl Iterator<Item = u32> {
 fn cmd_overlay(args: &[String]) -> Result<(), String> {
     match args.first().map(String::as_str) {
         Some("start") | None => {
-            if overlay_running() {
-                println!("The overlay is already running.");
+            if watcher_pid().is_some() {
+                println!("The overlay is already on.");
                 return Ok(());
             }
-            let p = overlay_path()?;
-            Command::new(&p).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|e| format!("could not start the overlay: {e}"))?;
-            println!("Overlay started. Banners and your Favor show over games; it never takes clicks. Stop it with: kwezt-games overlay stop");
+            let me = std::env::current_exe().map_err(|e| e.to_string())?;
+            let child = background(Command::new(&me).args(["watch", "--overlay"])).spawn().map_err(|e| format!("could not start the watcher: {e}"))?;
+            std::fs::create_dir_all(data_dir()).map_err(|e| e.to_string())?;
+            std::fs::write(watcher_pid_file(), child.id().to_string()).map_err(|e| e.to_string())?;
+            if overlay_path().is_err() {
+                println!("{OVERLAY_EXE} is not next to kwezt-games, so banners come as desktop notifications.");
+            }
+            println!("Overlay on. Banners show over your games for a few seconds when something happens; no window stays on screen. Stop it with: kwezt-games overlay stop");
             Ok(())
         }
         Some("stop") => {
+            if let Some(pid) = watcher_pid() {
+                kill_pid(pid);
+            }
+            let _ = std::fs::remove_file(watcher_pid_file());
             if cfg!(windows) {
                 let _ = Command::new("taskkill").args(["/IM", OVERLAY_EXE, "/F"]).output();
             } else {
                 for pid in overlay_pids().collect::<Vec<_>>() {
-                    let _ = Command::new("kill").arg(pid.to_string()).status();
+                    kill_pid(pid);
                 }
             }
             println!("Overlay stopped.");
@@ -717,11 +831,11 @@ fn cmd_overlay(args: &[String]) -> Result<(), String> {
             let dir = dirs::config_dir().ok_or("no config folder")?.join("autostart");
             let file = dir.join("kwezt-overlay.desktop");
             if on {
-                let p = overlay_path()?;
+                let me = std::env::current_exe().map_err(|e| e.to_string())?;
                 std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
                 let entry = format!(
-                    "[Desktop Entry]\nType=Application\nName=Kwezt overlay\nComment=Kwezt banners and HUD over games\nExec=\"{}\"\nX-GNOME-Autostart-enabled=true\nNoDisplay=false\n",
-                    p.display()
+                    "[Desktop Entry]\nType=Application\nName=Kwezt overlay\nComment=Kwezt banners over games\nExec=\"{}\" overlay start\nX-GNOME-Autostart-enabled=true\nNoDisplay=false\n",
+                    me.display()
                 );
                 std::fs::write(&file, entry).map_err(|e| e.to_string())?;
                 println!("The overlay will start when you log in ({}).", file.display());
@@ -1041,7 +1155,55 @@ fn game_name(explicit: Option<&str>, cmd: &[String]) -> String {
         .unwrap_or_else(|| "game".into())
 }
 
+/// `gate check`: what would happen if a gated game started now, and why.
+/// `gate mode debt_only|playtime`: switch the rule without editing games.json by hand.
+fn gate_info(args: &[String]) -> Result<ExitCode, String> {
+    let dir = data_dir();
+    if args.first().map(String::as_str) == Some("mode") {
+        let mode = match args.get(1).map(String::as_str) {
+            Some("debt_only") => "debt_only",
+            Some("playtime") => "playtime",
+            _ => return Err("use: kwezt-games gate mode debt_only (games lock only at the Debt limit) or gate mode playtime (games need playtime bought with Favor)".into()),
+        };
+        let path = dir.join("games.json");
+        let mut v: serde_json::Value = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_else(|| serde_json::json!({}));
+        if !v.is_object() {
+            v = serde_json::json!({});
+        }
+        if !v.get("gate").is_some_and(|g| g.is_object()) {
+            v["gate"] = serde_json::json!({});
+        }
+        v["gate"]["mode"] = serde_json::json!(mode);
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        std::fs::write(&path, serde_json::to_string_pretty(&v).unwrap()).map_err(|e| e.to_string())?;
+        println!("Gate mode is now {mode}.");
+    }
+    let ctx = Ctx { cfg: load_config(&dir)?, settings: load_settings(&dir)?, ledger: Ledger::new(dir.join("events.jsonl")), dir };
+    let rules = &ctx.settings.gate;
+    let b = balance(&ctx.ledger.events().map_err(|e| e.to_string())?);
+    println!("You have {} Favor, {} Debt, {} of playtime.", b.favor, b.debt, fmt_secs(b.playtime_secs));
+    match rules.mode {
+        GateMode::DebtOnly => println!(
+            "Rule (debt_only): games start freely and lock only when your Debt reaches {}. Favor does not cancel Debt: pay it off (kwezt pay 20 \"why\") or finish missed quests late.",
+            rules.debt_limit
+        ),
+        GateMode::Playtime => println!(
+            "Rule (playtime): games need playtime bought with Favor ({} Favor per hour), and lock at {} Debt.",
+            rules.playtime_favor_per_hour, rules.debt_limit
+        ),
+    }
+    match gate::decide(&b, rules) {
+        Decision::Allow { .. } => println!("Right now a game started through the gate would START."),
+        Decision::Block(why) => println!("Right now a game started through the gate would be LOCKED: {why}"),
+    }
+    println!("Only games started through the gate are checked (Steam: Launch Options, see kwezt-games steam-line).");
+    Ok(ExitCode::SUCCESS)
+}
+
 fn run_gate(args: &[String]) -> Result<ExitCode, String> {
+    if matches!(args.first().map(String::as_str), None | Some("check") | Some("mode")) {
+        return gate_info(args);
+    }
     let split = args.iter().position(|a| a == "--").ok_or("use: kwezt-games gate [--name NAME] -- <game command>")?;
     let (opts, cmd) = (&args[..split], &args[split + 1..]);
     if cmd.is_empty() {

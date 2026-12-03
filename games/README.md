@@ -5,16 +5,20 @@ RetroAchievements hardcore mode or a netplay session turn pauses and boons off (
 
 ## Desktop overlay (`overlay/`, `kwezt-games overlay`)
 
-A small Godot program: a transparent, borderless, always-on-top window over the whole screen that
-lets every click through. It starts `kwezt-games watch --feed` and draws what that prints (one JSON
-object per line: `hud` with Favor/Debt/playtime, `banner` with kind and text): a 4-second banner at
-the top centre and a small HUD in a corner. Banners RetroArch already showed in the game are not
-repeated. `kwezt-games overlay start|stop|autostart on|off`; the overlay must sit next to
-kwezt-games. Settings (optional) in `overlay.json` in the data folder:
-`{ "hud": true, "corner": "top_right" }` (top_left, bottom_left, bottom_right).
-Transparency needs a compositor (Cinnamon on Linux Mint has one; Windows always does). Games in
-exclusive fullscreen hide every desktop window, so the overlay shows only over windowed or
-borderless games. Tested: `overlay/tests/test_overlay_state.gd` in CI, and rendered under Xvfb.
+A small Godot program that shows banners over the desktop and games, then quits. `kwezt-games
+overlay start` runs `kwezt-games watch --overlay` in the background (pid in `overlay.pid`); when a
+quest is finished or missed and RetroArch is not showing it, the watcher starts the overlay with
+`-- --show <hex of JSON {banners:[{text,kind}], favor, debt, playtime_secs}>`. The window is only
+the banner's size (640×190, top centre), transparent and click-through, and exists only for the
+few seconds the banner shows. Why: an always-present full-screen transparent window on top makes
+the desktop compositor blend every frame and blocks fullscreen optimisations, which slows games.
+Rewards pop in with sparks, the Favor counting up and a soft chime (made in code); Debt banners stay
+plain. Started with no arguments (double-click) it runs `kwezt-games overlay start` and shows an
+"on" banner. Without the overlay program next to kwezt-games, banners come as desktop notifications.
+`overlay.json` in the data folder: `{ "sound": true }`. `kwezt-games overlay start|stop|autostart on|off`.
+The watcher reads the ledger again only when its size or time stamp changes.
+Exclusive-fullscreen games hide desktop windows; there RetroArch's own banners still show.
+Tested: `overlay/tests/test_overlay_state.gd` in CI, and rendered under Xvfb.
 
 ## Launcher gate (`kwezt-games gate`)
 
