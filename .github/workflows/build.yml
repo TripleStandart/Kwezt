@@ -169,6 +169,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: kwezt-builds
+          # Builds only live until the release job copies them; keeps the storage quota free.
+          retention-days: 2
           path: |
             dist/kwezt-android.apk
             dist/kwezt-linux-x86_64.tar.gz
@@ -217,6 +219,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: kwezt-cli-linux
+          # Builds only live until the release job copies them; keeps the storage quota free.
+          retention-days: 2
           path: dist/kwezt-cli-linux-x86_64.tar.gz
 
   core-windows:
@@ -252,6 +256,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: kwezt-cli-windows
+          # Builds only live until the release job copies them; keeps the storage quota free.
+          retention-days: 2
           path: dist/kwezt-cli-windows-x86_64.zip
 
   release:
