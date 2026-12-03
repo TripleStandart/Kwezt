@@ -198,7 +198,7 @@ class KweztNativePlugin(godot: Godot) : GodotPlugin(godot) {
 
     // ------------------------------------------------------------ phone calendar (read-only)
 
-    /** {"enabled":bool,"permission":bool,"calendars":[{id,name,account,color,shown}]} */
+    /** {"enabled":bool,"permission":bool,"write":bool,"write_permission":bool,"calendars":[{id,name,account,color,shown}]} */
     @UsedByGodot
     fun calendarStatus(): String {
         val c = ctx ?: return "{}"
@@ -206,7 +206,75 @@ class KweztNativePlugin(godot: Godot) : GodotPlugin(godot) {
             put("enabled", PhoneCalendar.enabled(c))
             put("permission", PhoneCalendar.hasPermission(c))
             put("calendars", PhoneCalendar.calendars(c))
+            put("write", PhoneCalendar.writeEnabled(c))
+            put("write_permission", PhoneCalendar.hasWritePermission(c))
         }.toString()
+    }
+
+    /**
+     * Switches "Put my tasks in the phone calendar" on or off. On: asks for calendar access when
+     * needed and fills the "Kwezt tasks" calendar. Off: removes that calendar and its events.
+     */
+    @UsedByGodot
+    fun setCalendarWrite(on: Boolean) {
+        val c = ctx ?: return
+        val s = PhoneCalendar.settings(c)
+        s.put("write", on)
+        PhoneCalendar.saveSettings(c, s)
+        val a = activity
+        if (on && !PhoneCalendar.hasWritePermission(c) && a != null) {
+            a.runOnUiThread {
+                a.requestPermissions(arrayOf(android.Manifest.permission.READ_CALENDAR, android.Manifest.permission.WRITE_CALENDAR), 4713)
+            }
+            return
+        }
+        Thread { if (on) PhoneCalendar.mirror(c) else PhoneCalendar.removeOwnCalendar(c) }.start()
+    }
+
+    // ------------------------------------------------------------ reminder health
+
+    /** {"notifications":bool,"exact":bool,"next":{title,fire_ms,...}|null} */
+    @UsedByGodot
+    fun reminderStatus(): String = ctx?.let { KweztSchedule.status(it).toString() } ?: "{}"
+
+    /**
+     * Fixes what keeps reminders from arriving: asks for notification permission (or opens
+     * Kwezt's notification settings when Android no longer shows the question), then the
+     * "Alarms and reminders" setting when exact alarms are off.
+     */
+    @UsedByGodot
+    fun fixReminders() {
+        val c = ctx ?: return
+        val a = activity ?: return
+        val st = KweztSchedule.status(c)
+        a.runOnUiThread {
+            try {
+                if (!st.optBoolean("notifications")) {
+                    if (Build.VERSION.SDK_INT >= 33 && !notificationAskedInFix &&
+                        a.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                    ) {
+                        notificationAskedInFix = true
+                        a.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 4711)
+                    } else {
+                        a.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, a.packageName))
+                    }
+                } else if (!st.optBoolean("exact") && Build.VERSION.SDK_INT >= 31) {
+                    a.startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                        android.net.Uri.parse("package:" + a.packageName)))
+                }
+            } catch (e: Exception) {
+                // Some phones hide these screens; the More card explains where to look.
+            }
+        }
+    }
+
+    private var notificationAskedInFix = false
+
+    /** Sends a test reminder in [seconds] seconds (also when Kwezt is closed by then). */
+    @UsedByGodot
+    fun testReminder(seconds: Int) {
+        ctx?.let { KweztSchedule.test(it, seconds) }
     }
 
     /** Switches showing phone-calendar events on or off; asks for the permission when needed. */
@@ -253,6 +321,9 @@ class KweztNativePlugin(godot: Godot) : GodotPlugin(godot) {
 
     override fun onMainRequestPermissionsResult(requestCode: Int, permissions: Array<out String>?, grantResults: IntArray?) {
         super.onMainRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 4713) {
+            ctx?.let { c -> Thread { PhoneCalendar.mirror(c) }.start() }
+        }
         if (requestCode == 4712) {
             ctx?.let {
                 PhoneCalendar.watch(it)
