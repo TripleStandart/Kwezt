@@ -24,6 +24,7 @@ func _run() -> void:
 	_widget_bridge()
 	_widget_look_data()
 	await _toast()
+	_pomodoro()
 	await _cards()
 	if failures.is_empty():
 		print("Godot kit test passed.")
@@ -98,6 +99,26 @@ func _widget_look_data() -> void:
 	card.free()
 
 
+func _pomodoro() -> void:
+	var p := Pomodoro.new()
+	root.add_child(p)
+	var now := [1_000_000]
+	p.clock = func() -> int: return now[0]
+	var ended := []
+	p.round_ended.connect(func(kind, start, minutes, completed): ended.append([kind, start, minutes, completed]))
+	p.start_focus()
+	check(p.running and p.seconds_left() == 25 * 60, "focus round starts at 25:00")
+	now[0] += 10 * 60000
+	check(Pomodoro.clock_text(p.seconds_left()) == "15:00", "15 minutes left after 10")
+	p.stop()
+	check(ended == [["focus", 1_000_000, 10, false]], "early stop logs 10 minutes: %s" % [ended])
+	p.start_break()
+	now[0] += 5 * 60000
+	p._on_tick()
+	check(ended.size() == 2 and ended[1][0] == "break" and ended[1][3], "break completes on time")
+	p.queue_free()
+
+
 func _toast() -> void:
 	var host := Control.new()
 	host.size = Vector2(540, 900)
@@ -122,6 +143,16 @@ func _cards() -> void:
 	root.add_child(main)
 	await process_frame
 	check(main.governor != null and main.governor.state == "active", "idle governor runs")
+	# Focus tab is a scene; while a round runs it shows Stop instead of Start.
+	main._show_tab(4)
+	await process_frame
+	var fs: Node = main.content.get_child(0)
+	check(fs.scene_file_path == "res://screens/focus_screen.tscn", "Focus tab comes from its scene")
+	main.pomodoro.start_focus()
+	await process_frame
+	fs = main.content.get_child(main.content.get_child_count() - 1)
+	check(fs.get_node("%Stop").visible and not fs.get_node("%StartFocus").visible, "running timer shows Stop")
+	main.pomodoro.stop()
 	main._show_tab(5)
 	await process_frame
 	await process_frame

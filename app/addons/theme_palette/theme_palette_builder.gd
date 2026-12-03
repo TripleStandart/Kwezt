@@ -95,6 +95,13 @@ static func build(p: ThemePalette) -> Theme:
 	t.set_stylebox("grabber_pressed", "VScrollBar", box(p.accent, 4, Color(0, 0, 0, 0), 0, 3, 0))
 
 	t.set_color("font_color", "Label", p.text)
+	# Label variations for scenes (Inspector > Theme Type Variation):
+	# TitleLabel (accent, larger), HintLabel (muted, smaller), DisplayLabel (accent, very large).
+	for v in [["TitleLabel", p.accent, p.font_size + 2], ["HintLabel", p.muted, p.font_size - 5],
+			["DisplayLabel", p.accent, p.font_size * 3]]:
+		t.set_type_variation(v[0], "Label")
+		t.set_color("font_color", v[0], v[1])
+		t.set_font_size("font_size", v[0], v[2])
 	t.set_stylebox("panel", "PanelContainer", box(p.surface, r + 4, Color(0, 0, 0, 0), 0, 16, 14))
 	return t
 

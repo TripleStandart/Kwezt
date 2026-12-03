@@ -56,16 +56,9 @@ var history_label: RichTextLabel
 var capture_label: RichTextLabel
 var inbox_box: VBoxContainer
 
-# Focus timer (pomodoro)
-var focus_minutes := 25
-var break_minutes := 5
-var focus_running := false
-var focus_is_break := false
-var focus_end_ms := 0
-var focus_start_ms := 0
+# Focus timer (pomodoro): reusable addon res://addons/pomodoro, screen res://screens/focus_screen.tscn
+var pomodoro: Pomodoro
 var focus_task_id := ""
-var focus_label: Label
-var focus_timer: Timer
 
 # Phone calendar (Android, read-only, opt-in). Read once per screen refresh.
 var cal_status := {}
@@ -76,6 +69,12 @@ func _ready() -> void:
 	get_tree().quit_on_go_back = false
 	governor = IdleGovernor.new()
 	add_child(governor)
+	pomodoro = Pomodoro.new()
+	pomodoro.clock = func() -> int:
+		return int(core.now_ms()) if core else int(Time.get_unix_time_from_system() * 1000.0)
+	pomodoro.started.connect(func(_kind): _refresh())
+	pomodoro.round_ended.connect(_on_focus_round_ended)
+	add_child(pomodoro)
 	if Engine.has_singleton("KweztNative"):
 		native = Engine.get_singleton("KweztNative")
 	_open_core()
@@ -237,10 +236,6 @@ func _build_ui() -> void:
 	content.mouse_filter = Control.MOUSE_FILTER_PASS
 	margin.add_child(content)
 
-	focus_timer = Timer.new()
-	focus_timer.wait_time = 1.0
-	focus_timer.timeout.connect(_on_focus_tick)
-	add_child(focus_timer)
 
 	# The celebration banner: reusable addon res://addons/toast (queue, fade, tap to dismiss).
 	var toast := Toast.new()
@@ -864,33 +859,9 @@ func _build_tasks() -> void:
 
 
 func _build_focus() -> void:
-	var c := _card("Focus timer", "Work on one thing for %d minutes, then rest for %d. Time is logged to the task." % [focus_minutes, break_minutes])
-	focus_label = _label(_focus_text(), GOLD, 56)
-	focus_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	c.add_child(focus_label)
-	var pick := OptionButton.new()
-	pick.tooltip_text = "The task this focus time counts for."
-	pick.add_item("No task")
-	pick.set_item_metadata(0, "")
-	var sel := 0
-	for t in _tasks():
-		pick.add_item(t.get("title", ""))
-		pick.set_item_metadata(pick.item_count - 1, t["id"])
-		if t["id"] == focus_task_id:
-			sel = pick.item_count - 1
-	pick.select(sel)
-	pick.item_selected.connect(func(i): focus_task_id = str(pick.get_item_metadata(i)))
-	pick.disabled = focus_running
-	c.add_child(pick)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	c.add_child(row)
-	if focus_running:
-		row.add_child(_button("Stop", "Stop the timer. A focus round stopped early logs the minutes so far.", _focus_stop))
-	else:
-		row.add_child(_button("Start focus", "Start %d minutes of focus." % focus_minutes, _focus_start.bind(false)))
-		row.add_child(_button("Start break", "Start a %d minute break." % break_minutes, _focus_start.bind(true)))
-	c.add_child(_label("Focused today: %d min" % int(core.focus_minutes_today()), MUTED, 16))
+	var screen: Control = preload("res://screens/focus_screen.tscn").instantiate()
+	content.add_child(screen)
+	screen.setup(self)
 
 
 func _build_stats() -> void:
@@ -1060,46 +1031,12 @@ func _build_calendar_settings() -> void:
 
 # ------------------------------------------------------------------ focus timer
 
-func _focus_text() -> String:
-	if not focus_running:
-		return "%02d:00" % focus_minutes
-	var left := maxi(0, int((focus_end_ms - int(core.now_ms())) / 1000))
-	return "%s %02d:%02d" % ["Break" if focus_is_break else "", left / 60, left % 60]
-
-
-func _focus_start(is_break: bool) -> void:
-	focus_running = true
-	focus_is_break = is_break
-	focus_start_ms = int(core.now_ms())
-	focus_end_ms = focus_start_ms + (break_minutes if is_break else focus_minutes) * 60000
-	focus_timer.start()
+func _on_focus_round_ended(kind: String, start_ms: int, minutes: int, completed: bool) -> void:
+	if core:
+		core.log_time(focus_task_id, start_ms, minutes, kind)
+	if completed:
+		_celebrate("Break over. Ready?" if kind == "break" else "Focus round done! Take a break.")
 	_refresh()
-
-
-func _focus_stop() -> void:
-	_focus_log()
-	focus_running = false
-	focus_timer.stop()
-	_refresh()
-
-
-func _focus_log() -> void:
-	var minutes := int(round((int(core.now_ms()) - focus_start_ms) / 60000.0))
-	core.log_time(focus_task_id, focus_start_ms, minutes, "break" if focus_is_break else "focus")
-
-
-func _on_focus_tick() -> void:
-	if not focus_running:
-		return
-	if int(core.now_ms()) >= focus_end_ms:
-		_focus_log()
-		var was_break := focus_is_break
-		focus_running = false
-		focus_timer.stop()
-		_celebrate("Break over. Ready?" if was_break else "Focus round done! Take a break.")
-		_refresh()
-	elif focus_label and is_instance_valid(focus_label):
-		focus_label.text = _focus_text()
 
 
 # ------------------------------------------------------------------ dates (YYYY-MM-DD strings)
@@ -1247,15 +1184,12 @@ func rebuild_look() -> void:
 	MUTED = KTheme.MUTED
 	GOOD = KTheme.GOOD
 	BAD = KTheme.BAD
-	var was_running := focus_running
 	for child in get_children():
-		if child == governor or (child is Timer and child != focus_timer):
-			continue   # the governor and the sync check timer from _ready keep running
+		if child == governor or child == pomodoro or child is Timer:
+			continue   # long-lived helpers from _ready keep running
 		remove_child(child)
 		child.queue_free()
 	_build_ui()
-	if was_running:
-		focus_timer.start()
 	_show_tab(tab)
 
 

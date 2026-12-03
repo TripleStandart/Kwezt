@@ -18,7 +18,9 @@ To run it with real tasks you also need the Rust core library once:
 | Default widget colours | palette (`widget_background` extra + accent/text/muted/bad) and `WidgetStyle.kt` | Palette yes; the Kotlin fallback is outside Godot |
 | Celebration banner (length, colours, size) | `app/addons/toast/toast.gd` exports, set in `main.gd` `_build_ui` | Script editor |
 | Frame rates when active / idle / in background | `app/addons/perf_kit/idle_governor.gd` exports | Script editor |
-| Screens (Today, Calendar, Tasks, Habits, Focus, More) | `app/main.gd`, `app/ui/*.gd`, `app/devices_card.gd` | Script editor (built in code, see below) |
+| Focus tab (pomodoro card) | `app/screens/focus_screen.tscn` | Yes: open it in the 2D editor, move/restyle nodes, edit texts in the Inspector |
+| Label styles used by scenes | Theme Type Variation `TitleLabel`, `HintLabel`, `DisplayLabel` (from the palette) | Yes |
+| Other screens (Today, Calendar, Tasks, Habits, More) | `app/main.gd`, `app/ui/*.gd`, `app/devices_card.gd` | Script editor (built in code, see below) |
 | Guide page texts | `app/ui/guide.gd` | Script editor |
 | Window size, renderer, version, Android/Linux/Windows export | Project > Project Settings, Project > Export | Yes |
 | Rules, economy, sync, adapters | `core/` (Rust) | No, by design (shared with the Android widgets and CLI) |
@@ -26,9 +28,9 @@ To run it with real tasks you also need the Rust core library once:
 | Game hooks (RetroArch, launcher gate, Steam) | `core/src/bin/kwezt-games`, `overlay/` (Godot project) | Overlay yes, the rest is Rust |
 
 **Honest summary:** everything visual in the Godot app is editable inside the Godot editor, and the
-look is now a resource you edit in the Inspector. The screens themselves are built by GDScript
-rather than drawn as `.tscn` scenes, so you change layout in the script editor, not by dragging
-nodes. The Rust core and the Kotlin widgets are deliberately outside Godot because the fixed
+look is now a resource you edit in the Inspector. The Focus tab is a real scene you edit by
+dragging nodes; the other screens are still built by GDScript, so for those you change layout in
+the script editor until they are moved to scenes too. The Rust core and the Kotlin widgets are deliberately outside Godot because the fixed
 decisions require them (shared rules, instant widgets); Godot talks to them through
 `KweztCore` (GDExtension) and the `KweztNative` Android plugin.
 
@@ -43,6 +45,8 @@ another project's `addons/`; the classes are available at once (enabling the plu
 - **toast**: `Toast` node, pop-up banners with a queue, fade, per-message colour, tap to dismiss.
 - **perf_kit**: `IdleGovernor` (low-processor mode, frame cap that drops when idle and in the
   background, `poke()` for animations) and `StartupClock` (first-frame time against a budget).
+- **pomodoro**: `Pomodoro` node, focus/break timer with `tick`, `started` and `round_ended`
+  signals and a replaceable clock. No UI, no saving.
 - **json_store**: `JsonStore`, a JSON settings file with defaults, atomic saves and
   `reload_if_changed()` that notices edits by other processes (widgets, sync).
 - **widget_bridge**: `WidgetBridge`, publishes JSON snapshots for Android home-screen widgets (or
@@ -54,8 +58,9 @@ Tests: `app/tests/test_godot_kit.gd` (run with
 
 ## Still to do to make more of it editable
 
-1. Move each screen from code into its own scene (`app/screens/today.tscn`, …) so layout can be
-   edited visually. Best done screen by screen when a screen is redesigned anyway.
+1. Move each remaining screen from code into its own scene, following `app/screens/focus_screen.tscn`:
+   layout in the `.tscn`, nodes found with `%UniqueName`, long-lived state in a node owned by
+   `main.gd` (like the Pomodoro), colours from theme type variations. Best done screen by screen.
 2. Generate the Kotlin widget defaults from the palette at export time (an export plugin step in
    `addons/kwezt_native/export_plugin.gd`), so `WidgetStyle.kt` needs no hand-kept colours.
 3. Move the remaining hand-made `StyleBoxFlat`s in `main.gd` (cards, banner) to theme type
