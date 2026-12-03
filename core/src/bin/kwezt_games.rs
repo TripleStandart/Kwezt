@@ -38,6 +38,8 @@ Usage: kwezt-games <command>
   buy <boon>         Spend Favor on a boon and apply it now
   gate -- <command>  Launcher gate: start a game only if Kwezt allows it (see steam-line)
   gate check         What a gated game would do right now (start or locked) and why
+  gate steam on|off|list
+                     Gate all Steam games at once (Steam must be closed), or undo it
   gate mode debt_only|playtime
                      Lock games only at the Debt limit, or also make them need playtime
   steam-line         Print the line to paste into a Steam game's Launch Options
@@ -1200,9 +1202,66 @@ fn gate_info(args: &[String]) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
+/// `gate steam list|on|off [appid...]`: put the gate in front of Steam games (Steam closed).
+fn gate_steam(args: &[String]) -> Result<ExitCode, String> {
+    use kwezt_core::steam_gate as sg;
+    let action = args.first().map(String::as_str).unwrap_or("list");
+    let only: Vec<&String> = args.iter().skip(1).collect();
+    let roots = sg::steam_roots();
+    if roots.is_empty() {
+        return Err(match sg::flatpak_steam() {
+            Some(_) => "Only the Flatpak version of Steam is installed. It cannot start programs outside its sandbox, so the gate cannot work with it. Install Steam from the Software Manager's system package (not Flatpak) to use the gate.".into(),
+            None => "Steam was not found on this computer.".into(),
+        });
+    }
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    for root in &roots {
+        let mut games = sg::installed_games(root);
+        if !only.is_empty() {
+            games.retain(|g| only.iter().any(|o| *o == &g.appid || g.name.eq_ignore_ascii_case(o)));
+        }
+        let configs = sg::localconfigs(root);
+        match action {
+            "list" => {
+                let opts: Vec<(String, String)> = configs.iter().filter_map(|c| sg::launch_options(c).ok()).flatten().collect();
+                println!("Steam games in {}:", root.display());
+                for g in &games {
+                    let gated = opts.iter().any(|(id, o)| id == &g.appid && sg::is_gated(o));
+                    println!("  {} {:<8} {}", if gated { "[gated]" } else { "[free] " }, g.appid, g.name);
+                }
+                println!("Gate them all with: kwezt-games gate steam on   (Steam must be closed)");
+            }
+            "on" | "off" => {
+                if sg::steam_running() {
+                    return Err("Close Steam first (Steam menu > Exit): Steam rewrites its settings when it exits and would undo the change.".into());
+                }
+                if games.is_empty() {
+                    println!("No matching Steam games found.");
+                    continue;
+                }
+                let mut changed = 0;
+                for c in &configs {
+                    changed += sg::apply(c, &games, &exe, action == "on")?;
+                }
+                if action == "on" {
+                    println!("Gate added to {changed} launch option(s) for {} game(s). Games now ask Kwezt before they start; online games are only gated, never touched.", games.len());
+                    println!("Undo any time with: kwezt-games gate steam off   (a backup is next to localconfig.vdf)");
+                } else {
+                    println!("Gate removed from {changed} launch option(s). Your other launch options are kept.");
+                }
+            }
+            _ => return Err("use: kwezt-games gate steam list | on | off [appid or game name...]".into()),
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
 fn run_gate(args: &[String]) -> Result<ExitCode, String> {
     if matches!(args.first().map(String::as_str), None | Some("check") | Some("mode")) {
         return gate_info(args);
+    }
+    if args.first().map(String::as_str) == Some("steam") {
+        return gate_steam(&args[1..]);
     }
     let split = args.iter().position(|a| a == "--").ok_or("use: kwezt-games gate [--name NAME] -- <game command>")?;
     let (opts, cmd) = (&args[..split], &args[split + 1..]);
