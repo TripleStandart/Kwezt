@@ -1,7 +1,12 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
-**New in 0.11.0:** reminders you can rely on, your own views, and tags.
+**New in 0.12.0:** a **Kwezt habits** widget for the phone's home screen. It lists today's
+habits with their streaks (🔥) and "2/4 today" in the title. Tap a habit to tick it off right
+there, without opening Kwezt: you get the same Favor as in the app and a short "+20 Favor" note.
+Steps under "Habits widget (0.12.0)" below.
+
+**In 0.11.0:** reminders you can rely on, your own views, and tags.
 - **Task reminders on the phone arrive on time.** Android 14 and newer hold back exact alarms for
   newly installed apps, so task reminders came late or not at all. Kwezt now has the alarm
   permission that reminder and calendar apps get. **More → Reminders** says whether reminders can
@@ -243,6 +248,16 @@ Tasks you finished before step 2 never pay. Untagged tasks pay (as easy) but nev
 A task with a due day or deadline that passes while still open adds Debt the next day (days
 start at 4 AM). If "Super Productivity did not answer" appears, Super Productivity is closed or
 the REST API switch from step 1 is off.
+
+### Habits widget (0.12.0)
+
+1. Install `kwezt-android.apk` over the old one, open Kwezt and make sure you have a habit (Habits tab).
+2. Long-press the home screen, tap **Widgets**, find **Kwezt** and drag **Kwezt habits** onto it.
+   *You see:* "Habits  0/1 today" and your habit with ○ in front.
+3. Tap the habit in the widget. *You see:* a short note "✓ Meditate  +20 Favor" (your habit's name
+   and Favor), the ○ turns into ✓ and the streak shows 🔥1.
+4. Tap it again. *You see:* "Already done today", nothing is paid twice.
+5. Open Kwezt. *You see:* the habit is ticked in the Habits tab and your Favor went up.
 
 ### Reminders, views and tags (0.11.0)
 

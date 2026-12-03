@@ -14,6 +14,8 @@
     <string name="kwezt_agenda_description">Today\'s tasks, then the next days</string>
     <string name="kwezt_upnext_label">Kwezt up next</string>
     <string name="kwezt_upnext_description">Overdue, due and important tasks first</string>
+    <string name="kwezt_habits_label">Kwezt habits</string>
+    <string name="kwezt_habits_description">Today\'s habits with streaks. Tap one to tick it off.</string>
     <string name="kwezt_week_label">Kwezt week</string>
     <string name="kwezt_week_description">The next seven days, one line each</string>
     <string name="kwezt_month_label">Kwezt month</string>

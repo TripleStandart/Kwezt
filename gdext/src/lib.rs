@@ -698,6 +698,21 @@ pub fn schedule_value(list: &[Task], days: i64) -> Value {
         .into_iter()
         .map(|c| json!({ "key": c.key, "title": c.title, "day": c.day.to_string(), "time": c.time.map(|t| t.format("%H:%M").to_string()), "minutes": c.minutes, "done": c.done }))
         .collect();
+    // Habits for the habits widget: today's state and streak, in time order.
+    let mut habit_list: Vec<&Task> = list.iter().filter(|t| t.habit && !t.deleted && !t.is_finished()).collect();
+    habit_list.sort_by(|a, b| a.due_time.is_none().cmp(&b.due_time.is_none()).then(a.due_time.cmp(&b.due_time)).then(a.title.cmp(&b.title)));
+    let habits: Vec<Value> = habit_list
+        .iter()
+        .map(|t| {
+            let due = t.occurrences(today, today);
+            let (streak, best) = t.streak(today);
+            json!({
+                "id": t.id, "title": t.title, "time": t.due_time.map(|x| x.format("%H:%M").to_string()),
+                "due_today": !due.is_empty(), "done_today": due.iter().any(|(k, _)| t.done.contains_key(k)),
+                "streak": streak, "best": best,
+            })
+        })
+        .collect();
     // What to do now, most urgent first (for the "Up next" widget).
     let focus: Vec<Value> = items::focus(&list, today).into_iter().take(20).map(|f| focus_json(&f)).collect();
     // Open tasks per day of this month (for the month widget).
@@ -710,7 +725,7 @@ pub fn schedule_value(list: &[Task], days: i64) -> Value {
         counts.insert(k, n.into());
     }
     json!({
-        "generated_ms": now_ms(), "today": today.to_string(), "days": out_days, "reminders": reminders, "calendar_items": calendar,
+        "generated_ms": now_ms(), "today": today.to_string(), "days": out_days, "reminders": reminders, "calendar_items": calendar, "habits": habits,
         "focus": focus, "month": { "first": first.to_string(), "last": month_end.to_string(), "open": counts },
     })
 }
