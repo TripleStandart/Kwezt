@@ -167,6 +167,8 @@ jobs:
           ls -la
 
       - uses: actions/upload-artifact@v4
+        # Only main needs them (for the release); pull requests just build and test.
+        if: github.event_name != 'pull_request'
         with:
           name: kwezt-builds
           # Short-lived: the release job uses them right away and finished builds live in Releases.
@@ -217,6 +219,8 @@ jobs:
           python3 games/retroarch/make_test_rom.py dist/cli/kwezt-test.gb
           tar -czf dist/kwezt-cli-linux-x86_64.tar.gz -C dist/cli .
       - uses: actions/upload-artifact@v4
+        # Only main needs them (for the release); pull requests just build and test.
+        if: github.event_name != 'pull_request'
         with:
           name: kwezt-cli-linux
           # Short-lived: the release job uses them right away and finished builds live in Releases.
@@ -254,6 +258,8 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           Compress-Archive -Path core/target/release/kwezt.exe,core/target/release/kwezt-games.exe -DestinationPath dist/kwezt-cli-windows-x86_64.zip
       - uses: actions/upload-artifact@v4
+        # Only main needs them (for the release); pull requests just build and test.
+        if: github.event_name != 'pull_request'
         with:
           name: kwezt-cli-windows
           # Short-lived: the release job uses them right away and finished builds live in Releases.
