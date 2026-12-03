@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="ThemePalette" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://addons/theme_palette/theme_palette.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+display_name = "Daylight"
+background = Color(0.964706, 0.956863, 0.984314, 1)
+surface = Color(1, 1, 1, 1)
+raised = Color(0.913725, 0.898039, 0.952941, 1)
+raised_hover = Color(0.866667, 0.843137, 0.92549, 1)
+field = Color(0.945098, 0.933333, 0.972549, 1)
+line = Color(0.811765, 0.784314, 0.878431, 1)
+accent = Color(0.721569, 0.47451, 0.0392157, 1)
+text = Color(0.121569, 0.105882, 0.180392, 1)
+muted = Color(0.419608, 0.396078, 0.501961, 1)
+good = Color(0.184314, 0.619608, 0.309804, 1)
+bad = Color(0.839216, 0.270588, 0.270588, 1)
+extra = {
+"widget_background": Color(1, 1, 1, 0.94)
+}
+corner_radius = 14
+border_width = 1
+font_size = 20

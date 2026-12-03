@@ -1,7 +1,14 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
-**New in 0.10.0:** pair and sync from the computer app too. **More → Your devices** now works in
+**New in 0.10.1:** pick how Kwezt looks. **More → App look** has ready-made looks (Kwezt Night,
+Daylight, Ember, Ocean), colour pickers, corner rounding, border width and text size, and **Save
+look** keeps your own looks under a name. **More → Widget look** (phone) is fixed: the names no
+longer show as a column of single letters, the border width can now be set (0 = none), and **Match
+app** gives the widgets the app's colours. The app also draws fewer frames while you are not
+touching it and almost none in the background, to save battery and CPU.
+
+**In 0.10.0:** pair and sync from the computer app too. **More → Your devices** now works in
 the Linux and Windows app as well as on the phone. You can show a code, join with a code, tap Sync
 now and see your devices. The app uses the same profile as the `kwezt` command, so devices you
 paired there show up at once. New **Sync on its own** choice on both: Off, or every 5 min (computer

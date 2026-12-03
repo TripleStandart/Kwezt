@@ -7,13 +7,14 @@ const JOURNAL_BUDGET_MS := 1500
 const CAPTURE_BUDGET_MS := 300
 const STARTUP_LOG := "user://startup_log.jsonl"   # used on desktop only
 
-const BG := Color("16141f")
-const CARD := Color("221f2e")
-const GOLD := Color("f2b84b")
-const TEXT := Color("ece8f5")
-const MUTED := Color("9a94ad")
-const GOOD := Color("7bd88f")
-const BAD := Color("ff7a7a")
+# Colours come from the palette (res://ui/kwezt_palette.tres, editable in the Inspector).
+var BG: Color = KTheme.BG
+var CARD: Color = KTheme.CARD
+var GOLD: Color = KTheme.GOLD
+var TEXT: Color = KTheme.TEXT
+var MUTED: Color = KTheme.MUTED
+var GOOD: Color = KTheme.GOOD
+var BAD: Color = KTheme.BAD
 
 const TABS := ["Today", "Calendar", "Tasks", "Habits", "Focus", "More"]
 const KTheme := preload("res://ui/kwezt_theme.gd")
@@ -44,7 +45,7 @@ var add_field: LineEdit
 var tab_bar: HBoxContainer
 var scroll: ScrollContainer
 var content: VBoxContainer
-var banner: PanelContainer
+var banner: Toast
 var banner_label: Label
 
 # Stats tab
@@ -68,10 +69,13 @@ var focus_timer: Timer
 
 # Phone calendar (Android, read-only, opt-in). Read once per screen refresh.
 var cal_status := {}
+var governor: IdleGovernor        # keeps CPU use near zero while nobody touches the app
 
 
 func _ready() -> void:
 	get_tree().quit_on_go_back = false
+	governor = IdleGovernor.new()
+	add_child(governor)
 	if Engine.has_singleton("KweztNative"):
 		native = Engine.get_singleton("KweztNative")
 	_open_core()
@@ -238,25 +242,14 @@ func _build_ui() -> void:
 	focus_timer.timeout.connect(_on_focus_tick)
 	add_child(focus_timer)
 
-	banner = PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = GOLD
-	sb.set_corner_radius_all(14)
-	sb.set_content_margin_all(16)
-	banner.add_theme_stylebox_override("panel", sb)
-	# Full width minus a margin, near the top. (A centred, size-to-content panel let the
-	# autowrapping label shrink to one letter per line.)
-	banner.anchor_left = 0.0
-	banner.anchor_right = 1.0
-	banner.offset_left = 24
-	banner.offset_right = -24
-	banner.offset_top = 30
-	banner.visible = false
-	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	banner_label = _label("Quest complete!  +20 Favor", BG, 24)
-	banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	banner.add_child(banner_label)
-	add_child(banner)
+	# The celebration banner: reusable addon res://addons/toast (queue, fade, tap to dismiss).
+	var toast := Toast.new()
+	toast.background = GOLD
+	toast.text_color = BG
+	toast.label.text = "Quest complete!  +20 Favor"
+	banner = toast
+	banner_label = toast.label
+	add_child(toast)
 
 
 func _tab_tip(i: int) -> String:
@@ -909,8 +902,9 @@ func _build_stats() -> void:
 	var devices: VBoxContainer = preload("res://devices_card.gd").new()
 	cd.add_child(devices)
 	devices.setup(_sync_target(), self)
-	if _native_has("setWidgetStyle"):
-		_build_widget_look()
+	var look: VBoxContainer = preload("res://ui/look_card.gd").new()
+	content.add_child(look)
+	look.setup(self, _native_has("setWidgetStyle"))
 	var c1 := _card("Start-up", "How long this screen took to appear. Budget on a 2019 mid-range phone: %d ms." % JOURNAL_BUDGET_MS)
 	startup_label = _rich(c1)
 	startup_label.text = startup_text if not startup_text.is_empty() else _muted("Measuring…")
@@ -928,87 +922,6 @@ func _build_stats() -> void:
 	row.add_child(_button("Refresh", "Reload the inbox and capture timings.", _refresh_inbox))
 	row.add_child(_button("Celebrate", "Preview the banner a finished task shows.", _on_celebrate_pressed))
 	_refresh_inbox()
-
-
-const WIDGET_DEFAULTS := {"background": Color("221f2ef0"), "text": TEXT, "muted": MUTED,
-	"accent": GOLD, "urgent": BAD, "radius": 20.0, "border": true}
-
-
-## Android home-screen widgets: your own colours and corner rounding, applied to all of them.
-func _build_widget_look() -> void:
-	var look := WIDGET_DEFAULTS.duplicate()
-	var saved = JSON.parse_string(native.readWidgetStyle())
-	if saved is Dictionary:
-		for k in ["background", "text", "muted", "accent", "urgent"]:
-			if saved.has(k):
-				look[k] = _from_argb(int(saved[k]))
-		look["radius"] = float(saved.get("radius", look["radius"]))
-		look["border"] = bool(saved.get("border", look["border"]))
-	var c := _card("Widget look", "Colours and corner rounding for every Kwezt widget on your home screen.")
-	var preview := PanelContainer.new()
-	var psb := StyleBoxFlat.new()
-	psb.set_content_margin_all(14)
-	preview.add_theme_stylebox_override("panel", psb)
-	var pcol := VBoxContainer.new()
-	preview.add_child(pcol)
-	var ptitle := _label("Up next", GOLD, 18)
-	var prow := _label("14:00  Dentist", TEXT, 16)
-	var purgent := _label("Overdue  Tax return", BAD, 16)
-	var pmuted := _label("Fri  Bins out", MUTED, 16)
-	for l in [ptitle, prow, purgent, pmuted]:
-		pcol.add_child(l)
-	c.add_child(preview)
-	var redraw := func():
-		psb.bg_color = look["background"]
-		psb.set_corner_radius_all(int(look["radius"]))
-		psb.border_color = Color(look["accent"], 0.33)
-		psb.set_border_width_all(1 if look["border"] else 0)
-		ptitle.add_theme_color_override("font_color", look["accent"])
-		prow.add_theme_color_override("font_color", look["text"])
-		purgent.add_theme_color_override("font_color", look["urgent"])
-		pmuted.add_theme_color_override("font_color", look["muted"])
-	redraw.call()
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 12)
-	c.add_child(grid)
-	for pair in [["background", "Background"], ["text", "Text"], ["muted", "Dates and hints"], ["accent", "Titles and highlights"], ["urgent", "Overdue"]]:
-		var key: String = pair[0]
-		grid.add_child(_label(pair[1], TEXT, 16))
-		var pick := ColorPickerButton.new()
-		pick.color = look[key]
-		pick.edit_alpha = key == "background"
-		pick.custom_minimum_size = Vector2(120, 40)
-		pick.tooltip_text = "Tap to choose the %s colour." % pair[1].to_lower()
-		pick.color_changed.connect(func(col): look[key] = col; redraw.call())
-		grid.add_child(pick)
-	grid.add_child(_label("Corner rounding", TEXT, 16))
-	var slider := HSlider.new()
-	slider.min_value = 0
-	slider.max_value = 40
-	slider.step = 1
-	slider.value = look["radius"]
-	slider.custom_minimum_size = Vector2(160, 40)
-	slider.tooltip_text = "0 = square corners, 40 = very round."
-	slider.value_changed.connect(func(v): look["radius"] = v; redraw.call())
-	grid.add_child(slider)
-	var border := CheckBox.new()
-	border.text = "Thin border"
-	border.button_pressed = look["border"]
-	border.toggled.connect(func(on): look["border"] = on; redraw.call())
-	c.add_child(border)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	c.add_child(row)
-	row.add_child(_button("Apply to widgets", "Save this look and redraw all Kwezt widgets.", func():
-		var out := {"radius": look["radius"], "border": look["border"]}
-		for k in ["background", "text", "muted", "accent", "urgent"]:
-			out[k] = (look[k] as Color).to_argb32()
-		native.setWidgetStyle(JSON.stringify(out))
-		_flash("Widget look saved", GOOD)))
-	row.add_child(_button("Reset", "Back to the Kwezt colours.", func():
-		native.setWidgetStyle("{}")
-		_refresh()))
 
 
 func _from_argb(v: int) -> Color:
@@ -1325,16 +1238,32 @@ func _on_celebrate_pressed() -> void:
 	_celebrate("Quest complete!  +20 Favor")
 
 
+## Rebuilds every screen with the current palette (after More > App look > Apply).
+func rebuild_look() -> void:
+	BG = KTheme.BG
+	CARD = KTheme.CARD
+	GOLD = KTheme.GOLD
+	TEXT = KTheme.TEXT
+	MUTED = KTheme.MUTED
+	GOOD = KTheme.GOOD
+	BAD = KTheme.BAD
+	var was_running := focus_running
+	for child in get_children():
+		if child == governor or (child is Timer and child != focus_timer):
+			continue   # the governor and the sync check timer from _ready keep running
+		remove_child(child)
+		child.queue_free()
+	_build_ui()
+	if was_running:
+		focus_timer.start()
+	_show_tab(tab)
+
+
 func _celebrate(text: String) -> void:
 	# The 3-5 s celebration banner a finished task plays.
-	banner_label.text = text
-	banner.visible = true
-	banner.modulate.a = 0.0
-	var tw := create_tween()
-	tw.tween_property(banner, "modulate:a", 1.0, 0.25)
-	tw.tween_interval(3.5)
-	tw.tween_property(banner, "modulate:a", 0.0, 0.4)
-	tw.tween_callback(func(): banner.visible = false)
+	banner.show_message(text, 3.5)
+	if governor:
+		governor.poke()
 
 
 func _flash(text: String, color: Color) -> void:
