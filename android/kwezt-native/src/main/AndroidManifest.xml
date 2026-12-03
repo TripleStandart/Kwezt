@@ -9,10 +9,16 @@
     <!-- Keeps the 15-minute sync job scheduled after a restart. -->
     <!-- Task reminders: notifications, exact alarms, and re-arming them after a reboot. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- Exact alarms: Android 14+ denies SCHEDULE_EXACT_ALARM to new installs, so reminders came
+         late or not at all. USE_EXACT_ALARM (Android 13+) is granted with the app for calendar and
+         reminder apps; SCHEDULE_EXACT_ALARM stays for Android 12. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Optional, asked only when the person switches on "Phone calendar": read-only. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <!-- Optional, asked only when the person switches on "Put my tasks in the phone calendar". -->
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
 
     <application>
         <!-- Registers the Godot plugin (v2). Godot instantiates this class when the journal starts. -->

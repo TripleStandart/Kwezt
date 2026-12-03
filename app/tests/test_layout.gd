@@ -27,8 +27,12 @@ func _run() -> void:
 		for i in main.TABS.size():
 			main._show_tab(i)
 			await _check(main, "%s tab, %s" % [main.TABS[i], size])
-		main._open_editor({}, {})
+		main._open_editor({}, {"time": "14:30", "day": main.core.today()})
 		await _check(main, "editor, %s" % size)
+		for c in main.get_tree().get_nodes_in_group("kwezt_overlay"):
+			c.queue_free()
+		main._open_view_editor(main._views(), -1)
+		await _check(main, "view editor, %s" % size)
 		for c in main.get_tree().get_nodes_in_group("kwezt_overlay"):
 			c.queue_free()
 		main._open_guide()
