@@ -30,7 +30,8 @@ Harder pays more Favor, and a missed graded task adds Debt. No difficulty = easy
 [color=#e58fd6]+Home[/color]  one project per task. The editor (✎) has both under "Tags and project".
 On [b]Tasks[/b], tap a tag chip to see only those tasks. Tap [b]＋ View[/b] to save your own view: pick tags, projects, difficulty, importance, dates or habits, then how to sort and group. Views sync to your other devices."""],
 	["Habits", """A habit is a task that repeats and counts your streak. Open [b]Habits[/b] and tap [b]New habit[/b], or tick "Track as a habit" in the editor. Give it a time and a reminder (for example 07:30, at the time) and your phone reminds you every day.
-The streak grows by one each time you finish it on its day, and a missed day starts it again."""],
+The streak grows by one each time you finish it on its day, and a missed day starts it again.
+[color=#f2b84b]Streak bonus:[/color] from day 8 of a streak, each day pays 2 % more Favor, up to +50 % at day 32."""],
 	["Favor and Debt", """Finishing a task earns [color=#f2b84b]Favor[/color]: 10 × difficulty × length × importance. A graded task still open when its day ends adds Debt the next day. Finishing it late pays half and gives the Debt back.
 Spend Favor on rewards and game time; too much Debt locks games until you catch up."""],
 	["Screens and widgets", """[b]Today[/b]: overdue first, then today (your phone calendar too, when switched on), then important.

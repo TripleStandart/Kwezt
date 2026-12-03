@@ -536,6 +536,10 @@ func _finish(id: String) -> void:
 	var text := "Quest complete!  +%d Favor" % int(r.get("favor", 0))
 	if r.get("late", false):
 		text = "Done late  +%d Favor, Debt back" % int(r.get("favor", 0))
+	elif r.get("habit", false) and int(r.get("streak", 0)) > 1:
+		text = "🔥 %d-day streak!  +%d Favor" % [int(r["streak"]), int(r.get("favor", 0))]
+		if int(r.get("bonus_pct", 0)) > 0:
+			text += "  (streak bonus +%d %%)" % int(r["bonus_pct"])
 	_celebrate(text)
 	_refresh()
 
@@ -715,7 +719,14 @@ func _build_habits() -> void:
 		col.add_child(_label(" · ".join(bits), MUTED, 15))
 		var streak := int(h.get("streak", 0))
 		var best := int(h.get("best_streak", 0))
-		var sl := _label("Streak %d%s" % [streak, "  (best %d)" % best if best > streak else ""], GOLD if streak > 0 else MUTED, 15)
+		var bonus := int(h.get("streak_bonus_pct", 0))
+		var stext := "Streak %d%s" % [streak, "  (best %d)" % best if best > streak else ""]
+		if bonus > 0 and not done:
+			stext += "  · today pays +%d %%" % bonus
+		elif streak > 0 and streak < 7 and not done:
+			stext += "  · bonus from day 8"
+		var sl := _label(stext, GOLD if streak > 0 else MUTED, 15)
+		sl.tooltip_text = "Keep the streak going: from day 8 each day pays 2 % more, up to +50 %."
 		col.add_child(sl)
 		var edit := _button("✎", "Change or delete this habit.", _edit.bind(h))
 		edit.custom_minimum_size = Vector2(48, 48)
