@@ -36,7 +36,7 @@ Spend Favor on rewards and game time; too much Debt locks games until you catch 
 	["Screens and widgets", """[b]Today[/b]: overdue first, then today (your phone calendar too, when switched on), then important.
 [b]Calendar[/b]: week or month. [b]Tasks[/b]: everything open. [b]Focus[/b]: a 25/5 timer.
 [b]More[/b]: reminders, which tabs to show, phone calendar (show its events, or put your tasks into it), widget look, your devices, start-up times.
-Home-screen widgets (long-press the home screen, Widgets, Kwezt): quick capture, today, up next, week, month, inbox."""],
+Home-screen widgets (long-press the home screen, Widgets, Kwezt): quick capture, today, up next, week, month, inbox and habits (tap a habit there to tick it off)."""],
 ]
 
 

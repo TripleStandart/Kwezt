@@ -81,6 +81,7 @@ fn dispatch(cmd: &str, arg: &Value) -> Value {
     let r = match cmd {
         "status" => Ok(status(st)),
         "import_inbox" => import_inbox(st).map(|n| json!({"ok": true, "imported": n})),
+        "finish_task" => finish_task(st, arg),
         "service_start" => service_start(st),
         "service_stop" => {
             if let Some(s) = st.service.take() {
@@ -196,6 +197,29 @@ fn status(st: &State) -> Value {
 /// Quick-capture inbox lines (`{"id","text","created_ms",...}`, written by the Android capture
 /// dialog) become built-in tasks. The event id comes from the line id, so importing twice, or
 /// on two devices, still makes one task.
+/// Finishes a built-in task or habit by id (the habits widget's tick). {"id": "..."} ->
+/// {"ok":true,"title":..,"favor":N}. Same rules as finishing in the app.
+fn finish_task(st: &mut State, v: &Value) -> Result<Value, String> {
+    let id = v.get("id").and_then(Value::as_str).ok_or("missing id")?;
+    let ledger = st.node.ledger();
+    let list = crate::items::tasks(&ledger.events().map_err(|e| e.to_string())?);
+    let t = list.iter().find(|t| t.id == id).ok_or("task not found")?;
+    let today = (chrono::Local::now().naive_local() - chrono::Duration::hours(4)).date();
+    if t.occurrences(today, today).iter().any(|(k, _)| t.done.contains_key(k)) && t.missed.keys().all(|k| t.done.contains_key(k)) {
+        return Ok(json!({"ok": true, "title": t.title, "favor": 0, "already": true}));
+    }
+    let tables = crate::grading::Tables::default();
+    let events = crate::items::finish(t, &st.node.device_id, crate::ledger::now_ms(), today, &tables)?;
+    let mut favor = 0;
+    for e in &events {
+        if let crate::ledger::EventKind::TaskDone { favor: f, .. } = &e.kind {
+            favor = *f;
+        }
+        ledger.append(e).map_err(|e| e.to_string())?;
+    }
+    Ok(json!({"ok": true, "title": t.title, "favor": favor}))
+}
+
 fn import_inbox(st: &mut State) -> Result<usize, String> {
     let Some(path) = &st.inbox else { return Ok(0) };
     let Ok(text) = std::fs::read_to_string(path) else { return Ok(0) };
@@ -389,6 +413,22 @@ mod tests {
         let events = ledger_for_tests().unwrap().events().unwrap();
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].id, "inbox:ab-12");
+        // The habits widget's tick: pays once a day.
+        let today = (chrono::Local::now().naive_local() - chrono::Duration::hours(4)).date();
+        let (f, _) = crate::items::fields_from(&crate::capture::parse("Meditate #medium *daily @today"), today);
+        let mut f = f;
+        f.insert("habit".into(), json!(true));
+        let e = crate::items::new_task_event("Phone", f);
+        let EventKind::ItemSet { item, .. } = &e.kind else { unreachable!() };
+        let hid = item.clone();
+        ledger_for_tests().unwrap().append(&e).unwrap();
+        let done = v(call("finish_task", &json!({"id": hid}).to_string()));
+        assert_eq!(done["ok"], true, "{done}");
+        assert!(done["favor"].as_i64().unwrap() > 0);
+        assert_eq!(v(call("finish_task", &json!({"id": hid}).to_string()))["already"], true);
+        assert_eq!(v(call("finish_task", "{\"id\":\"nope\"}"))["ok"], false);
+        let events = ledger_for_tests().unwrap().events().unwrap();
+        assert_eq!(events.len(), 3);
         // Same device id on the next start.
         let again = v(call("init", &json!({"data_dir": data}).to_string()));
         assert_eq!(again["device"]["id"], s["device"]["id"]);
@@ -412,12 +452,12 @@ mod tests {
         let j = v(call("join", &json!({"code": "55123456", "addr": format!("127.0.0.1:{port}")}).to_string()));
         assert_eq!(j["ok"], true, "{j}");
         assert_eq!(j["profile"], "Claudius");
-        assert_eq!(t.join().unwrap().unwrap().received, 1);
+        assert_eq!(t.join().unwrap().unwrap().received, 3); // inbox task, habit, its tick
         let s = v(call("status", "{}"));
         assert_eq!(s["profile"]["id"], json!(pc_profile.id));
         assert_eq!(s["devices"][0]["name"], "mint");
-        // The phone's task reached the PC.
-        assert_eq!(items::tasks(&pc.ledger().events().unwrap()).len(), 1);
+        // The phone's task and habit reached the PC.
+        assert_eq!(items::tasks(&pc.ledger().events().unwrap()).len(), 2);
 
         // Automatic sync interval: stored per device, 0 switches the service off.
         assert_eq!(s["auto_sync_minutes"], lan::DEFAULT_AUTO_SYNC_MINUTES);

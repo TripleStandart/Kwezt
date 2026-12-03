@@ -76,6 +76,7 @@ var tag_filter := ""
 # Tabs the person switched off under More > Screens (names from TABS; More always stays).
 var hidden_tabs: Array = []
 var remind_timer: Timer
+var first_frame_done := false   # the start screen is drawn; slower background work may run
 
 
 func _ready() -> void:
@@ -96,6 +97,10 @@ func _ready() -> void:
 	# Wait until the first frame of this screen has really been drawn, then stop the clock.
 	await RenderingServer.frame_post_draw
 	_record_startup()
+	# Only now hand the week and reminders to the phone (alarms, widgets, phone calendar):
+	# it is not needed for the first screen, so it no longer delays it.
+	first_frame_done = true
+	_push_schedule()
 
 
 func _notification(what: int) -> void:
@@ -476,6 +481,8 @@ func _native_has(method: String) -> bool:
 ## Android: hand the next week and upcoming reminders to the native side, so reminders and
 ## the agenda widget keep working while the app is closed.
 func _push_schedule() -> void:
+	if not first_frame_done:
+		return
 	if native == null or core == null or not _native_has("updateSchedule"):
 		return
 	var json: String = core.schedule(7)

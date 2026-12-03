@@ -25,6 +25,7 @@ object KweztWidgets {
     private val providers = listOf(
         CaptureWidgetProvider::class.java, AgendaWidgetProvider::class.java, UpNextWidgetProvider::class.java,
         WeekWidgetProvider::class.java, MonthWidgetProvider::class.java, InboxWidgetProvider::class.java,
+        HabitsWidgetProvider::class.java,
     )
 
     /** Redraws every Kwezt widget on the home screen (new schedule, new look, new capture). */

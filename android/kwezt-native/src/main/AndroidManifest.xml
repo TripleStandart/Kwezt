@@ -99,6 +99,18 @@
                 android:resource="@xml/kwezt_widget_upnext_info" />
         </receiver>
         <receiver
+            android:name="io.github.triplestandart.kwezt.android.HabitsWidgetProvider"
+            android:exported="true"
+            android:process=":capture"
+            android:label="@string/kwezt_habits_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/kwezt_widget_habits_info" />
+        </receiver>
+        <receiver
             android:name="io.github.triplestandart.kwezt.android.WeekWidgetProvider"
             android:exported="true"
             android:process=":capture"
