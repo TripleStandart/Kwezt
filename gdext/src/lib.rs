@@ -129,6 +129,7 @@ impl KweztCore {
             "habit": t.habit,
             "streak": t.streak(today).0,
             "best_streak": t.streak(today).1,
+            "streak_bonus_pct": ((items::streak_bonus(t, today) - 1.0) * 100.0).round() as i64,
             "done_today": t.occurrences(today, today).iter().any(|(k, _)| t.done.contains_key(k)),
             "repeat_text": t.repeat.as_ref().map(items::describe_repeat),
             "repeat_word": t.repeat.as_ref().map(repeat_word),
@@ -557,6 +558,8 @@ impl KweztCore {
             let (ledger, list) = self.load()?;
             let t = list.iter().find(|t| t.id == id.to_string()).ok_or("task not found")?;
             let was_late = t.missed.keys().any(|k| !t.done.contains_key(k));
+            let bonus = if was_late { 1.0 } else { items::streak_bonus(t, kwezt_today()) };
+            let streak = if t.habit { t.streak(kwezt_today()).0 + 1 } else { 0 };
             let events = items::finish(t, &self.device, now_ms(), kwezt_today(), &self.tables)?;
             self.append_all(&ledger, &events)?;
             let mut favor = 0;
@@ -568,7 +571,8 @@ impl KweztCore {
                     _ => {}
                 }
             }
-            Ok(ok(json!({ "title": t.title, "favor": favor, "late": was_late, "debt_cleared": cleared })))
+            let bonus_pct = ((bonus - 1.0) * 100.0).round() as i64;
+            Ok(ok(json!({ "title": t.title, "favor": favor, "late": was_late, "debt_cleared": cleared, "habit": t.habit, "streak": streak, "bonus_pct": bonus_pct })))
         };
         run().unwrap_or_else(err)
     }
