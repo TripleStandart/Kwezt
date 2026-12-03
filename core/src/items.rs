@@ -203,6 +203,10 @@ pub fn tasks(events: &[Event]) -> Vec<Task> {
     for e in sorted {
         match &e.kind {
             EventKind::ItemSet { item, fields } => {
+                // Synced settings (views, theme) share the event type but are not tasks.
+                if item.starts_with(crate::views::SETTING_PREFIX) {
+                    continue;
+                }
                 let t = by_id.entry(item.clone()).or_insert_with(|| Task { id: item.clone(), created_ms: e.at_ms, ..Default::default() });
                 for (k, v) in fields {
                     apply(t, k, v);

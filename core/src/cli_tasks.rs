@@ -6,7 +6,6 @@ use kwezt_core::capture;
 use kwezt_core::grading::Tables;
 use kwezt_core::items::{self, Task};
 use kwezt_core::ledger::{now_ms, Event, EventKind, Ledger};
-use std::collections::HashSet;
 use std::io::Write;
 use std::path::Path;
 
@@ -376,92 +375,20 @@ pub fn month(rest: &[String], ledger: &Ledger, device: &str, tables: &Tables) ->
 
 // ------------------------------------------------------------------ reminders
 
-fn sent_path(dir: &Path) -> std::path::PathBuf {
-    dir.join("reminders_sent.json")
-}
-
-fn load_sent(dir: &Path) -> HashSet<String> {
-    std::fs::read_to_string(sent_path(dir)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
-}
-
-fn save_sent(dir: &Path, sent: &HashSet<String>) {
-    // Keep the file small: reminders older than the look-back can never fire again anyway,
-    // but their keys carry no date, so cap the count instead.
-    let mut v: Vec<&String> = sent.iter().collect();
-    v.sort();
-    if v.len() > 2000 {
-        v.drain(..v.len() - 2000);
-    }
-    if let Ok(text) = serde_json::to_string(&v) {
-        let _ = std::fs::write(sent_path(dir), text);
-    }
-}
-
-/// Shows a desktop notification. Linux: notify-send. Windows: a PowerShell toast.
-pub fn notify(title: &str, body: &str) -> bool {
-    if std::env::var_os("KWEZT_NO_NOTIFY").is_some() {
-        return false;
-    }
-    #[cfg(target_os = "windows")]
-    {
-        let esc = |s: &str| s.replace('\'', "''");
-        let script = format!(
-            "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null;\
-             $x = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02);\
-             $t = $x.GetElementsByTagName('text'); $t.Item(0).InnerText = '{}'; $t.Item(1).InnerText = '{}';\
-             [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('Kwezt').Show([Windows.UI.Notifications.ToastNotification]::new($x))",
-            esc(title),
-            esc(body)
-        );
-        return std::process::Command::new("powershell").args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script]).status().is_ok_and(|s| s.success());
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        std::process::Command::new("notify-send").args(["--app-name=Kwezt", "--icon=appointment-soon", title, body]).status().is_ok_and(|s| s.success())
-    }
-}
-
-fn reminder_text(r: &items::Reminder) -> String {
-    let when = if r.minutes_before == 0 { "now".to_string() } else { format!("at {}", r.due.format("%H:%M")) };
-    if r.due.date() != now_local().date() {
-        format!("Due {} {}", fmt_day(r.due.date()), r.due.format("%H:%M"))
-    } else {
-        format!("Due {when}")
-    }
-}
+pub use kwezt_core::reminders::notify;
+use kwezt_core::reminders::pid_alive;
 
 /// Fires due reminders once. Returns how many fired.
 fn fire_due(ledger: &Ledger, dir: &Path, device: &str, tables: &Tables, print: bool) -> Result<usize, String> {
     let list = load(ledger, device, tables, false)?;
-    let mut sent = load_sent(dir);
-    let due = items::due_reminders(&list, now_local(), Duration::hours(12), &sent);
-    for r in &due {
-        let body = reminder_text(r);
-        let shown = notify(&r.title, &body);
-        if print {
-            println!("Reminder: {}  ({body}){}", r.title, if shown { "" } else { "  [no desktop notification]" });
+    let fired = kwezt_core::reminders::fire_due(&list, dir, true);
+    if print {
+        for (r, body) in &fired {
+            println!("Reminder: {}  ({body})", r.title);
         }
-        sent.insert(r.key.clone());
     }
-    if !due.is_empty() {
-        save_sent(dir, &sent);
-    }
-    Ok(due.len())
+    Ok(fired.len())
 }
-
-fn pid_alive(pid: u32) -> bool {
-    #[cfg(target_os = "linux")]
-    {
-        Path::new(&format!("/proc/{pid}")).exists()
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        let _ = pid;
-        false
-    }
-}
-
-const AUTOSTART: &str = "kwezt-reminders.desktop";
 
 pub fn remind(rest: &[String], ledger: &Ledger, dir: &Path, device: &str, tables: &Tables) -> Result<(), String> {
     match rest.first().map(String::as_str).unwrap_or("") {
@@ -495,60 +422,16 @@ pub fn remind(rest: &[String], ledger: &Ledger, dir: &Path, device: &str, tables
         }
         "install" => {
             let exe = std::env::current_exe().map_err(io)?;
-            #[cfg(target_os = "windows")]
-            {
-                let startup = dirs::config_dir().ok_or("no AppData folder")?.join("Microsoft\\Windows\\Start Menu\\Programs\\Startup");
-                std::fs::create_dir_all(&startup).map_err(io)?;
-                let vbs = startup.join("kwezt-reminders.vbs");
-                std::fs::write(&vbs, format!("CreateObject(\"WScript.Shell\").Run \"\"\"{}\"\" remind --watch\", 0, False\r\n", exe.display())).map_err(io)?;
-                std::process::Command::new("wscript").arg(&vbs).spawn().map_err(io)?;
-                println!("Reminders are on. They start with Windows and run hidden. Turn off: kwezt remind uninstall");
+            kwezt_core::reminders::install(&exe, std::env::var_os("KWEZT_DATA_DIR").as_deref().map(Path::new))?;
+            let shown = notify("Kwezt reminders are on", "You will see task reminders here.");
+            println!("Reminders are on: they run in the background now and after every login.");
+            if !shown && cfg!(not(windows)) {
+                println!("Could not show a test notification. On Linux Mint, notify-send comes with the desktop; on other systems install libnotify-bin.");
             }
-            #[cfg(not(target_os = "windows"))]
-            {
-                let autostart = dirs::config_dir().ok_or("no config folder")?.join("autostart");
-                std::fs::create_dir_all(&autostart).map_err(io)?;
-                let entry = format!(
-                    "[Desktop Entry]\nType=Application\nName=Kwezt reminders\nComment=Shows Kwezt task reminders as notifications\nExec=\"{}\" remind --watch\nNoDisplay=true\nTerminal=false\nX-GNOME-Autostart-enabled=true\n",
-                    exe.display()
-                );
-                std::fs::write(autostart.join(AUTOSTART), entry).map_err(io)?;
-                std::process::Command::new(&exe)
-                    .args(["remind", "--watch"])
-                    .stdin(std::process::Stdio::null())
-                    .stdout(std::process::Stdio::null())
-                    .stderr(std::process::Stdio::null())
-                    .spawn()
-                    .map_err(io)?;
-                let shown = notify("Kwezt reminders are on", "You will see task reminders here.");
-                println!("Reminders are on: they run in the background now and after every login.");
-                if !shown {
-                    println!("Could not show a test notification. On Linux Mint, notify-send comes with the desktop; on other systems install libnotify-bin.");
-                }
-                println!("Turn off: kwezt remind uninstall");
-            }
+            println!("Turn off: kwezt remind uninstall");
         }
         "uninstall" => {
-            #[cfg(target_os = "windows")]
-            {
-                if let Some(c) = dirs::config_dir() {
-                    let _ = std::fs::remove_file(c.join("Microsoft\\Windows\\Start Menu\\Programs\\Startup\\kwezt-reminders.vbs"));
-                }
-            }
-            #[cfg(not(target_os = "windows"))]
-            {
-                if let Some(c) = dirs::config_dir() {
-                    let _ = std::fs::remove_file(c.join("autostart").join(AUTOSTART));
-                }
-            }
-            let pidfile = dir.join("reminders.pid");
-            if let Some(pid) = std::fs::read_to_string(&pidfile).ok().and_then(|p| p.trim().parse::<u32>().ok()) {
-                #[cfg(unix)]
-                let _ = std::process::Command::new("kill").arg(pid.to_string()).status();
-                #[cfg(windows)]
-                let _ = std::process::Command::new("taskkill").args(["/PID", &pid.to_string(), "/F"]).status();
-            }
-            let _ = std::fs::remove_file(pidfile);
+            kwezt_core::reminders::uninstall(dir);
             println!("Reminder notifications are off.");
         }
         _ => return Err("use kwezt remind, kwezt remind install or kwezt remind uninstall".into()),

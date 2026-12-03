@@ -48,6 +48,9 @@ jobs:
           if [ -z "$state" ]; then
             pre=""; case "$version" in *-*) pre="--prerelease";; esac
             gh release create "$tag" --draft $pre --target "$GITHUB_SHA" --title "Kwezt $tag (test build)" --notes-file ci/RELEASE_NOTES.md
+          else
+            # A draft left by an earlier failed run: point it at this commit.
+            gh release edit "$tag" --target "$GITHUB_SHA" --notes-file ci/RELEASE_NOTES.md
           fi
           echo "new=true" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@v5
@@ -117,6 +120,11 @@ jobs:
           cp target/x86_64-pc-windows-gnu/release/kwezt_gdext.dll ../app/bin/windows/
           cp target/aarch64-linux-android/release/libkwezt_gdext.so ../app/bin/android/
           ls -la ../app/bin/*
+          # The small kwezt command ships next to the desktop app: it shows reminders while
+          # the app is closed (More > Reminders > "Also when Kwezt is closed").
+          cd ../core
+          cargo build --release --bin kwezt
+          cargo build --release --target x86_64-pc-windows-gnu --bin kwezt
 
       - name: Build native Android plugin (Kotlin)
         working-directory: android
@@ -158,7 +166,7 @@ jobs:
         run: |
           bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$bt/aapt2" dump xmltree --file AndroidManifest.xml dist/kwezt-android.apk > /tmp/manifest.txt
-          for s in KweztSyncJob CHANGE_WIFI_MULTICAST_STATE CaptureTileService CaptureActivity CaptureWidgetProvider AgendaWidgetProvider UpNextWidgetProvider WeekWidgetProvider MonthWidgetProvider InboxWidgetProvider ReminderReceiver CalendarWatchJob READ_CALENDAR POST_NOTIFICATIONS android.appwidget.provider QS_TILE org.godotengine.plugin.v2.KweztNative :capture android.app.shortcuts io.github.triplestandart.kwezt; do
+          for s in KweztSyncJob CHANGE_WIFI_MULTICAST_STATE CaptureTileService CaptureActivity CaptureWidgetProvider AgendaWidgetProvider UpNextWidgetProvider WeekWidgetProvider MonthWidgetProvider InboxWidgetProvider ReminderReceiver CalendarWatchJob READ_CALENDAR WRITE_CALENDAR USE_EXACT_ALARM POST_NOTIFICATIONS android.appwidget.provider QS_TILE org.godotengine.plugin.v2.KweztNative :capture android.app.shortcuts io.github.triplestandart.kwezt; do
             grep -q -- "$s" /tmp/manifest.txt || { echo "missing in manifest: $s"; cat /tmp/manifest.txt; exit 1; }
           done
           unzip -l dist/kwezt-android.apk | grep -q "lib/arm64-v8a/libkwezt_gdext.so" || { echo "Kwezt core library missing from the APK"; exit 1; }
@@ -188,9 +196,12 @@ jobs:
       - name: Package
         run: |
           cd dist
-          chmod +x linux/kwezt.x86_64
-          tar -czf kwezt-linux-x86_64.tar.gz -C linux kwezt.x86_64 libkwezt_gdext.so
-          (cd windows && zip -q ../kwezt-windows-x86_64.zip Kwezt.exe kwezt_gdext.dll)
+          # Named kwezt-cli: on Windows "kwezt.exe" would clash with "Kwezt.exe" (no case there).
+          cp ../core/target/release/kwezt linux/kwezt-cli
+          cp ../core/target/x86_64-pc-windows-gnu/release/kwezt.exe windows/kwezt-cli.exe
+          chmod +x linux/kwezt.x86_64 linux/kwezt-cli
+          tar -czf kwezt-linux-x86_64.tar.gz -C linux kwezt.x86_64 libkwezt_gdext.so kwezt-cli
+          (cd windows && zip -q ../kwezt-windows-x86_64.zip Kwezt.exe kwezt_gdext.dll kwezt-cli.exe)
           ls -la
 
       - name: Upload to the draft release

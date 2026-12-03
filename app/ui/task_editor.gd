@@ -4,6 +4,7 @@ extends Control
 ## Opened by main.gd for a new task, a new habit, or to change an existing one.
 
 const T := preload("res://ui/kwezt_theme.gd")
+const NumberDial := preload("res://ui/number_dial.gd")
 const GRADES := ["trivial", "easy", "medium", "hard", "epic"]
 const DAY_KEYS := ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 const DAY_SHORT := ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
@@ -17,7 +18,8 @@ var task_id := ""
 var today := ""
 ## The editor's state. day/time "" = none; reminder -1 = none; priority 0 = normal; estimate 0 = none.
 var s := {"title": "", "day": "", "time": "", "repeat": "", "reminder": -1, "grade": "", "priority": 0,
-	"estimate": 0, "habit": false}
+	"estimate": 0, "habit": false, "tags": [], "project": ""}
+var time_hint: Label
 var picking_date := false
 var pick_month := ""   # first day of the month shown in the date picker
 var custom_days := false
@@ -42,9 +44,13 @@ func open(core_obj: Object, task: Dictionary, preset := {}) -> void:
 		s["repeat"] = str(task["repeat_word"]) if task.get("repeat_word") != null else ""
 		var rem: Array = task.get("reminders", [])
 		s["reminder"] = int(rem[0]) if not rem.is_empty() else -1
+		s["tags"] = []
 		for tag in task.get("tags", []):
 			if str(tag) in GRADES:
 				s["grade"] = str(tag)
+			else:
+				s["tags"].append(str(tag))
+		s["project"] = str(task["project"]) if task.get("project") != null else ""
 		s["priority"] = int(task["priority"]) if task.get("priority") != null else 0
 		s["estimate"] = int(task["estimate_minutes"]) if task.get("estimate_minutes") != null else 0
 		s["habit"] = bool(task.get("habit", false))
@@ -171,6 +177,7 @@ func _rebuild() -> void:
 	_section_grade()
 	_section_priority()
 	_section_estimate()
+	_section_tags()
 	var habit := CheckBox.new()
 	habit.text = "Track as a habit (streak, listed under Habits)"
 	habit.button_pressed = s["habit"]
@@ -282,22 +289,126 @@ func _date_picker() -> void:
 
 
 func _section_time() -> void:
-	var f := _section("Time", "" if s["time"].is_empty() else "at " + s["time"])
+	var f := _section("Time", "")
+	time_hint = (f.get_parent().get_child(0) as HBoxContainer).get_child(0) as Label
 	_chip(f, "No time", s["time"].is_empty(), "Any time that day.", func(): s["time"] = "")
-	for t in ["08:00", "12:00", "15:00", "18:00", "20:00"]:
-		var tt: String = t
-		_chip(f, tt, s["time"] == tt, "At %s." % tt, func(): s["time"] = tt; _need_day())
-	if not s["time"].is_empty():
-		var adj := HBoxContainer.new()
-		adj.add_theme_constant_override("separation", 8)
-		body.add_child(adj)
-		for pair in [["−1 h", -60], ["−15 min", -15], ["+15 min", 15], ["+1 h", 60]]:
-			var delta: int = pair[1]
-			var b := _button(pair[0], "Move the time by %d minutes." % delta)
-			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			b.add_theme_font_size_override("font_size", 16)
-			b.pressed.connect(func(): s["time"] = _shift_time(s["time"], delta); _rebuild())
-			adj.add_child(b)
+	_chip(f, "Set a time", not s["time"].is_empty(), "Type the hour and minutes, or drag them up and down.", func():
+		if s["time"].is_empty():
+			s["time"] = _next_full_hour()
+			_need_day())
+	_update_time_hint()
+	if s["time"].is_empty():
+		return
+	# Hour and minute boxes: type, drag up/down, scroll, or tap the arrows. Minutes wrap
+	# around and move the hour on (59 -> 00 is the next hour).
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 8)
+	body.add_child(row)
+	var p: PackedStringArray = s["time"].split(":")
+	var hour: VBoxContainer = NumberDial.new()
+	hour.min_value = 0
+	hour.max_value = 23
+	hour.value = int(p[0])
+	hour.name = "Hour"
+	row.add_child(hour)
+	var colon := _label(":", T.TEXT, 34)
+	colon.autowrap_mode = TextServer.AUTOWRAP_OFF
+	row.add_child(colon)
+	var minute: VBoxContainer = NumberDial.new()
+	minute.min_value = 0
+	minute.max_value = 59
+	minute.value = int(p[1])
+	minute.name = "Minute"
+	row.add_child(minute)
+	var apply_time := func():
+		s["time"] = "%02d:%02d" % [hour.value, minute.value]
+		_update_time_hint()
+		_update_line()
+	hour.value_changed.connect(func(_v): apply_time.call())
+	minute.value_changed.connect(func(_v): apply_time.call())
+	minute.wrapped.connect(func(dir): hour.step(dir))
+	hour.filled.connect(func():
+		minute.field.grab_focus()
+		minute.field.select_all())
+	# Quick picks for the minutes (the boxes stay the main way).
+	var quick := VBoxContainer.new()
+	quick.add_theme_constant_override("separation", 4)
+	row.add_child(quick)
+	for mm in [0, 15, 30, 45]:
+		var b := _button(":%02d" % mm, "Set the minutes to %02d." % mm)
+		b.custom_minimum_size = Vector2(64, 34)
+		b.add_theme_font_size_override("font_size", 15)
+		b.pressed.connect(func():
+			minute.value = mm
+			apply_time.call())
+		quick.add_child(b)
+
+
+func _update_time_hint() -> void:
+	if time_hint and is_instance_valid(time_hint):
+		time_hint.text = "Time" + ("" if s["time"].is_empty() else "   at " + s["time"])
+
+
+func _next_full_hour() -> String:
+	var h: int = Time.get_datetime_dict_from_system()["hour"]
+	return "%02d:00" % ((h + 1) % 24)
+
+
+func _section_tags() -> void:
+	var own: Array = s["tags"]
+	var f := _section("Tags and project", "for finding and filtering")
+	# Tags already in use: tap to add or remove.
+	var known: Array = []
+	var v = JSON.parse_string(core.tags()) if core.has_method("tags") else null
+	if v is Dictionary:
+		for pair in v.get("tags", []):
+			known.append(str(pair[0]))
+	for t in own:
+		if not t in known:
+			known.append(t)
+	for t in known:
+		var tag: String = t
+		_chip(f, "#" + tag, tag in own, "Tag this task #%s." % tag, func():
+			var now: Array = s["tags"]
+			if tag in now:
+				now.erase(tag)
+			else:
+				now.append(tag))
+	var add := LineEdit.new()
+	add.placeholder_text = "new tag"
+	add.custom_minimum_size = Vector2(150, 44)
+	add.tooltip_text = "Type a tag (one word) and press Enter. Typed in the top box, a tag is #word."
+	add.text_submitted.connect(func(t: String):
+		var tag: String = t.strip_edges().trim_prefix("#").to_lower().replace(" ", "-")
+		if not tag.is_empty() and not tag in GRADES and not tag in s["tags"]:
+			s["tags"].append(tag)
+		_rebuild())
+	f.add_child(add)
+	var prow := HBoxContainer.new()
+	prow.add_theme_constant_override("separation", 8)
+	body.add_child(prow)
+	var pl := _label("Project", T.MUTED, 16)
+	pl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	prow.add_child(pl)
+	var proj := LineEdit.new()
+	proj.text = s["project"]
+	proj.placeholder_text = "none (e.g. Home)"
+	proj.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	proj.custom_minimum_size = Vector2(0, 44)
+	proj.tooltip_text = "Group tasks by project. Typed in the top box, a project is +Name."
+	proj.text_changed.connect(func(t: String): s["project"] = t.strip_edges().trim_prefix("+"); _update_line())
+	prow.add_child(proj)
+	if v is Dictionary:
+		for pair in v.get("projects", []):
+			var name: String = str(pair[0])
+			if name == s["project"]:
+				continue
+			var b := _button(name, "Put it in %s." % name)
+			b.add_theme_font_size_override("font_size", 15)
+			b.custom_minimum_size = Vector2(0, 44)
+			b.pressed.connect(func(): s["project"] = name; _rebuild())
+			prow.add_child(b)
 
 
 func _section_repeat() -> void:
@@ -418,6 +529,10 @@ func typed_line() -> String:
 		parts.append("!%d" % s["priority"])
 	if s["estimate"] > 0:
 		parts.append("~" + _short_minutes(s["estimate"]))
+	for t in s["tags"]:
+		parts.append("#" + str(t))
+	if not s["project"].strip_edges().is_empty():
+		parts.append("+" + s["project"].strip_edges().replace(" ", ""))
 	return " ".join(parts)
 
 
@@ -443,6 +558,8 @@ func _save() -> void:
 		"priority": s["priority"] if s["priority"] > 0 else null,
 		"estimate_minutes": s["estimate"] if s["estimate"] > 0 else null,
 		"habit": s["habit"],
+		"tags": s["tags"],
+		"project": s["project"].strip_edges() if not s["project"].strip_edges().is_empty() else null,
 	}
 	var r = JSON.parse_string(core.save(task_id, JSON.stringify(f)))
 	if not (r is Dictionary and r.get("ok", false)):
