@@ -23,5 +23,5 @@ autowrap_mode = 3
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"HintLabel"
-text = "A short hint under the title."
+text = ""
 autowrap_mode = 3

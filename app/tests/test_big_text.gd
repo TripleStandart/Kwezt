@@ -38,6 +38,10 @@ func _run() -> void:
 		for i in main.TABS.size():
 			main._show_tab(i)
 			await _check(main, "%s tab, %s" % [main.TABS[i], font_name])
+		main.cal_mode = "month"
+		main._show_tab(1)
+		await _check(main, "Calendar month, " + font_name)
+		main.cal_mode = "week"
 		main._open_editor({}, {"time": "14:30", "day": main.core.today()})
 		await _check(main, "task editor, " + font_name)
 		for c in main.get_tree().get_nodes_in_group("kwezt_overlay"):

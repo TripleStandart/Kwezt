@@ -609,66 +609,16 @@ func _tasks() -> Array:
 # ------------------------------------------------------------------ views
 
 func _build_today() -> void:
-	# The core decides the order: overdue, due today (by time, then priority), important
-	# (priority 1-2 or due tomorrow), soon, later.
-	var today := str(core.today())
-	var by_id := {}
-	for t in _tasks():
-		by_id[t["id"]] = t
-	var groups := {"overdue": [], "today": [], "important": []}
-	var later := 0
-	var f := _call(core.focus())
-	for e in f.get("focus", []):
-		var u: String = e.get("urgency", "later")
-		if groups.has(u) and by_id.has(e["id"]):
-			groups[u].append(by_id[e["id"]])
-		else:
-			later += 1
-	if not groups["overdue"].is_empty():
-		var c := _card("Overdue", "Finish these for half Favor, and the Debt they cost comes back.")
-		for t in groups["overdue"]:
-			_task_row(c, t)
-	var today_events := _events_on(_events(today, 1), today)
-	var c2 := _card("Today, %s" % _nice_day(today), "Tap the circle to finish a task, ✎ to change it." + (" Coloured stripes are events from your phone calendar." if not today_events.is_empty() else ""))
-	if groups["today"].is_empty() and today_events.is_empty():
-		c2.add_child(_label("Nothing due today. Add a task above, e.g. \"Water plants @today #easy\".", MUTED, 16))
-	# Events and tasks in one time line: all-day events, untimed tasks, then by time.
-	var items := []
-	for ev in today_events:
-		items.append({"key": "" if ev.get("all_day", false) else "1" + str(ev.get("time", "")), "event": ev})
-	for i in groups["today"].size():
-		var t: Dictionary = groups["today"][i]
-		items.append({"key": ("1" + str(t["due_time"])) if t.get("due_time") != null else "0", "task": t, "n": i})
-	items.sort_custom(func(a, b): return a["key"] < b["key"] or (a["key"] == b["key"] and a.get("n", -1) < b.get("n", -1)))
-	for it in items:
-		if it.has("event"):
-			_event_row(c2, it["event"], today)
-		else:
-			_task_row(c2, it["task"])
-	if not groups["important"].is_empty():
-		var c3 := _card("Important", "Priority !1 or !2, or due tomorrow.")
-		for t in groups["important"]:
-			_task_row(c3, t, true)
-	if later > 0:
-		content.add_child(_label("%d more task(s) under Calendar and Tasks." % later, MUTED, 15))
-
+	# Layout: res://screens/today_screen.tscn (edit it in the Godot editor).
+	var screen: Control = preload("res://screens/today_screen.tscn").instantiate()
+	content.add_child(screen)
+	screen.setup(self)
 
 func _build_calendar() -> void:
-	var seg := HBoxContainer.new()
-	seg.add_theme_constant_override("separation", 6)
-	content.add_child(seg)
-	for pair in [["Week", "week"], ["Month", "month"]]:
-		var mode: String = pair[1]
-		var b := _button(pair[0], "Show the %s." % mode, func(): cal_mode = mode; _refresh())
-		b.toggle_mode = true
-		b.button_pressed = cal_mode == mode
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		seg.add_child(b)
-	if cal_mode == "week":
-		_build_week()
-	else:
-		_build_month()
-
+	# Layout: res://screens/calendar_screen.tscn (edit it in the Godot editor).
+	var screen: Control = preload("res://screens/calendar_screen.tscn").instantiate()
+	content.add_child(screen)
+	screen.setup(self)
 
 func _build_habits() -> void:
 	var today := str(core.today())
@@ -933,81 +883,6 @@ func _open_guide() -> void:
 	sc.add_child(r)
 
 
-func _build_week() -> void:
-	var monday := _monday_of(str(core.today()), week_shift)
-	var sunday := _add_days(monday, 6)
-	var nav := HBoxContainer.new()
-	content.add_child(nav)
-	nav.add_child(_button("‹", "Previous week.", func(): week_shift -= 1; _refresh()))
-	var l := _label("%s – %s" % [_nice_day(monday), _nice_day(sunday)], GOLD, 20)
-	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	nav.add_child(l)
-	nav.add_child(_button("›", "Next week.", func(): week_shift += 1; _refresh()))
-	var entries := _agenda(monday, sunday)
-	var events := _events(monday, 7)
-	var today := str(core.today())
-	for i in 7:
-		var d := _add_days(monday, i)
-		var c := _card(_nice_day(d) + ("   today" if d == today else ""), "")
-		_day_entries(c, entries, d, _events_on(events, d))
-
-
-func _build_month() -> void:
-	var today := str(core.today())
-	var first := _month_first(today, month_shift)
-	var parts := first.split("-")
-	var year := int(parts[0])
-	var month := int(parts[1])
-	var days_in := _days_in_month(year, month)
-	var last := "%04d-%02d-%02d" % [year, month, days_in]
-	if month_selected.is_empty() or month_selected.substr(0, 7) != first.substr(0, 7):
-		month_selected = today if today.substr(0, 7) == first.substr(0, 7) else first
-	var nav := HBoxContainer.new()
-	content.add_child(nav)
-	nav.add_child(_button("‹", "Previous month.", func(): month_shift -= 1; _refresh()))
-	var l := _label("%s %d" % [MONTH_NAMES[month - 1], year], GOLD, 22)
-	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	nav.add_child(l)
-	nav.add_child(_button("›", "Next month.", func(): month_shift += 1; _refresh()))
-
-	var entries := _agenda(first, last)
-	var events := _events(first, days_in)
-	var grid := GridContainer.new()
-	grid.columns = 7
-	grid.add_theme_constant_override("h_separation", 4)
-	grid.add_theme_constant_override("v_separation", 4)
-	content.add_child(grid)
-	for n in WEEKDAY_NAMES:
-		var h := _label(n, MUTED, 14)
-		h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		grid.add_child(h)
-	for i in _weekday(first):
-		grid.add_child(Control.new())
-	for dnum in range(1, days_in + 1):
-		var d := "%04d-%02d-%02d" % [year, month, dnum]
-		var open := 0
-		for e in entries:
-			if e["day"] == d and not e["done"]:
-				open += 1
-		var evs := _events_on(events, d).size()
-		var marks := ("•" if open > 0 else "") + ("◦" if evs > 0 else "")
-		var tip := "%d open task(s)" % open + (", %d calendar event(s)" % evs if evs > 0 else "")
-		var b := _button("%d\n%s" % [dnum, marks if not marks.is_empty() else " "], tip, func(): month_selected = d; _refresh())
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.custom_minimum_size = Vector2(0, 56)
-		b.add_theme_font_size_override("font_size", 16)
-		if d == today:
-			b.add_theme_color_override("font_color", GOLD)
-		b.toggle_mode = true
-		b.button_pressed = (d == month_selected)
-		grid.add_child(b)
-	var c := _card(_nice_day(month_selected), "• Kwezt task   ◦ phone calendar event")
-	_day_entries(c, entries, month_selected, _events_on(events, month_selected))
-
-
 func _build_tasks() -> void:
 	var views: Array = _views()
 	if view_sel >= views.size():
@@ -1190,36 +1065,6 @@ func _build_stats() -> void:
 
 func _from_argb(v: int) -> Color:
 	return Color8((v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF, (v >> 24) & 0xFF)
-
-
-func _day_entries(parent: Control, entries: Array, d: String, events: Array = []) -> void:
-	# Tasks and phone-calendar events together: all-day events, untimed tasks, then by time.
-	var items := []
-	for e in entries:
-		if e["day"] == d:
-			items.append({"key": ("1" + str(e["time"])) if e["time"] != null else "0", "task": e})
-	for ev in events:
-		items.append({"key": "" if ev.get("all_day", false) else "1" + str(ev.get("time", "")), "event": ev})
-	items.sort_custom(func(a, b): return a["key"] < b["key"])
-	for it in items:
-		if it.has("event"):
-			_event_row(parent, it["event"], d)
-			continue
-		var e: Dictionary = it["task"]
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
-		parent.add_child(row)
-		var mark := "✓" if e["done"] else ("!" if e["missed"] else "○")
-		var b := _button(mark, "Finish this task." if not e["done"] else "Finished.", _finish.bind(e["id"]))
-		b.custom_minimum_size = Vector2(44, 44)
-		b.disabled = e["done"]
-		row.add_child(b)
-		var time: String = e["time"] if e["time"] != null else ""
-		var l := _label(("%s  %s" % [time, e["title"]]).strip_edges() + ("  ↻" if e["repeating"] else ""), MUTED if e["done"] else TEXT, 18)
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(l)
-	if items.is_empty():
-		parent.add_child(_label("Nothing planned.", MUTED, 15))
 
 
 func _agenda(from: String, to: String) -> Array:

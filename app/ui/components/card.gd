@@ -1,24 +1,46 @@
+@tool
 extends PanelContainer
-## A card: title, optional hint, then whatever the screen puts in. Layout in card.tscn; the look
-## (background, rounding, shadow) comes from the theme's PanelContainer style.
+## A card: title, optional hint, then whatever the screen puts in its column. Layout in
+## card.tscn; the look (background, rounding, shadow) comes from the theme's PanelContainer
+## style. Title and hint can be set in the Inspector when the card is placed in a screen scene.
 
-@onready var title: Label = %Title
-@onready var hint: Label = %Hint
+@export var title_text := "Card title":
+	set(v):
+		title_text = v
+		if is_node_ready():
+			%Title.text = v
+@export_multiline var hint_text := "":
+	set(v):
+		hint_text = v
+		if is_node_ready():
+			%Hint.text = v
+			%Hint.visible = not v.is_empty()
+			tooltip_text = v
+
 @onready var column: VBoxContainer = %Column
 
 
-## Fills the card and returns the column to add rows to.
-func setup(title_text: String, tip: String) -> VBoxContainer:
+func _ready() -> void:
+	%Title.text = title_text
+	%Hint.text = hint_text
+	%Hint.visible = not hint_text.is_empty()
+	tooltip_text = hint_text
+
+
+## Fills the card from code and returns the column to add rows to.
+func setup(title: String, tip: String) -> VBoxContainer:
+	title_text = title
+	hint_text = tip
 	if not is_node_ready():
-		_bind()
-	title.text = title_text
-	hint.text = tip
-	hint.visible = not tip.is_empty()
-	tooltip_text = tip
-	return column
+		%Title.text = title
+		%Hint.text = tip
+		%Hint.visible = not tip.is_empty()
+		tooltip_text = tip
+	return %Column
 
 
-func _bind() -> void:
-	title = %Title
-	hint = %Hint
-	column = %Column
+## Removes rows added by code (keeps title and hint).
+func clear_rows() -> void:
+	for c in %Column.get_children():
+		if c != %Title and c != %Hint:
+			c.queue_free()
