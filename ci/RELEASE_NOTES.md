@@ -1,7 +1,13 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
-**New in 0.13.1:** pick how Kwezt looks. **More → App look** has ready-made looks (Kwezt Night,
+**New in 0.14.0:** task reminders arrive when you set them after midnight. Kwezt's day runs
+until 04:00, so at 00:30 "today" still means the evening before, and a reminder for "today 00:40"
+was placed a whole day in the past and never went off (on the phone and on the computer). Times
+before 04:00 now belong to the night after that day, the task editor says so ("the night after
+that day"), and the phone schedules each reminder by its local clock time.
+
+**In 0.13.1:** pick how Kwezt looks. **More → App look** has ready-made looks (Kwezt Night,
 Daylight, Ember, Ocean), colour pickers, corner rounding, border width and text size, and **Save
 look** keeps your own looks under a name. **More → Widget look** (phone) is fixed: the names no
 longer show as a column of single letters, the border width can now be set (0 = none), and **Match

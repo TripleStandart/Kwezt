@@ -347,7 +347,10 @@ func _section_time() -> void:
 
 func _update_time_hint() -> void:
 	if time_hint and is_instance_valid(time_hint):
-		time_hint.text = "Time" + ("" if s["time"].is_empty() else "   at " + s["time"])
+		var t: String = s["time"]
+		time_hint.text = "Time" + ("" if t.is_empty() else "   at " + t)
+		if not t.is_empty() and int(t.split(":")[0]) < 4:
+			time_hint.text += "  (the night after that day)"
 
 
 func _next_full_hour() -> String:

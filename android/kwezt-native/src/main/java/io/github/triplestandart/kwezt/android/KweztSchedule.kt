@@ -58,7 +58,8 @@ object KweztSchedule {
         if (list != null) {
             for (i in 0 until list.length()) {
                 val r = list.getJSONObject(i)
-                if (r.optLong("fire_ms") > now && (next == null || r.optLong("fire_ms") < next.optLong("fire_ms"))) next = r
+                val ms = localMs(r.optString("fire_local")) ?: r.optLong("fire_ms")
+                if (ms > now && (next == null || ms < next.optLong("fire_ms"))) next = JSONObject(r.toString()).put("fire_ms", ms)
             }
         }
         return JSONObject().apply {
@@ -95,7 +96,7 @@ object KweztSchedule {
         val exact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
         for (i in 0 until list.length()) {
             val r = list.getJSONObject(i)
-            val at = r.optLong("fire_ms", 0)
+            val at = localMs(r.optString("fire_local")) ?: r.optLong("fire_ms", 0)
             if (at <= now) continue
             val key = r.optString("key")
             val pi = pending(context, key, r.optString("title"), r.optString("body"))
@@ -108,6 +109,13 @@ object KweztSchedule {
             armed.put(key)
         }
         old.writeText(armed.toString())
+    }
+
+    /** "yyyy-MM-dd HH:mm" in this phone's time zone -> epoch ms (null when missing or bad). */
+    private fun localMs(text: String): Long? = try {
+        if (text.isEmpty()) null else java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).parse(text)?.time
+    } catch (e: Exception) {
+        null
     }
 
     private fun pending(context: Context, key: String, title: String, body: String): PendingIntent {

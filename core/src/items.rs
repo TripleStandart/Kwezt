@@ -23,6 +23,8 @@ use std::collections::{BTreeMap, HashSet};
 
 /// Reminders for tasks without a time are measured from this time on the due day.
 pub const DEFAULT_REMIND_AT: (u32, u32) = (9, 0);
+/// Kwezt days start at this hour (local time): 01:00 still belongs to the day before.
+pub const DAY_STARTS_HOUR: u32 = 4;
 /// A late finish pays this share of the on-time Favor.
 pub const LATE_FACTOR: f64 = 0.5;
 pub const SOURCE_PREFIX: &str = "kw:";
@@ -170,7 +172,15 @@ impl Task {
     /// When the task (occurrence on `day`) is due as a wall-clock time.
     pub fn due_at(&self, day: NaiveDate) -> NaiveDateTime {
         let (h, m) = DEFAULT_REMIND_AT;
-        day.and_time(self.due_time.unwrap_or_else(|| NaiveTime::from_hms_opt(h, m, 0).unwrap()))
+        let time = self.due_time.unwrap_or_else(|| NaiveTime::from_hms_opt(h, m, 0).unwrap());
+        // Kwezt days start at 04:00: 00:30 on the Kwezt day "Wed" is the night after Wednesday,
+        // so on the calendar it is Thursday 00:30. (Without this, a reminder set after midnight
+        // for "today 00:40" pointed a day back and never fired.)
+        if time < NaiveTime::from_hms_opt(DAY_STARTS_HOUR, 0, 0).unwrap() {
+            (day + Duration::days(1)).and_time(time)
+        } else {
+            day.and_time(time)
+        }
     }
 }
 
@@ -897,6 +907,20 @@ mod tests {
         assert_eq!(resolve_day("3.1.", day(TODAY)), Some(day("2027-01-03")));
         assert_eq!(resolve_day("1/2/2027", day(TODAY)), Some(day("2027-02-01")));
         assert_eq!(resolve_day("12-24", day(TODAY)), Some(day("2026-12-24")));
+    }
+
+    #[test]
+    fn after_midnight_times_belong_to_the_night() {
+        // At 00:30 on Thu 3 Dec the Kwezt day is still Wed 2 Dec. "@today @00:40" then means
+        // the coming 00:40, ten minutes from now, not 24 hours ago.
+        let mut ev = Vec::new();
+        add(&mut ev, "Late reminder @today @00:40 ^0", 0);
+        let list = tasks(&ev);
+        assert_eq!(list[0].due_at(day(TODAY)), at("2026-12-03 00:40"));
+        let n = next_reminder(&list, at("2026-12-03 00:30")).unwrap();
+        assert_eq!(n.fire_at, at("2026-12-03 00:40"));
+        let due = due_reminders(&list, at("2026-12-03 00:41"), Duration::hours(12), &HashSet::new());
+        assert_eq!(due.len(), 1);
     }
 
     #[test]
