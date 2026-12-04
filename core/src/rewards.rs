@@ -468,10 +468,19 @@ pub fn default_shop() -> Vec<ShopItem> {
 }
 
 pub fn shop_items(settings: &BTreeMap<String, Value>) -> Vec<ShopItem> {
-    match settings.get("shop").and_then(|v| v.get("items")).and_then(Value::as_array) {
+    let mut items = match settings.get("shop").and_then(|v| v.get("items")).and_then(Value::as_array) {
         Some(list) => list.iter().filter_map(ShopItem::from).collect(),
         None => default_shop(),
+    };
+    // Game boons from the desktop helper's boon packs (`game_boons`, kept up to date by
+    // kwezt-games): bought anywhere, applied in the game on the computer.
+    if let Some(list) = settings.get("game_boons").and_then(Value::as_array) {
+        items.extend(list.iter().filter_map(ShopItem::from).filter(|i| i.id.starts_with("boon:")).map(|mut i| {
+            i.kind = "game".into();
+            i
+        }));
     }
+    items
 }
 
 /// Built-in cosmetics, bought with Shards: (id, slot, name, shards, level needed, note).
@@ -939,7 +948,8 @@ pub fn api(cmd: &str, arg: &Value, c: &Ctx, rng: &mut Rng) -> Result<(Value, Vec
         }
         "save_shop" => {
             let items = arg.get("items").and_then(Value::as_array).ok_or("missing items")?;
-            let clean: Vec<Value> = items.iter().filter_map(ShopItem::from).map(|i| i.json()).collect();
+            // Game boons come from the boon packs on the computer, so they are never saved here.
+            let clean: Vec<Value> = items.iter().filter_map(ShopItem::from).filter(|i| !i.id.starts_with("boon:")).map(|i| i.json()).collect();
             Ok((json!({"saved": clean.len()}), vec![views::setting_event(c.device, "shop", json!({"items": clean}))]))
         }
         "buy" => buy(c, &settings, arg),
@@ -1227,6 +1237,26 @@ mod tests {
         // Untagged misses (0 Debt) never take anything.
         let free = vec![buy("b1", 10), ev("m", 100, EventKind::TaskMissed { title: "x".into(), grade: "easy".into(), debt: 0, source: None })];
         assert!(inventory(&free, 200)[0].hold.is_none());
+    }
+
+    #[test]
+    fn game_boons_join_the_shop_but_are_never_saved_in_it() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 3).unwrap();
+        let boons = json!([{"id": "boon:test:lives", "name": "Full lives (Test)", "kind": "real", "cost": 40}]);
+        let mut e = vec![done("d0", 0, 100, "kw:z"), views::setting_event("dev", "game_boons", boons)];
+        let mut rng = Rng::new(1);
+        let all = e.clone();
+        let c = Ctx { events: &all, list: &[], device: "dev", now_ms: 1000, today };
+        let (shop, _) = api("shop", &json!({}), &c, &mut rng).unwrap();
+        let item = shop["items"].as_array().unwrap().iter().find(|i| i["id"] == "boon:test:lives").unwrap().clone();
+        assert_eq!(item["kind"], "game");
+        let (_, saved) = api("save_shop", &json!({"items": shop["items"]}), &c, &mut rng).unwrap();
+        let saved_items = match &saved[0].kind { EventKind::ItemSet { fields, .. } => fields["value"]["items"].clone(), _ => unreachable!() };
+        assert!(saved_items.as_array().unwrap().iter().all(|i| i["id"] != "boon:test:lives"));
+        let (_, bought) = api("buy", &json!({"item": "boon:test:lives"}), &c, &mut rng).unwrap();
+        e.extend(bought);
+        assert_eq!(balance(&e).favor, 60);
+        assert!(inventory(&e, 2000).iter().any(|o| o.item == "boon:test:lives" && !o.redeemed));
     }
 
     #[test]

@@ -165,7 +165,8 @@ impl RetroArch {
     pub fn ask(&self, cmd: &str) -> io::Result<String> {
         let s = self.socket()?;
         s.send_to(cmd.as_bytes(), self.addr)?;
-        let mut buf = [0u8; 4096];
+        // Memory reads answer with up to ~12 KB of text; Windows refuses a smaller buffer (error 10040).
+        let mut buf = vec![0u8; 65536];
         let (n, _) = s.recv_from(&mut buf).map_err(|e| match e.kind() {
             // Windows reports "nothing listens on that port" (ICMP port unreachable) as
             // ConnectionReset (error 10054): same meaning as no answer.

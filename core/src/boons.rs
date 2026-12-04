@@ -142,6 +142,52 @@ pub fn load_dir(dir: &Path) -> io::Result<Loaded> {
     Ok(out)
 }
 
+/// A file- and id-friendly version of a name: lower case, letters and digits, dashes between.
+pub fn slug(s: &str) -> String {
+    let mut out = String::new();
+    for ch in s.to_lowercase().chars() {
+        if ch.is_ascii_alphanumeric() {
+            out.push(ch);
+        } else if !out.ends_with('-') {
+            out.push('-');
+        }
+    }
+    let t = out.trim_matches('-').to_string();
+    if t.is_empty() { "game".into() } else { t }
+}
+
+/// The shop item id of a boon: `boon:<game slug>:<boon id>`.
+pub fn shop_id(pack: &Pack, boon: &Boon) -> String {
+    format!("boon:{}:{}", slug(&pack.game), boon.id)
+}
+
+/// Every boon as a shop item (kind `game`), for the synced `game_boons` setting. The app's shop
+/// lists these, so a boon can be bought on any device (also the phone); the desktop helper
+/// applies it the next time that game runs.
+pub fn shop_entries(packs: &[Pack]) -> Vec<serde_json::Value> {
+    packs
+        .iter()
+        .flat_map(|p| {
+            p.boons.iter().map(move |b| {
+                let hold = if b.hold_secs > 0 { format!(" Lasts {} s.", b.hold_secs) } else { String::new() };
+                serde_json::json!({
+                    "id": shop_id(p, b),
+                    "name": format!("{} ({})", b.name, p.game),
+                    "kind": "game",
+                    "cost": b.cost,
+                    "minutes": 0,
+                    "note": format!("Happens in {} the next time it runs in RetroArch while Kwezt runs in the background on your computer.{hold}", p.game),
+                })
+            })
+        })
+        .collect()
+}
+
+/// The pack and boon behind a shop item id.
+pub fn by_shop_id<'a>(packs: &'a [Pack], id: &str) -> Option<(&'a Pack, &'a Boon)> {
+    packs.iter().find_map(|p| p.boons.iter().find(|b| shop_id(p, b) == id).map(|b| (p, b)))
+}
+
 /// The pack for the running game, if any.
 pub fn for_game<'a>(packs: &'a [Pack], game: &str, crc32: Option<&str>) -> Option<&'a Pack> {
     packs.iter().find(|p| p.matches(game, crc32))
@@ -155,6 +201,18 @@ mod tests {
       "game": "Test", "match": { "name_contains": ["kwezttest"], "crc32": ["188EA833"] },
       "boons": [ { "id": "lives", "name": "Lives", "cost": 30,
                    "write": [ { "address": "0xC010", "bytes": "63 01" } ] } ] }"#;
+
+    #[test]
+    fn shop_items_for_boons() {
+        let p: Pack = serde_json::from_str(PACK).unwrap();
+        let e = shop_entries(std::slice::from_ref(&p));
+        assert_eq!(e[0]["id"], "boon:test:lives");
+        assert_eq!(e[0]["kind"], "game");
+        assert_eq!(e[0]["cost"], 30);
+        let packs = vec![p];
+        assert_eq!(by_shop_id(&packs, "boon:test:lives").map(|(_, b)| b.id.as_str()), Some("lives"));
+        assert_eq!(slug("Super Mario Land (World)"), "super-mario-land-world");
+    }
 
     #[test]
     fn parses_and_matches() {

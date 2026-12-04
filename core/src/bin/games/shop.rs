@@ -1,0 +1,132 @@
+//! Game boons in the app's shop: the helper lists every boon of every boon pack in the synced
+//! `game_boons` setting, so the shop (on the computer or the phone) can sell them. When a bought
+//! boon's game runs in RetroArch, the helper applies it and marks it claimed.
+
+use super::{safety, Ctx};
+use kwezt_core::boons::{self, Poke};
+use kwezt_core::ledger::{Event, EventKind};
+use kwezt_core::retroarch::RetroArch;
+use kwezt_core::{rewards, views};
+use serde_json::Value;
+use std::time::{Duration, Instant};
+
+struct Hold {
+    pokes: Vec<Poke>,
+    until: Instant,
+    name: String,
+}
+
+pub struct ShopBoons {
+    published: Option<Value>,
+    last_publish: Instant,
+    /// Bought and not claimed yet: (bought event id, shop item id).
+    pending: Vec<(String, String)>,
+    holds: Vec<Hold>,
+}
+
+impl ShopBoons {
+    pub fn new(events: &[Event]) -> ShopBoons {
+        let mut s = ShopBoons {
+            published: views::settings(events).get("game_boons").cloned(),
+            last_publish: Instant::now() - Duration::from_secs(3600),
+            pending: Vec::new(),
+            holds: Vec::new(),
+        };
+        s.refresh(events);
+        s
+    }
+
+    /// Keeps the shop's list in step with the boon packs (checked every 30 s; a setting event is
+    /// only written when something changed).
+    pub fn publish(&mut self, ctx: &Ctx) -> Option<String> {
+        if self.last_publish.elapsed() < Duration::from_secs(30) {
+            return None;
+        }
+        self.last_publish = Instant::now();
+        let entries = Value::Array(boons::shop_entries(&ctx.packs()));
+        let empty = entries.as_array().is_some_and(|a| a.is_empty());
+        if self.published.as_ref() == Some(&entries) || (self.published.is_none() && empty) {
+            return None;
+        }
+        let ev = views::setting_event(&ctx.cfg.device_id, "game_boons", entries.clone());
+        ctx.ledger.append(&ev).ok()?;
+        let n = entries.as_array().map_or(0, Vec::len);
+        self.published = Some(entries);
+        Some(format!("Shop updated: {n} game boon(s) can be bought in the app."))
+    }
+
+    /// Works out which bought boons still wait for their game (after the ledger changed).
+    pub fn refresh(&mut self, events: &[Event]) {
+        self.pending = rewards::inventory(events, kwezt_core::ledger::now_ms())
+            .into_iter()
+            .filter(|o| o.item.starts_with("boon:") && !o.redeemed && o.hold.as_ref().is_none_or(|h| h.state == "returned"))
+            .map(|o| (o.id, o.item))
+            .collect();
+    }
+
+    pub fn has_pending(&self) -> bool {
+        !self.pending.is_empty()
+    }
+
+    /// Applies waiting boons that belong to the running game. Returns what to tell the player.
+    pub fn apply(&mut self, ctx: &Ctx, ra: &RetroArch, game: &str, crc32: Option<&str>) -> Vec<String> {
+        let mut said = Vec::new();
+        if self.pending.is_empty() {
+            return said;
+        }
+        let packs = ctx.packs();
+        let mut keep = Vec::new();
+        for (bought, item) in std::mem::take(&mut self.pending) {
+            let Some((pack, boon)) = boons::by_shop_id(&packs, &item) else {
+                keep.push((bought, item));
+                continue;
+            };
+            if !pack.matches(game, crc32) {
+                keep.push((bought, item));
+                continue;
+            }
+            if let Some(b) = safety() {
+                said.push(format!("Boon {} waits: {b}", boon.name));
+                keep.push((bought, item));
+                continue;
+            }
+            let Ok(pokes) = boon.pokes() else { continue };
+            let ok = pokes.iter().all(|p| matches!(ra.write_memory(p.address, &p.bytes), Ok(Ok(_))));
+            if !ok {
+                said.push(format!("Boon {} could not be applied yet; trying again soon.", boon.name));
+                keep.push((bought, item));
+                continue;
+            }
+            let ev = Event::with_id(format!("redeem:{bought}"), &ctx.cfg.device_id, kwezt_core::ledger::now_ms(), EventKind::ItemRedeemed { bought: bought.clone() });
+            let _ = ctx.ledger.append(&ev);
+            let _ = ra.show_message(&format!("Boon from your shop: {}", boon.name));
+            said.push(format!("Applied boon from the shop: {} in {}", boon.name, pack.game));
+            if boon.hold_secs > 0 {
+                self.holds.push(Hold { pokes, until: Instant::now() + Duration::from_secs(boon.hold_secs.into()), name: boon.name.clone() });
+            }
+        }
+        self.pending = keep;
+        said
+    }
+
+    /// Keeps lasting boons (like invincibility) written until their time is up.
+    pub fn tick_holds(&mut self, ra: &RetroArch, game_running: bool) {
+        if self.holds.is_empty() {
+            return;
+        }
+        let now = Instant::now();
+        self.holds.retain(|h| {
+            if !game_running || now >= h.until {
+                if game_running {
+                    let _ = ra.show_message(&format!("Boon ended: {}", h.name));
+                }
+                return false;
+            }
+            h.pokes.iter().all(|p| matches!(ra.write_memory(p.address, &p.bytes), Ok(Ok(_))))
+        });
+    }
+
+    pub fn holding(&self) -> bool {
+        !self.holds.is_empty()
+    }
+}

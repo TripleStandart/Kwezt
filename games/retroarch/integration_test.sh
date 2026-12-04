@@ -83,6 +83,39 @@ sleep 4; [ "$(status)" = PLAYING ] || { cat "$T/watch.log"; fail "game resumes a
 pass "watch pauses for a missed graded quest, then resumes"
 kill $W
 
+# Guided memory search: find the lives counter (9 after the boon) as it changes, save a boon.
+poke() { $PY -c "import socket;s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);s.sendto(b'WRITE_CORE_MEMORY $1 $2',('127.0.0.1',55355))"; sleep 0.5; }
+# Output goes to a variable first: "| grep -q" stops reading early and pipefail would fail.
+out=$("$G" find start lives); grep -q "Game Boy" <<<"$out" || fail "find start: $out"
+"$G" find 9 >/dev/null || fail "find 9"
+poke C100 04
+"$G" find 4 | tee "$T/out"; grep -q "1 place(s) left" "$T/out" && grep -q "00C100" "$T/out" || fail "find narrows to C100"
+poke C100 06
+out=$("$G" find up); grep -q "00C100" <<<"$out" || fail "find up keeps C100"
+"$G" find save 7 5 | tee "$T/out"; grep -q "Saved boon" "$T/out" || fail "find save"
+out=$("$G" buy lives2); grep -q "Boon applied" <<<"$out" || fail "buy the found boon"
+"$G" peek C100 1 | grep -q "C100  07" || fail "found boon sets lives to 7"
+pass "memory search finds lives and makes a boon"
+
+# Shop boons: the helper lists boons in the shop; one bought on another device (here written
+# straight into the ledger, as a phone sync would) is applied in the running game and claimed.
+"$G" watch > "$T/watch2.log" 2>&1 & W=$!
+for _ in $(seq 20); do grep -q "Shop updated" "$T/watch2.log" && break; sleep 0.5; done
+grep -q "Shop updated: 3 game boon" "$T/watch2.log" || { cat "$T/watch2.log"; fail "helper lists boons in the shop"; }
+grep -q 'game_boons' "$T/data/events.jsonl" || fail "game_boons setting in the ledger"
+$PY - "$T/data/events.jsonl" <<'PY'
+import json, sys, time
+e = {"id": "phone-buy-1", "device": "phone", "at_ms": int(time.time() * 1000), "type": "item_bought",
+     "item": "boon:kwezt-test-game-boy:lives", "name": "Full lives", "kind": "game", "cost": 10, "currency": "favor"}
+open(sys.argv[1], "a").write(json.dumps(e) + "\n")
+PY
+for _ in $(seq 20); do grep -q "redeem:phone-buy-1" "$T/data/events.jsonl" && break; sleep 0.5; done
+grep -q "redeem:phone-buy-1" "$T/data/events.jsonl" || { cat "$T/watch2.log"; fail "shop boon claimed"; }
+"$G" peek C100 1 | grep -q "C100  09" || fail "shop boon sets lives to 9"
+grep -q "Applied boon from the shop" "$T/watch2.log" || fail "helper says it applied the boon"
+kill $W; W=""
+pass "boon bought in the shop is applied in the game"
+
 printf 'cheevos_enable = "true"\ncheevos_hardcore_mode_enable = "true"\n' >> "$CFG"
 out=$("$G" buy lives 2>&1 || true); grep -q "never touches online play" <<<"$out" || fail "hardcore blocks boons: $out"
 pass "RetroAchievements hardcore mode blocks boons"

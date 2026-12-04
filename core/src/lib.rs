@@ -34,6 +34,8 @@ pub mod vdf;
 pub mod steam_gate;
 /// Programs kept from starting while games are locked, and the guard that watches for them.
 pub mod blocklist;
+pub mod memsearch;
+pub mod logwatch;
 pub mod http;
 pub mod items;
 pub mod sp;

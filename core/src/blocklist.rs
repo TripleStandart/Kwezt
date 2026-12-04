@@ -306,7 +306,8 @@ mod tests {
         assert_eq!(g.check(&running, &list, true), Verdict::default(), "first look closes nothing");
         assert_eq!(g.check(&running, &list, true).running, vec!["Steam (the app itself)".to_string()], "already running: only reminded");
         let mut more = running.clone();
-        more.push(p(11, "portal2_linux", "/s/steamapps/common/Portal 2/portal2_linux -game portal2"));
+        // The game folder ends in this system's separator ("\\" on Windows).
+        more.push(p(11, "portal2_linux", &format!("/s/steamapps/common/Portal 2{}portal2_linux -game portal2", std::path::MAIN_SEPARATOR)));
         more.push(p(12, "bash", "bash"));
         assert_eq!(g.check(&more, &list, true).stop, vec![(11, "Portal 2".to_string())], "a new start while locked is closed");
         let mut g = Guard::default();

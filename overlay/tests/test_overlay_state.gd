@@ -36,6 +36,12 @@ func _initialize() -> void:
 		f.append("split_banner missed: %s" % [sp])
 	if OverlayState.split_banner("Kwezt overlay is on")["title"] != "Kwezt overlay is on":
 		f.append("split_banner plain")
+	for icon in OverlayIcons.SHAPES:
+		var tex := OverlayIcons.texture(icon, 18)
+		if tex == null or tex.get_width() != 18:
+			f.append("icon %s does not draw" % icon)
+	if OverlayIcons.for_kind("bane") != "lock" or OverlayIcons.for_kind("whatever") != "flag":
+		f.append("icon for banner kind")
 	if f.is_empty():
 		print("Overlay state test passed.")
 		quit(0)
