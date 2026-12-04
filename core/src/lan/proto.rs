@@ -158,7 +158,7 @@ mod tests {
     }
 
     fn done(dev: &str, favor: i64) -> Event {
-        Event::new(dev, EventKind::TaskDone { title: "t".into(), grade: "easy".into(), favor, source: None })
+        Event::new(dev, EventKind::TaskDone { title: "t".into(), grade: "easy".into(), favor, source: None, buffs: vec![] })
     }
 
     fn run(a: &Ledger, b: &Ledger) -> (Outcome, Outcome) {
