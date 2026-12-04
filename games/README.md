@@ -139,3 +139,18 @@ up or a quest is overdue, and otherwise at most every 30 min suggests a quest du
 `cooldown_secs` (default 20) limits how often a rule reacts. `logs add minecraft` installs the
 starter pack; `logs test [game] [file]` runs a pack over a whole log and prints what it would do.
 Tested by `logwatch_test.sh`.
+
+## Console packs (`kwezt-games console`)
+
+Boons for PC games with their own console, with no memory editing or trainers. A pack in the
+`consoles` folder lists the game's program names, the console key and boons as lists of the game's
+own console commands (`core/src/consolepack.rs`). When a bought boon's game is running and is the
+window in front, the helper opens the console, types each command with Enter and closes it.
+Linux uses `xdotool` (X11 only, not Wayland); Windows uses `SendInput` (scan code for the console
+key, Unicode for text) through PowerShell. Program names also match inside a Proton/Wine command
+line, but only as a whole file name. A game whose Steam folder holds an anti-cheat (EasyAntiCheat,
+BattlEye, Vanguard, XIGNCODE, nProtect GameGuard) is refused. Keys a pack may use are a fixed small
+set (`grave`, `F1`-`F12`, `Escape`, `Return`). Console boons join the shop through `game_boons` like
+the retro boons and are claimed with `ItemRedeemed`. `console add <pack|all>`, `console list`,
+`console check`, `console buy <boon>`. Starter packs: Skyrim SE, Fallout 4, Fallout New Vegas,
+Oblivion, Half-Life 2. Tested by `console_test.sh` (an xterm stands in for the game).

@@ -1,6 +1,22 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
+**New in 0.19.1:** boons for Steam games, with no trainers or memory editing.
+- Many single-player games have their own console. Kwezt uses it like you would: when a boon is
+  bought, it opens the console, types the game's own command and closes it, but only while that
+  game is the window in front.
+- Starter packs: **Skyrim Special Edition** (gold, lockpicks, full health/magicka/stamina, carry
+  weight), **Fallout 4** (caps, Stimpaks, bobby pins, health), **Fallout New Vegas** (caps,
+  Stimpaks, health), **Oblivion** (gold, lockpicks) and **Half-Life 2** (health kits, ammo).
+  Add them with `kwezt-games console add all`. They then show up in the Shop under
+  "In your games", so you can buy them on your phone too.
+- `kwezt-games console buy gold` buys and types a boon right away (switch to the game within 5 s).
+  `kwezt-games console check` says whether everything is ready.
+- Safety: games with an anti-cheat folder (EasyAntiCheat, BattlEye and others) are refused, and
+  packs are for single-player games only.
+- Linux needs `xdotool` (`sudo apt install xdotool`) and the normal X11 session (Linux Mint's
+  default), not Wayland. On Windows it uses the system's own key input (not tested on a real game yet).
+
 **New in 0.18.1:** games and Kwezt are more connected.
 - **Make boons for any retro game, no code.** Start a game in RetroArch, then run
   `kwezt-games find` in a terminal. Kwezt asks what to change (lives, coins, health) and what number
