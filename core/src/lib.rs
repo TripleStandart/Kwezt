@@ -32,6 +32,8 @@ pub mod retroarch;
 pub mod vdf;
 /// Gate Steam games by editing their Launch Options (Steam closed).
 pub mod steam_gate;
+/// Programs kept from starting while games are locked, and the guard that watches for them.
+pub mod blocklist;
 pub mod http;
 pub mod items;
 pub mod sp;
