@@ -38,3 +38,4 @@ pub mod sp;
 pub mod sync;
 pub mod reminders;
 pub mod views;
+pub mod progress;

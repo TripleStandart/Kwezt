@@ -1,7 +1,20 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
-**New in 0.14.0:** task reminders arrive when you set them after midnight. Kwezt's day runs
+**New in 0.15.0:** habits you do several times a day, your progress at a glance, and focus flows.
+- **Several times a day.** In the habit editor pick **Times per day** (for example 3× for water). The
+  habit's button counts up (+ 1/3, 2/3, 3/3) in the app and on the habits widget; each time pays
+  Favor, and the day counts for the streak once all are done.
+- **Progress.** The top of the **Habits** tab shows the last 12 weeks as a heatmap (brighter = more
+  of your habits done), a bar for each of the last 14 days, and this week's things done, Favor and
+  focus time. Each habit has a small strip of its last 4 weeks.
+- **Focus flows.** The Focus tab has a ring that fills as the round goes, dots for the rounds of the
+  flow, and **Timer settings**: focus, break and long-break minutes, rounds per flow, whether breaks
+  and rounds start by themselves, and presets (Classic 25/5, Short 15/3, Deep 50/10, Long 90/20).
+  After the last round a flow is complete: a banner, then the long break, and a button to tick off
+  the task you focused on (Favor still only comes from finishing tasks).
+
+**In 0.14.0:** task reminders arrive when you set them after midnight. Kwezt's day runs
 until 04:00, so at 00:30 "today" still means the evening before, and a reminder for "today 00:40"
 was placed a whole day in the past and never went off (on the phone and on the computer). Times
 before 04:00 now belong to the night after that day, the task editor says so ("the night after

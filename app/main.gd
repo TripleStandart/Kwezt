@@ -60,6 +60,7 @@ var inbox_box: VBoxContainer
 # Focus timer (pomodoro): reusable addon res://addons/pomodoro, screen res://screens/focus_screen.tscn
 var pomodoro: Pomodoro
 var focus_task_id := ""
+var flow_done_task := ""   # the task a flow was just finished on (Focus tab offers to tick it off)
 
 # Phone calendar (Android, read-only, opt-in). Read once per screen refresh.
 var cal_status := {}
@@ -83,10 +84,12 @@ func _ready() -> void:
 		return int(core.now_ms()) if core else int(Time.get_unix_time_from_system() * 1000.0)
 	pomodoro.started.connect(func(_kind): _refresh())
 	pomodoro.round_ended.connect(_on_focus_round_ended)
+	pomodoro.flow_finished.connect(_on_flow_finished)
 	add_child(pomodoro)
 	if Engine.has_singleton("KweztNative"):
 		native = Engine.get_singleton("KweztNative")
 	_open_core()
+	_load_pomodoro_settings()
 	_build_ui()
 	_load_hidden_tabs()
 	_show_tab(_first_visible_tab())
@@ -267,7 +270,7 @@ func _tab_tip(i: int) -> String:
 		"Your week day by day, or the month at a glance.",
 		"Every open task, with or without a date.",
 		"Habits: things you repeat, with streaks and reminders.",
-		"A focus (pomodoro) timer: 25 minutes of focus, 5 minutes of break.",
+		"A focus (pomodoro) timer: rounds of focus with short breaks, then a long break. Set the lengths under Timer settings.",
 		"Phone calendar, widget look, start-up time, quick-capture time and the quick-capture inbox."][i]
 
 
@@ -450,7 +453,7 @@ func _check_sync_changes() -> void:
 	last_change_ms = at
 	# Don't rebuild a screen under the person's fingers: More (pairing code being typed) or an
 	# open editor only get the new balance; the rest redraws.
-	if tab != 5 and get_tree().get_nodes_in_group("kwezt_overlay").is_empty():
+	if tab != 5 and tab != 4 and get_tree().get_nodes_in_group("kwezt_overlay").is_empty():
 		_refresh()
 	else:
 		_update_balance()
@@ -524,6 +527,8 @@ func _finish(id: String) -> void:
 	var text := "Quest complete!  +%d Favor" % int(r.get("favor", 0))
 	if r.get("late", false):
 		text = "Done late  +%d Favor, Debt back" % int(r.get("favor", 0))
+	elif int(r.get("per_day", 1)) > 1 and int(r.get("rep", 1)) < int(r.get("per_day", 1)):
+		text = "%d of %d today  +%d Favor" % [int(r["rep"]), int(r["per_day"]), int(r.get("favor", 0))]
 	elif r.get("habit", false) and int(r.get("streak", 0)) > 1:
 		text = "🔥 %d-day streak!  +%d Favor" % [int(r["streak"]), int(r.get("favor", 0))]
 		if int(r.get("bonus_pct", 0)) > 0:
@@ -680,14 +685,30 @@ func _build_habits() -> void:
 			var preset := {"habit": true, "repeat": "daily", "day": today, "title": ex[0], "time": ex[1], "reminder": ex[2], "grade": ex[3]}
 			flow.add_child(_button(ex[0], "Start a daily \"%s\" habit (you can change everything before saving)." % ex[0], func(): _open_editor({}, preset)))
 		return
-	var c := _card("Your habits", "Tap the circle when you have done it today. The streak counts the days in a row.")
+	var prog := _call(core.progress(84))
+	var strips := {}
+	if prog.get("ok", false):
+		_build_progress(prog)
+		for hd in prog.get("habits", []):
+			strips[str(hd["id"])] = str(hd["days"])
+	var c := _card("Your habits", "Tap the circle when you have done it today (habits you do several times a day count up: 1/3, 2/3, 3/3). The streak counts the days in a row.")
 	for h in habits:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
 		c.add_child(row)
 		var done: bool = h.get("done_today", false)
-		var check := _button("✓" if done else "○", "Done for today." if done else "Mark as done today: +%d Favor." % int(h.get("favor", 0)), _finish.bind(h["id"]))
-		check.custom_minimum_size = Vector2(48, 48)
+		var per_day := int(h.get("per_day", 1))
+		var reps := int(h.get("reps_today", 0))
+		var check: Button
+		if per_day > 1:
+			# Several times a day: a counter that goes up with each tap.
+			check = _button("%d/%d" % [reps, per_day] if done else "+ %d/%d" % [reps, per_day],
+				"Done all %d times today." % per_day if done else "Tap each time you do it: +%d Favor per time, %d of %d so far today." % [int(h.get("favor", 0)), reps, per_day],
+				_finish.bind(h["id"]))
+			check.custom_minimum_size = Vector2(76, 48)
+		else:
+			check = _button("✓" if done else "○", "Done for today." if done else "Mark as done today: +%d Favor." % int(h.get("favor", 0)), _finish.bind(h["id"]))
+			check.custom_minimum_size = Vector2(48, 48)
 		check.disabled = done
 		row.add_child(check)
 		var col := VBoxContainer.new()
@@ -698,6 +719,8 @@ func _build_habits() -> void:
 		var bits: Array[String] = []
 		if h.get("repeat_text") != null:
 			bits.append(str(h["repeat_text"]))
+		if per_day > 1:
+			bits.append("%d times a day" % per_day)
 		if h.get("due_time") != null:
 			bits.append("at " + str(h["due_time"]))
 		if not (h.get("reminders", []) as Array).is_empty():
@@ -716,9 +739,114 @@ func _build_habits() -> void:
 		var sl := _label(stext, GOLD if streak > 0 else MUTED, 15)
 		sl.tooltip_text = "Keep the streak going: from day 8 each day pays 2 % more, up to +50 %."
 		col.add_child(sl)
+		var strip_text: String = strips.get(str(h["id"]), "")
+		if not strip_text.is_empty():
+			# The last four weeks, one square per day.
+			var last := strip_text.right(28)
+			var strip := Heatmap.new()
+			strip.rows = 1
+			strip.cell = 9.0
+			strip.gap = 2.0
+			strip.corner = 2.0
+			_paint_heatmap(strip)
+			var vals := []
+			for ch in last:
+				vals.append({"d": 1.0, "p": 0.5, "m": 0.0, "o": 0.0, "-": -1.0}[ch])
+			strip.values = vals
+			strip.tooltip_text = "The last 4 weeks: gold = done, dim = partly, dark = missed, faint = not due."
+			col.add_child(strip)
 		var edit := _button("✎", "Change or delete this habit.", _edit.bind(h))
 		edit.custom_minimum_size = Vector2(48, 48)
 		row.add_child(edit)
+
+
+## Habit heatmap (12 weeks) and this week's numbers, at the top of the Habits tab.
+func _build_progress(p: Dictionary) -> void:
+	var habits: Array = p.get("habits", [])
+	var days: Array = p.get("days", [])
+	if days.is_empty():
+		return
+	var week: Dictionary = p.get("week", {})
+	var c := _card("Your progress", "The last 12 weeks of habits and what this week brought in.")
+	# Numbers for the last 7 days.
+	var nums := HFlowContainer.new()
+	nums.add_theme_constant_override("h_separation", 18)
+	nums.add_theme_constant_override("v_separation", 6)
+	c.add_child(nums)
+	for pair in [[str(int(week.get("done", 0))), "done this week"], ["+%d" % int(week.get("favor", 0)), "Favor this week"],
+			[_minutes_text(int(week.get("focus_minutes", 0))), "focused"]]:
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override("separation", -2)
+		for part in [[pair[0], GOLD, 28], [pair[1], MUTED, 14]]:
+			var l := _label(part[0], part[1], part[2])
+			l.autowrap_mode = TextServer.AUTOWRAP_OFF  # inside a flow row: no width to wrap in
+			box.add_child(l)
+		nums.add_child(box)
+	# Done per day, last 14 days.
+	var bars := BarChart.new()
+	bars.custom_minimum_size = Vector2(0, 110)
+	bars.bar_color = GOLD.darkened(0.15)
+	bars.last_color = GOLD
+	bars.text_color = MUTED
+	var vals := []
+	var labs := []
+	var tips := []
+	var week_letters := ["S", "M", "T", "W", "T", "F", "S"]
+	for d in days.slice(maxi(0, days.size() - 14)):
+		vals.append(int(d.get("done", 0)))
+		var wd := int(Time.get_datetime_dict_from_datetime_string(str(d["day"]) + "T12:00:00", true).get("weekday", 0))
+		labs.append(week_letters[wd])
+		tips.append("%s: %d done, +%d Favor" % [_nice_day(str(d["day"])), int(d.get("done", 0)), int(d.get("favor", 0))])
+	bars.values = vals
+	bars.labels = labs
+	bars.tips = tips
+	bars.tooltip_text = "Things done per day, last 2 weeks (today on the right)."
+	c.add_child(bars)
+	var best: Variant = p.get("best_day")
+	if best is Dictionary:
+		c.add_child(_label("Best day: %s with %d done" % [_nice_day(str(best["day"])), int(best["done"])], MUTED, 15))
+	if habits.is_empty():
+		return
+	# All habits together: how much of each day's habits got done.
+	c.add_child(_label("Habits, last 12 weeks", TEXT, 17))
+	var n: int = str(habits[0]["days"]).length()
+	var hvals := []
+	var hlabs := []
+	for i in n:
+		var due := 0.0
+		var got := 0.0
+		for hd in habits:
+			var ch := str(hd["days"])[i]
+			if ch == "-" or (ch == "o"):
+				continue
+			due += 1.0
+			got += 1.0 if ch == "d" else (0.5 if ch == "p" else 0.0)
+		hvals.append(got / due if due > 0.0 else -1.0)
+		hlabs.append("%s: %d of %d" % [_nice_day(str(days[i]["day"])) if i < days.size() else "", int(got), int(due)])
+	var hm := Heatmap.new()
+	_paint_heatmap(hm)
+	var wd0 := int(Time.get_datetime_dict_from_datetime_string(str(p.get("from", "")) + "T12:00:00", true).get("weekday", 1))
+	hm.first_weekday = (wd0 + 6) % 7
+	var avail := get_viewport_rect().size.x - 80.0
+	hm.cell = clampf(floor(avail / 12.0) - 3.0, 10.0, 18.0)
+	hm.values = hvals
+	hm.labels = hlabs
+	hm.tooltip_text = "Each square is a day (Monday on top): brighter = more of your habits done."
+	c.add_child(hm)
+
+
+func _paint_heatmap(h: Heatmap) -> void:
+	h.high_color = GOLD
+	h.low_color = GOLD.darkened(0.65)
+	h.empty_color = Color(TEXT, 0.09)
+	h.none_color = Color(TEXT, 0.03)
+	h.today_outline = Color(TEXT, 0.7)
+
+
+func _minutes_text(m: int) -> String:
+	if m < 60:
+		return "%d min" % m
+	return "%d h %02d" % [m / 60, m % 60]
 
 
 # ------------------------------------------------------------------ quick add: live meaning and suggestions
@@ -1324,10 +1452,32 @@ func _build_calendar_settings() -> void:
 
 func _on_focus_round_ended(kind: String, start_ms: int, minutes: int, completed: bool) -> void:
 	if core:
-		core.log_time(focus_task_id, start_ms, minutes, kind)
-	if completed:
-		_celebrate("Break over. Ready?" if kind == "break" else "Focus round done! Take a break.")
+		core.log_time(focus_task_id, start_ms, minutes, "break" if kind == "long_break" else kind)
+	if completed and not (kind == "focus" and pomodoro.rounds_done >= pomodoro.rounds_per_flow):
+		if kind == "focus":
+			_celebrate("Round %d of %d done! %s" % [pomodoro.rounds_done, pomodoro.rounds_per_flow,
+				"Break starts now." if pomodoro.auto_start_breaks else "Take a break."])
+		else:
+			_celebrate("Break over. Ready for round %d?" % (pomodoro.rounds_done + 1) if kind == "break" else "Rested. Start a new flow when you're ready.")
 	_refresh()
+
+
+## A whole flow on time: the big banner. Favor only comes from tasks, so the reward is the
+## offer to tick off the task you focused on (Focus tab shows the button).
+func _on_flow_finished(rounds: int, minutes: int) -> void:
+	flow_done_task = focus_task_id
+	_celebrate("🏆 Flow complete!  %d rounds, %d min of focus. Long break: %d min." % [rounds, minutes, pomodoro.long_break_minutes])
+	if native != null and native.has_method("vibrate"):
+		native.vibrate(300)
+
+
+func _load_pomodoro_settings() -> void:
+	if core == null or not core.has_method("setting"):
+		return
+	var text := str(core.setting("pomodoro"))
+	var v = JSON.parse_string(text) if not text.is_empty() else null
+	if v is Dictionary:
+		pomodoro.apply_settings(v)
 
 
 # ------------------------------------------------------------------ dates (YYYY-MM-DD strings)

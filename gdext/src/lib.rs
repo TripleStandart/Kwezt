@@ -131,6 +131,8 @@ impl KweztCore {
             "best_streak": t.streak(today).1,
             "streak_bonus_pct": ((items::streak_bonus(t, today) - 1.0) * 100.0).round() as i64,
             "done_today": t.occurrences(today, today).iter().any(|(k, _)| t.done.contains_key(k)),
+            "per_day": t.needed(),
+            "reps_today": t.occurrences(today, today).iter().map(|(k, _)| t.reps_of(k)).max().unwrap_or(0),
             "repeat_text": t.repeat.as_ref().map(items::describe_repeat),
             "repeat_word": t.repeat.as_ref().map(repeat_word),
         })
@@ -289,6 +291,19 @@ impl KweztCore {
         run().unwrap_or_else(err)
     }
 
+    /// Progress for the last `days` days: a heatmap per habit ("d" done, "p" partly, "m" missed,
+    /// "o" open today, "-" not due), totals per day and for the last 7 days.
+    #[func]
+    fn progress(&self, days: i64) -> GString {
+        let run = || -> Result<GString, String> {
+            let (ledger, list) = self.load()?;
+            let events = self.events(&ledger)?;
+            let p = kwezt_core::progress::progress(&list, &events, kwezt_today(), days.clamp(7, 400) as u32);
+            Ok(ok(serde_json::to_value(p).map_err(|e| e.to_string())?))
+        };
+        run().unwrap_or_else(err)
+    }
+
     // ------------------------------------------------------------ reminders on a computer
 
     /// Shows reminders that are due now and not shown yet on this device. `notify_os`: also as
@@ -406,7 +421,7 @@ impl KweztCore {
                         }
                         f.insert("title".into(), t.into());
                     }
-                    "due_day" | "due_time" | "priority" | "estimate_minutes" | "habit" | "reminders" => {
+                    "due_day" | "due_time" | "priority" | "estimate_minutes" | "habit" | "reminders" | "per_day" => {
                         f.insert(k.clone(), val.clone());
                     }
                     "repeat" => match val.as_str() {
@@ -559,8 +574,12 @@ impl KweztCore {
             let t = list.iter().find(|t| t.id == id.to_string()).ok_or("task not found")?;
             let was_late = t.missed.keys().any(|k| !t.done.contains_key(k));
             let bonus = if was_late { 1.0 } else { items::streak_bonus(t, kwezt_today()) };
-            let streak = if t.habit { t.streak(kwezt_today()).0 + 1 } else { 0 };
             let events = items::finish(t, &self.device, now_ms(), kwezt_today(), &self.tables)?;
+            // Which rep this was (habits done several times a day).
+            let key = events[0].id.rsplit(':').next().unwrap_or("").split('#').next().unwrap_or("").to_string();
+            let rep = t.reps_of(&key) + 1;
+            let per_day = t.needed();
+            let streak = if t.habit { t.streak(kwezt_today()).0 + u32::from(rep >= per_day) } else { 0 };
             self.append_all(&ledger, &events)?;
             let mut favor = 0;
             let mut cleared = 0;
@@ -572,7 +591,7 @@ impl KweztCore {
                 }
             }
             let bonus_pct = ((bonus - 1.0) * 100.0).round() as i64;
-            Ok(ok(json!({ "title": t.title, "favor": favor, "late": was_late, "debt_cleared": cleared, "habit": t.habit, "streak": streak, "bonus_pct": bonus_pct })))
+            Ok(ok(json!({ "title": t.title, "favor": favor, "late": was_late, "debt_cleared": cleared, "habit": t.habit, "streak": streak, "bonus_pct": bonus_pct, "rep": rep, "per_day": per_day })))
         };
         run().unwrap_or_else(err)
     }
@@ -734,6 +753,7 @@ pub fn schedule_value(list: &[Task], days: i64) -> Value {
                 "id": t.id, "title": t.title, "time": t.due_time.map(|x| x.format("%H:%M").to_string()),
                 "due_today": !due.is_empty(), "done_today": due.iter().any(|(k, _)| t.done.contains_key(k)),
                 "streak": streak, "best": best,
+                "per_day": t.needed(), "reps_today": due.iter().map(|(k, _)| t.reps_of(k)).max().unwrap_or(0),
             })
         })
         .collect();

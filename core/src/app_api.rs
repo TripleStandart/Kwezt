@@ -210,6 +210,8 @@ fn finish_task(st: &mut State, v: &Value) -> Result<Value, String> {
     }
     let tables = crate::grading::Tables::default();
     let events = crate::items::finish(t, &st.node.device_id, crate::ledger::now_ms(), today, &tables)?;
+    let key = events[0].id.rsplit(':').next().unwrap_or("").split('#').next().unwrap_or("").to_string();
+    let rep = t.reps_of(&key) + 1;
     let mut favor = 0;
     for e in &events {
         if let crate::ledger::EventKind::TaskDone { favor: f, .. } = &e.kind {
@@ -217,7 +219,7 @@ fn finish_task(st: &mut State, v: &Value) -> Result<Value, String> {
         }
         ledger.append(e).map_err(|e| e.to_string())?;
     }
-    Ok(json!({"ok": true, "title": t.title, "favor": favor}))
+    Ok(json!({"ok": true, "title": t.title, "favor": favor, "rep": rep, "per_day": t.needed()}))
 }
 
 fn import_inbox(st: &mut State) -> Result<usize, String> {
