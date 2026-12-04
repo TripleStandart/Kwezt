@@ -16,6 +16,8 @@ const NOT_GAMES: [&str; 5] = ["Proton", "Steam Linux Runtime", "Steamworks Commo
 pub struct Game {
     pub appid: String,
     pub name: String,
+    /// Folder of the game: `<library>/steamapps/common/<installdir>`.
+    pub dir: PathBuf,
 }
 
 /// The text the gate puts before `%command%`.
@@ -128,7 +130,8 @@ pub fn installed_games(root: &Path) -> Vec<Game> {
             if NOT_GAMES.iter().any(|n| name.starts_with(n)) || games.iter().any(|g: &Game| g.appid == id) {
                 continue;
             }
-            games.push(Game { appid: id.to_string(), name: name.to_string() });
+            let dir = lib.join("common").join(st.get("installdir").and_then(Value::str).unwrap_or(name));
+            games.push(Game { appid: id.to_string(), name: name.to_string(), dir });
         }
     }
     games.sort_by_key(|g| g.name.to_lowercase());
