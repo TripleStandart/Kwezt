@@ -6,7 +6,7 @@ const KTheme := preload("res://ui/kwezt_theme.gd")
 
 
 ## Days as squares: columns are weeks (Monday on top), colour = how much you did that day.
-class Heatmap extends Control:
+class DayHeatmap extends Control:
 	var start := ""            # YYYY-MM-DD, a Monday
 	var values: Array = []     # one number per day from start
 	var color := Color("f2b84b")

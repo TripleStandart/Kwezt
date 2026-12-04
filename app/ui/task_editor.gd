@@ -18,7 +18,7 @@ var task_id := ""
 var today := ""
 ## The editor's state. day/time "" = none; reminder -1 = none; priority 0 = normal; estimate 0 = none.
 var s := {"title": "", "day": "", "time": "", "repeat": "", "reminder": -1, "grade": "", "priority": 0,
-	"estimate": 0, "habit": false, "tags": [], "project": ""}
+	"estimate": 0, "habit": false, "tags": [], "project": "", "per_day": 1}
 var time_hint: Label
 var picking_date := false
 var pick_month := ""   # first day of the month shown in the date picker
@@ -54,6 +54,7 @@ func open(core_obj: Object, task: Dictionary, preset := {}) -> void:
 		s["priority"] = int(task["priority"]) if task.get("priority") != null else 0
 		s["estimate"] = int(task["estimate_minutes"]) if task.get("estimate_minutes") != null else 0
 		s["habit"] = bool(task.get("habit", false))
+		s["per_day"] = int(task.get("per_day", 1))
 	for k in preset:
 		s[k] = preset[k]
 	if s["habit"] and s["repeat"].is_empty():
@@ -189,6 +190,8 @@ func _rebuild() -> void:
 			s["repeat"] = "daily"
 		_rebuild())
 	body.add_child(habit)
+	if s["habit"]:
+		_section_per_day()
 	_update_line()
 	for c in body.get_children():
 		_let_touch_through(c)
@@ -498,6 +501,14 @@ func _section_estimate() -> void:
 		_chip(f, c[0], s["estimate"] == mins, "Time estimate." if mins > 0 else "No estimate.", func(): s["estimate"] = mins)
 
 
+func _section_per_day() -> void:
+	var f := _section("Times per day", "each time pays; the day counts once all are done")
+	for n in [1, 2, 3, 4, 5, 6, 8, 10]:
+		_chip(f, "Once" if n == 1 else "%d×" % n, int(s["per_day"]) == n,
+			"Do it once a day." if n == 1 else "Do it %d times a day (like glasses of water). Tap + each time." % n,
+			func(): s["per_day"] = n)
+
+
 ## A time, repeat or reminder needs a day; take today when none was chosen.
 func _need_day() -> void:
 	if s["day"].is_empty():
@@ -561,6 +572,7 @@ func _save() -> void:
 		"priority": s["priority"] if s["priority"] > 0 else null,
 		"estimate_minutes": s["estimate"] if s["estimate"] > 0 else null,
 		"habit": s["habit"],
+		"per_day": int(s["per_day"]) if s["habit"] else 1,
 		"tags": s["tags"],
 		"project": s["project"].strip_edges() if not s["project"].strip_edges().is_empty() else null,
 	}

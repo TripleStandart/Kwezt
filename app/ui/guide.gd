@@ -31,7 +31,11 @@ Harder pays more Favor, and a missed graded task adds Debt. No difficulty = easy
 On [b]Tasks[/b], tap a tag chip to see only those tasks. Tap [b]＋ View[/b] to save your own view: pick tags, projects, difficulty, importance, dates or habits, then how to sort and group. Views sync to your other devices."""],
 	["Habits", """A habit is a task that repeats and counts your streak. Open [b]Habits[/b] and tap [b]New habit[/b], or tick "Track as a habit" in the editor. Give it a time and a reminder (for example 07:30, at the time) and your phone reminds you every day.
 The streak grows by one each time you finish it on its day, and a missed day starts it again.
-[color=#f2b84b]Streak bonus:[/color] from day 8 of a streak, each day pays 2 % more Favor, up to +50 % at day 32."""],
+[color=#f2b84b]Streak bonus:[/color] from day 8 of a streak, each day pays 2 % more Favor, up to +50 % at day 32.
+[color=#f2b84b]Several times a day:[/color] pick "Times per day" in the editor (for example 3× for water). The button counts up (1/3, 2/3, 3/3), each time pays Favor, and the day counts for the streak once all are done. A day with 1 of 3 done charges Debt for the 2 missing (graded habits only).
+[color=#f2b84b]Progress:[/color] the top of the Habits tab shows the last 12 weeks of habit check-ins as squares (brighter = more of your habits done), and each habit shows a strip of its last 4 weeks (gold = done, dim = partly, dark = missed, faint = not due)."""],
+	["Focus flows", """The Focus tab runs rounds of focus with short breaks. After the last round of a flow comes a long break. Set the lengths, the number of rounds and whether breaks start by themselves under [b]Timer settings[/b] (or pick a preset like Classic 25/5).
+When a flow is complete you get a banner and, if you picked a task, a button to tick that task off. Focus time itself pays no Favor: Favor only comes from finishing tasks and habits."""],
 	["Favor and Debt", """Finishing a task earns [color=#f2b84b]Favor[/color]: 10 × difficulty × length × importance. A graded task still open when its day ends adds Debt the next day. Finishing it late pays half and gives the Debt back.
 Spend Favor on rewards and game time; too much Debt locks games until you catch up."""],
 	["Rewards: chests, buffs and cards", """Every finished task pays Favor and drops a [b]chest[/b]: common, rare, epic or legendary. Bigger tasks drop better chests. Open them in the [b]Shop[/b] tab: Favor, [color=#b48cff]Shards[/color] and sometimes a Boon card.

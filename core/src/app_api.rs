@@ -215,7 +215,7 @@ fn finish_task(st: &mut State, v: &Value) -> Result<Value, String> {
     for e in &events {
         ledger.append(e).map_err(|e| e.to_string())?;
     }
-    Ok(json!({"ok": true, "title": t.title, "favor": summary["favor"], "chest": summary["chest"]}))
+    Ok(json!({"ok": true, "title": t.title, "favor": summary["favor"], "chest": summary["chest"], "rep": summary["rep"], "per_day": summary["per_day"]}))
 }
 
 fn import_inbox(st: &mut State) -> Result<usize, String> {

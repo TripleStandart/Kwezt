@@ -94,7 +94,7 @@ func _week(st: Dictionary) -> void:
 
 func _heatmap(st: Dictionary) -> void:
 	var c: VBoxContainer = main._card("Last 6 months", "Each square is a day; brighter means more tasks done. Hold the mouse over a square for the number.")
-	var h := Charts.Heatmap.new()
+	var h := Charts.DayHeatmap.new()
 	h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	c.add_child(h)
 	h.setup(str(st.get("start", "")), st.get("done", []), KTheme.GOLD)

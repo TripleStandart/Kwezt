@@ -271,9 +271,10 @@ pub fn bounty(list: &[Task], events: &[Event], today: NaiveDate) -> Option<Strin
     pool.iter().filter(|f| f.urgency == best).min_by_key(|f| fnv(&format!("{key}:{}", f.task_id))).map(|f| f.task_id.clone())
 }
 
-/// TaskDone events in the combo window before `now_ms`.
+/// TaskDone events in the combo window before `now_ms`. Extra reps of a habit done several
+/// times a day (ids with "#") don't count, so water glasses don't pump up the combo.
 pub fn combo_count(events: &[Event], now_ms: i64) -> i64 {
-    events.iter().filter(|e| matches!(e.kind, EventKind::TaskDone { favor, .. } if favor > 0) && e.at_ms > now_ms - COMBO_WINDOW_MS && e.at_ms <= now_ms).count() as i64
+    events.iter().filter(|e| matches!(e.kind, EventKind::TaskDone { favor, .. } if favor > 0) && !e.id.contains('#') && e.at_ms > now_ms - COMBO_WINDOW_MS && e.at_ms <= now_ms).count() as i64
 }
 
 /// Buffs a finish of `task` right now would get. `bounty_id` from [`bounty`].
@@ -325,10 +326,14 @@ pub fn buffs_for(task: &Task, bounty_id: Option<&str>, events: &[Event], now_ms:
 pub fn finish(task: &Task, list: &[Task], events: &[Event], device: &str, now_ms: i64, today: NaiveDate, tables: &Tables, rng: &mut Rng) -> Result<(Vec<Event>, Value), String> {
     let late = task.missed.keys().any(|k| !task.done.contains_key(k));
     let streak_bonus = if late { 1.0 } else { items::streak_bonus(task, today) };
-    let streak = if task.habit { task.streak(today).0 + 1 } else { 0 };
     let bounty_id = bounty(list, events, today);
     let buffs = buffs_for(task, bounty_id.as_deref(), events, now_ms, today);
     let mut out = items::finish(task, device, now_ms, today, tables)?;
+    // Habits done several times a day: which rep this is, and whether it completes the day.
+    let key = out[0].id.rsplit(':').next().unwrap_or("").split('#').next().unwrap_or("").to_string();
+    let rep = task.reps_of(&key) + 1;
+    let completes_day = rep >= task.needed();
+    let streak = if task.habit { task.streak(today).0 + u32::from(completes_day) } else { 0 };
     let mut favor = 0;
     let mut base = 0;
     let mut cleared = 0;
@@ -348,7 +353,8 @@ pub fn finish(task: &Task, list: &[Task], events: &[Event], device: &str, now_ms
         }
     }
     let mut chest = Value::Null;
-    if favor > 0 {
+    // One chest per finished occurrence: only the rep that completes the day drops it.
+    if favor > 0 && completes_day {
         let w = base as f64 / 10.0;
         let tier = roll_tier(w, rng);
         let ev = chest_event(format!("chest:{done_id}"), device, now_ms, tier, done_id.clone(), favor, rng);
@@ -376,6 +382,8 @@ pub fn finish(task: &Task, list: &[Task], events: &[Event], device: &str, now_ms
         "streak": streak,
         "bonus_pct": ((streak_bonus - 1.0) * 100.0).round() as i64,
         "chest": chest,
+        "rep": rep,
+        "per_day": task.needed(),
         "level_chests": level_chests,
         "level_before": lv_before,
         "level": lv_after,
