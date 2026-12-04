@@ -32,13 +32,27 @@ and then starts the game normally; it never touches the game, so it is safe for 
   while the game runs (written to the ledger every 5 min and at exit), with a warning 5 min before
   the end and a reminder when it runs out. Games are never closed by force; overtime is paid from
   the next voucher.
-- Firm override: wait 60 s, type a reason, +20 Debt (provisional), logged as `debt_added`.
+- No override (the person's rule, 2026-12-03): a locked game stays locked until Debt is paid or quests are done.
 - Dialogs use zenity (installed on Linux Mint), since Steam starts games without a terminal;
   a terminal prompt otherwise. Only the regular Steam can run it; Flatpak Steam cannot see
   programs in your home folder.
 
-Settings in `games.json`: `{ "gate": { "mode": "playtime", "debt_limit": 100, "override_wait_secs": 60,
-"override_debt": 20, "playtime_favor_per_hour": 60, "warn_before_secs": 300 } }`. Tested by `gate_test.sh`.
+Settings in `games.json`: `{ "gate": { "mode": "playtime", "debt_limit": 100,
+"playtime_favor_per_hour": 60, "warn_before_secs": 300 }, "hud": false }`. Tested by `gate_test.sh`.
+
+## Block list and background helper (`kwezt-games block`, `start`, `hud`)
+
+`kwezt-games start` runs `watch --overlay` in the background (pid in `overlay.pid`; `autostart on`
+adds it to the log-in, Linux autostart entry or Windows Run key). Besides banners it runs the block
+list guard: every 2 s it lists running programs (Linux /proc; Windows tasklist names) and, while
+`gate::decide` blocks, closes listed programs that *started* since the last look. Programs already
+running when the lock begins are only reminded about every 5 min (no lost progress). The first look
+after start only learns what runs. `block scan` suggests Steam (`steam`), each Steam game (command
+line contains `steamapps/common/<dir>/`) and `.desktop` apps with `Categories=Game` (program name, or
+the Flatpak app id); nothing is added without the person (their rule). List in `blocklist.json`.
+Tested by `guard_test.sh`. `hud on` sets `"hud": true`: the helper writes `hud.json` (Favor, Debt,
+lock, top 3 tasks from `items::focus`) when it changes and keeps a `-- --hud <file>` overlay
+window in the top-right corner (always on top, click-through; it quits when the helper stops).
 
 ## Achievements (test mode only)
 
