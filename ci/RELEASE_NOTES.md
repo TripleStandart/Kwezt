@@ -2,9 +2,9 @@ Kwezt turns your tasks and habits into rewards. Install the APK on Android, or d
 Linux or Windows build and run it. Test steps for each release are in the project's tests folder.
 
 **New in 0.20.2:** a tidier app on every platform.
-- The top bar, the More tab and the Habits tab are now Godot scenes too, so a Godot developer can
-  rearrange them in the editor (habits use a new reusable habit row).
-- Habits show a tick icon when done.
+- Every tab and the top bar are now Godot scenes, so a Godot developer can rearrange them in the
+  editor (new reusable pieces: habit row, stat, badge tile, chest button).
+- Habits show a tick icon when done; Shop edit and add buttons use icons.
 - On a computer the app stays a readable column in a wide or maximised window, can't be squeezed
   too small, and the Windows build has the Kwezt chest icon.
 

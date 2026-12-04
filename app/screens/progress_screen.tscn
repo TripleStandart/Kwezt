@@ -1,0 +1,137 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://screens/progress_screen.gd" id="1"]
+[ext_resource type="PackedScene" path="res://ui/components/card.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://ui/components/stat.tscn" id="3"]
+
+[node name="ProgressScreen" type="VBoxContainer"]
+size_flags_horizontal = 3
+mouse_filter = 1
+theme_override_constants/separation = 12
+script = ExtResource("1")
+
+[node name="LevelCard" instance=ExtResource("2") parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+title_text = "Level 1"
+hint_text = "Every Favor point you ever earned is XP. Each new level drops a chest; levels 5, 10, 15... drop better ones and unlock cosmetics."
+
+[node name="Row" type="HBoxContainer" parent="LevelCard/Column"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="BadgeSlot" type="MarginContainer" parent="LevelCard/Column/Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(110, 110)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Info" type="VBoxContainer" parent="LevelCard/Column/Row"]
+layout_mode = 2
+size_flags_horizontal = 3
+alignment = 1
+
+[node name="Title" type="Label" parent="LevelCard/Column/Row/Info"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"TitleLabel"
+text = "Title"
+autowrap_mode = 3
+
+[node name="XP" type="Label" parent="LevelCard/Column/Row/Info"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "0 XP"
+
+[node name="XPBar" type="ProgressBar" parent="LevelCard/Column/Row/Info"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 14)
+layout_mode = 2
+show_percentage = false
+
+[node name="ToNext" type="Label" parent="LevelCard/Column/Row/Info"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"HintLabel"
+text = "100 XP to level 2"
+autowrap_mode = 3
+
+[node name="WeekCard" instance=ExtResource("2") parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+title_text = "This week"
+hint_text = "Your week so far. The grade compares tasks done with tasks missed. A clean week (5+ done, nothing missed) drops an epic chest on Monday."
+
+[node name="WeekRow" type="HBoxContainer" parent="WeekCard/Column"]
+layout_mode = 2
+
+[node name="Grade" instance=ExtResource("3") parent="WeekCard/Column/WeekRow"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Done" instance=ExtResource("3") parent="WeekCard/Column/WeekRow"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Missed" instance=ExtResource("3") parent="WeekCard/Column/WeekRow"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Favor" instance=ExtResource("3") parent="WeekCard/Column/WeekRow"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="RecordRow" type="HBoxContainer" parent="WeekCard/Column"]
+layout_mode = 2
+
+[node name="Streak" instance=ExtResource("3") parent="WeekCard/Column/RecordRow"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="BestRun" instance=ExtResource("3") parent="WeekCard/Column/RecordRow"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="BestDay" instance=ExtResource("3") parent="WeekCard/Column/RecordRow"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="AllTime" instance=ExtResource("3") parent="WeekCard/Column/RecordRow"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Focused" instance=ExtResource("3") parent="WeekCard/Column/RecordRow"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="HeatmapCard" instance=ExtResource("2") parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+title_text = "Last 6 months"
+hint_text = "Each square is a day; brighter means more tasks done. Hold the mouse over a square for the number."
+
+[node name="BarsCard" instance=ExtResource("2") parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+title_text = "Favor per week"
+hint_text = "Gold: Favor earned (tasks, habits and chests). Red: Debt from misses. The last bar is this week."
+
+[node name="BadgesCard" instance=ExtResource("2") parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+title_text = "Trophy case"
+hint_text = "Badges come in bronze, silver and gold. They are yours forever and are never taken."
+
+[node name="Badges" type="GridContainer" parent="BadgesCard/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 12
+columns = 3
+
+[editable path="LevelCard"]
+[editable path="WeekCard"]
+[editable path="HeatmapCard"]
+[editable path="BarsCard"]
+[editable path="BadgesCard"]

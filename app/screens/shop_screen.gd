@@ -1,12 +1,14 @@
-extends Node
+extends VBoxContainer
 ## The Shop tab: chests to open, Boon cards to play, rewards you bought (to enjoy or claim),
 ## the Collector's holds, your own shop (real-life rewards, game time, in-game claims) and
-## cosmetics bought with Shards. Built into the main screen's content column; all rules live in
-## the Rust core (KweztCore.rewards).
+## cosmetics bought with Shards. Layout in shop_screen.tscn: each section is drawn by code into
+## its *Slot box, so moving a slot in the editor reorders the tab. Chest tiles are
+## res://ui/components/chest_button.tscn. All rules live in the Rust core (KweztCore.rewards).
 
 const KTheme := preload("res://ui/kwezt_theme.gd")
 const Charts := preload("res://ui/charts.gd")
 const Icons := preload("res://ui/icons/icons.gd")
+const CHEST_BUTTON := preload("res://ui/components/chest_button.tscn")
 const KIND_NAMES := {"real": "Real-life reward", "playtime": "Game time", "game": "In-game claim"}
 
 var main: Node
@@ -17,7 +19,6 @@ var editing := {}     # the shop item being edited ({} = none, {"id": ""} = new)
 
 func setup(m: Node) -> void:
 	main = m
-	main.content.add_child(self)
 	editing = main.shop_editing
 	summary = main.rewards_call("summary")
 	shop = main.rewards_call("shop")
@@ -25,14 +26,16 @@ func setup(m: Node) -> void:
 
 
 func _build() -> void:
-	_treasury()
-	_chests()
-	_cards()
-	_inventory()
-	_shop_list()
+	main.in_slot(%TreasurySlot, _treasury)
+	main.in_slot(%ChestsSlot, _chests)
+	main.in_slot(%CardsSlot, _cards)
+	main.in_slot(%InventorySlot, _inventory)
+	main.in_slot(%ShopSlot, _shop_list)
 	if not editing.is_empty():
-		_editor()
-	_cosmetics()
+		main.in_slot(%EditorSlot, _editor)
+	main.in_slot(%CosmeticsSlot, _cosmetics)
+	for slot in get_children():
+		(slot as Control).visible = slot.get_child_count() > 0   # no gap for empty sections
 
 
 func _rebuild() -> void:
@@ -110,23 +113,10 @@ func _chests() -> void:
 	flow.add_theme_constant_override("v_separation", 10)
 	c.add_child(flow)
 	for ch in chests.slice(0, 24):
-		var b := Button.new()
-		b.custom_minimum_size = Vector2(110, 120)
-		b.tooltip_text = "%s chest%s" % [str(ch.get("tier")).capitalize(), (": " + str(ch.get("source"))) if str(ch.get("source", "")) != "" else ""]
-		var v := VBoxContainer.new()
-		v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(v)
-		var icon := Celebration.ChestIcon.new()
-		icon.tier = str(ch.get("tier", "common"))
-		icon.custom_minimum_size = Vector2(0, 70)
-		v.add_child(icon)
-		var l: Label = main._label(str(ch.get("tier")).capitalize(), Celebration.TIER_COLORS.get(icon.tier, KTheme.TEXT), 15)
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		v.add_child(l)
-		b.pressed.connect(_open.bind(str(ch["id"])))
+		var b: Button = CHEST_BUTTON.instantiate()
 		flow.add_child(b)
+		b.show_chest(str(ch.get("tier", "common")), str(ch.get("source", "")))
+		b.pressed.connect(_open.bind(str(ch["id"])))
 	if chests.size() > 1:
 		var all: Button = main._button("Open all %d" % chests.size(), "Open every waiting chest at once.", _open.bind(""))
 		all.icon = Icons.CHEST
@@ -257,9 +247,14 @@ func _shop_list() -> void:
 				r.add_child(main._button("Coupon", "Use your Coupon card: free.", _buy.bind(str(it["id"]), coupon)))
 			if not str(it["id"]).begins_with("boon:"):  # game boons come from boon packs, not the shop list
 				var ed: Button = main._button("✎", "Change or delete this reward.", func(): editing = it.duplicate(); _rebuild_keep_edit())
+				ed.text = ""
+				ed.icon = Icons.EDIT
+				ed.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				ed.custom_minimum_size = Vector2(48, 48)
 				r.add_child(ed)
-	c.add_child(main._button("+ Add a reward", "Add your own reward with a price.", func(): editing = {"id": "", "kind": "real", "cost": 100, "name": "", "note": "", "minutes": 30}; _rebuild_keep_edit()))
+	var add: Button = main._button("Add a reward", "Add your own reward with a price.", func(): editing = {"id": "", "kind": "real", "cost": 100, "name": "", "note": "", "minutes": 30}; _rebuild_keep_edit())
+	add.icon = Icons.ADD
+	c.add_child(add)
 
 
 func _rebuild_keep_edit() -> void:

@@ -27,6 +27,7 @@ func setup(h: Control) -> void:
 	else:
 		_fill(habits, today)
 	host.in_slot(%BadHabitsSlot, func(): preload("res://screens/bad_habits.gd").new().setup(host))
+	%HeatmapSlot.visible = %HeatmapSlot.get_child_count() > 0
 
 
 func _fill(habits: Array, today: String) -> void:

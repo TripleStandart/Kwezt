@@ -25,6 +25,8 @@ const TaskEditor := preload("res://ui/task_editor.gd")
 const SHELL_SCENE := preload("res://ui/shell.tscn")
 const MORE_SCENE := preload("res://screens/more_screen.tscn")
 const HABITS_SCENE := preload("res://screens/habits_screen.tscn")
+const SHOP_SCENE := preload("res://screens/shop_screen.tscn")
+const PROGRESS_SCENE := preload("res://screens/progress_screen.tscn")
 const CARD_SCENE := preload("res://ui/components/card.tscn")
 const TASK_ROW_SCENE := preload("res://ui/components/task_row.tscn")
 const EVENT_ROW_SCENE := preload("res://ui/components/event_row.tscn")
@@ -386,8 +388,14 @@ func _refresh() -> void:
 			2: _build_tasks()
 			3: _build_habits()
 			4: _build_focus()
-			5: preload("res://screens/shop_screen.gd").new().setup(self)
-			6: preload("res://screens/progress_screen.gd").new().setup(self)
+			5:
+				var shop: Control = SHOP_SCENE.instantiate()
+				content.add_child(shop)
+				shop.setup(self)
+			6:
+				var progress: Control = PROGRESS_SCENE.instantiate()
+				content.add_child(progress)
+				progress.setup(self)
 			7: _build_stats()
 	# Touch scrolling: ScrollContainer only sees a finger drag if nothing above it stops the
 	# event. Panels and rich text stop events by default, so let them pass through.
