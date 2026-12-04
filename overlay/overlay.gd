@@ -30,9 +30,13 @@ var _chime: AudioStreamPlayer
 
 func _ready() -> void:
 	_load_settings()
+	var args := OS.get_cmdline_user_args()
+	var h := args.find("--hud")
+	if h >= 0 and h + 1 < args.size():
+		_start_hud(args[h + 1])
+		return
 	_place_window()
 	_build()
-	var args := OS.get_cmdline_user_args()
 	var i := args.find("--show")
 	if i >= 0 and i + 1 < args.size():
 		if not state.apply_show(args[i + 1]):
@@ -218,3 +222,132 @@ func _make_chime() -> AudioStreamWAV:
 	s.stereo = false
 	s.data = data
 	return s
+
+
+# ---------------------------------------------------------------------------------------------
+# HUD mode (`-- --hud <hud.json>`): a small always-on-top panel in the top-right corner with
+# Favor, Debt (and how close the game lock is), the lock itself and the most urgent tasks.
+# kwezt-games writes hud.json when something changes; the panel reads it once a second (only
+# when its time stamp moved) and closes when the background helper stops.
+
+const HUD_WIDTH := 300
+var _hud_path := ""
+var _hud_stamp := 0
+var _hud_box: VBoxContainer
+var _hud_panel: PanelContainer
+var _helper_pid := -1
+
+
+func _start_hud(path: String) -> void:
+	_hud_path = path
+	var pid_file := path.get_base_dir().path_join("overlay.pid")
+	if FileAccess.file_exists(pid_file):
+		_helper_pid = FileAccess.get_file_as_string(pid_file).strip_edges().to_int()
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_panel = PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.075, 0.067, 0.11, 0.82)
+	sb.set_corner_radius_all(12)
+	sb.set_content_margin_all(12)
+	sb.border_width_left = 3
+	sb.border_color = Color(0.95, 0.72, 0.29)
+	_hud_panel.add_theme_stylebox_override("panel", sb)
+	_hud_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_panel.custom_minimum_size.x = HUD_WIDTH
+	add_child(_hud_panel)
+	_hud_box = VBoxContainer.new()
+	_hud_box.add_theme_constant_override("separation", 4)
+	_hud_panel.add_child(_hud_box)
+	var t := Timer.new()
+	t.wait_time = 1.0
+	t.autostart = true
+	t.timeout.connect(_hud_tick)
+	add_child(t)
+	_hud_tick()
+	var shot := OS.get_environment("KWEZT_OVERLAY_SHOT")
+	if shot != "":
+		get_tree().create_timer(1.5).timeout.connect(func(): get_viewport().get_texture().get_image().save_png(shot))
+
+
+func _hud_tick() -> void:
+	if _helper_pid > 0 and not OS.is_process_running(_helper_pid):
+		get_tree().quit()
+		return
+	var stamp := FileAccess.get_modified_time(_hud_path) if FileAccess.file_exists(_hud_path) else 0
+	if stamp == _hud_stamp:
+		return
+	_hud_stamp = stamp
+	var json := JSON.new()
+	if json.parse(FileAccess.get_file_as_string(_hud_path)) != OK or typeof(json.data) != TYPE_DICTIONARY:
+		return
+	_render_hud(json.data)
+
+
+func _render_hud(d: Dictionary) -> void:
+	for c in _hud_box.get_children():
+		c.queue_free()
+	var favor := int(d.get("favor", 0))
+	var debt := int(d.get("debt", 0))
+	var limit := maxi(1, int(d.get("debt_limit", 100)))
+	var top := HBoxContainer.new()
+	_hud_box.add_child(top)
+	var fl := _hud_label(top, "%d Favor" % favor, 22, OverlayState.color_for("done"))
+	fl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hud_label(top, "%d Debt" % debt, 18, OverlayState.color_for("bane") if debt > 0 else Color(1, 1, 1, 0.5))
+	# How close the game lock is: a thin bar that turns red near the limit.
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(HUD_WIDTH - 24, 6)
+	bar.max_value = limit
+	bar.value = mini(debt, limit)
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(1, 1, 1, 0.12)
+	bg.set_corner_radius_all(3)
+	var fg := StyleBoxFlat.new()
+	var ratio := float(debt) / limit
+	fg.bg_color = Color(0.55, 0.8, 0.55) if ratio < 0.5 else (Color(0.95, 0.72, 0.29) if ratio < 0.8 else Color(0.93, 0.38, 0.38))
+	fg.set_corner_radius_all(3)
+	bar.add_theme_stylebox_override("background", bg)
+	bar.add_theme_stylebox_override("fill", fg)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_box.add_child(bar)
+	var locked = d.get("locked")
+	if locked != null:
+		_hud_label(_hud_box, "GAMES LOCKED  ·  lock at %d Debt" % limit, 14, OverlayState.color_for("bane"))
+	elif bool(d.get("playtime_mode", false)):
+		_hud_label(_hud_box, OverlayState.format_secs(int(d.get("playtime_secs", 0))) + " playtime left", 14, Color(1, 1, 1, 0.75))
+	else:
+		_hud_label(_hud_box, "Games unlocked  ·  lock at %d Debt" % limit, 13, Color(1, 1, 1, 0.55))
+	var tasks: Array = d.get("tasks", [])
+	if not tasks.is_empty():
+		_hud_label(_hud_box, "NEXT UP", 12, Color(1, 1, 1, 0.5))
+	for t in tasks:
+		var urg := str(t.get("urgency", ""))
+		var col := OverlayState.color_for("bane") if urg == "overdue" else (OverlayState.color_for("done") if urg == "today" else Color(1, 1, 1, 0.85))
+		var line := "•  " + str(t.get("title", ""))
+		if t.get("time") != null:
+			line += "  " + str(t["time"])
+		if urg == "overdue":
+			line += "  (overdue)"
+		var l := _hud_label(_hud_box, line, 15, col)
+		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		l.custom_minimum_size.x = HUD_WIDTH - 24
+	await get_tree().process_frame
+	_hud_panel.reset_size()
+	var w := get_window()
+	var rect := DisplayServer.screen_get_usable_rect(DisplayServer.get_primary_screen())
+	var size := Vector2i(_hud_panel.size) + Vector2i(2, 2)
+	w.size = size
+	w.position = rect.position + Vector2i(rect.size.x - size.x - 16, 16)
+	DisplayServer.window_set_mouse_passthrough(PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(0, 1)]))
+
+
+func _hud_label(parent: Node, text: String, size: int, color: Color) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(l)
+	return l
