@@ -15,6 +15,8 @@ Contents:
 8. [The games that ship today](#8-the-games-that-ship-today)
 9. [Troubleshooting](#9-troubleshooting)
 10. [Other pack kinds (retro, log watchers)](#10-other-pack-kinds)
+11. [Mod bridges: games with a mod loader](#11-mod-bridges-games-with-a-mod-loader)
+12. [Every game picked so far, by effort](#12-every-game-picked-so-far-by-effort)
 
 ## 1. The big picture
 
@@ -46,7 +48,7 @@ Contents:
 | --- | --- | --- | --- |
 | a developer console (a key opens a text line) | console pack | one JSON file | Skyrim, Gothic, Valheim |
 | classic cheat codes typed while playing | cheat-code pack (console pack with no key) | one JSON file | GTA III, Doom |
-| neither, but a standard mod loader | mod bridge (planned) | a small mod per game | Stardew (SMAPI), Inscryption (BepInEx) |
+| neither, but a standard mod loader | mod bridge | a small mod per game + one JSON file | Luanti, Balatro (later Stardew, Inscryption) |
 | a log file that says what happens | log watcher | one JSON file | Minecraft |
 | a retro console version | RetroArch boon (memory search wizard) | `kwezt-games find` | any NES/SNES/GB/... game |
 
@@ -139,8 +141,8 @@ Starter packs ship inside the program, so `kwezt-games console add <name>` can i
 
 1. Put the JSON file in `core/packs/console/<name>.json` (`<name>` is short, lower case, e.g.
    `dishonored`).
-2. In `core/src/consolepack.rs`, add one line to `BUILT_IN` and raise the two `18`s (the length of
-   `BUILT_IN` and `STARTERS`) by one:
+2. In `core/src/consolepack.rs`, add one line to `BUILT_IN` and raise the count in the three places
+   that hold it (`BUILT_IN`, `STARTERS` and the `names` array; the compiler points at any you miss):
    ```rust
    ("dishonored", include_str!("../packs/console/dishonored.json")),
    ```
@@ -208,6 +210,8 @@ and may need a fix; please report what happens.
 | `gtavc` | GTA: Vice City (classic) | cheat codes | nothing | not yet |
 | `gtasa` | GTA: San Andreas (classic) | cheat codes | nothing | not yet |
 | `doom` | Doom, Doom II, Final Doom (GZDoom and other source ports) | cheat codes | not on Nightmare | not yet |
+| `witcher3` | The Witcher 3 | console (`~`) | Debug Console Enabler mod or one ini line | not yet |
+| `cyberpunk` | Cyberpunk 2077 | console (Cyber Engine Tweaks) | install CET, bind its key to the key left of 1 | not yet |
 
 Install them with `kwezt-games console add <name>`, or all at once with `kwezt-games console add all`.
 
@@ -233,5 +237,60 @@ unofficial patching), Kenshi and Mount & Blade: Warband (cheats are hotkeys in m
   value (lives, coins) by watching it change, then saves a boon. See `games/README.md`.
 * **Log watchers** (`logs/` folder, `kwezt-games logs`): read a game's log file and turn lines into
   banners or bounties. See `games/README.md`.
-* **Mod bridges** (planned): for games with a mod loader (SMAPI, BepInEx, tModLoader, Taskbound
-  mods), a small mod reads the same `game_boons` shop list and claims boons itself.
+* **Mod bridges**: see the next section.
+
+## 11. Mod bridges: games with a mod loader
+
+Some games have no console but a mod loader. There a small **Kwezt mod inside the game** gives the
+boons. Kwezt and the mod talk through two plain files in a folder the mod may use (a Luanti world,
+Balatro's save folder):
+
+```
+ Kwezt writes  kwezt_boons.json   {"version":1,"game":"Luanti","boons":[{"ticket":"buy1","boon":"diamonds","name":"5 diamonds"}]}
+ mod appends   kwezt_claims.txt   buy1
+```
+
+1. A boon bought in the Shop gets a **ticket** (the purchase's id). While `kwezt-games start` runs,
+   every 3 seconds Kwezt writes all unclaimed tickets of that game into `kwezt_boons.json`.
+2. The mod reads the file, gives each ticket it has not given yet (what `diamonds` means is up to
+   the mod), remembers the ticket so it never gives it twice, and appends it to
+   `kwezt_claims.txt`.
+3. Kwezt reads the claims, marks those boons claimed (`item_redeemed`) and rewrites the boons file
+   without them.
+
+Kwezt's side is the same for every game (`core/src/bridge.rs`, `core/src/bin/games/bridge.rs`,
+`ShopBoons::apply_bridge`). A bridge pack lists the game, the folder and the boons with prices
+(`core/packs/bridge/<name>.json`). The mods live in `games/mods/<name>/`, each with a README
+(install and test steps). `games/bridge_test.sh` runs the whole loop, with the Lua mods running
+against a small fake of each game's API.
+
+Commands: `kwezt-games bridge add <name> [folder]`, `bridge list`, `bridge check`, `bridge folder`.
+
+**Write a bridge mod for another game** (in whatever language its mod loader uses):
+
+1. Find a folder the mod may read and write (the save folder or world folder).
+2. Every few seconds while playing: read `kwezt_boons.json`; for each entry whose `ticket` you have
+   not given yet, give the boon named by `boon`. If it cannot be given now (wrong screen, full
+   inventory), skip it; it stays in the file and you try again later.
+3. After giving: store the ticket (mod storage or a small file) and append `ticket + "\n"` to
+   `kwezt_claims.txt`. If a ticket you already gave is still in the file, append it again (Kwezt
+   may have missed the claim).
+4. Single player only: do nothing on servers.
+5. Add `core/packs/bridge/<name>.json` with the same boon ids, names and costs, add it to
+   `BUILT_IN` and `STARTERS` in `core/src/bridge.rs`, and put the mod in `games/mods/<name>/` with a
+   README. Add a fake-API stub test like `games/mods/luanti/test_stub.lua` when the mod is Lua.
+
+## 12. Every game picked so far, by effort
+
+From the survey of 2026-12-04. Lowest effort first.
+
+| Effort | Game | Route | State |
+| --- | --- | --- | --- |
+| 1, pack only | 18 games in section 8 | console or cheat-code pack | shipped in 0.20.1 |
+| 1, pack + switch | The Witcher 3, Cyberpunk 2077 | console pack (console mod / CET) | shipped in 0.21.1 |
+| 2, Lua mod | Luanti, Balatro | mod bridge | shipped in 0.21.1 |
+| 2, Lua mod | Hades / Hades II | mod bridge (Lua mod loader) | next |
+| 3, Lua bridge for an existing mod | Taskbound Luanti mod | the Taskbound mod can read the same files | next, needs the Taskbound code |
+| 3, C# / Java mod | Stardew Valley (SMAPI), Terraria (tModLoader), Inscryption, Valheim, Hollow Knight (BepInEx), Vintage Story, Slay the Spire, Minecraft (Taskbound) | mod bridge | later: needs the game's files to build, so each is tested on your computer |
+| 4, unclear | Darkest Dungeon, Baldur's Gate 3 (Script Extender), Kingdom Come II, S.T.A.L.K.E.R. 2, Hogwarts Legacy, Gothic Remake, Hytale | needs checking (console unlockers or mod APIs vary) | later |
+| never | 7 Days to Die (EasyAntiCheat), No Man's Sky (online), Palworld (anti-cheat), Dying Light, Dishonored, Kingdom Come 1, Kenshi, Warband | | rule or no way in |

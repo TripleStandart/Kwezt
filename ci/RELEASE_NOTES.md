@@ -1,12 +1,22 @@
 Kwezt turns your tasks and habits into rewards. Install the APK on Android, or download the
 Linux or Windows build and run it. Test steps for each release are in the project's tests folder.
 
-**New in 0.20.2:** a tidier app on every platform.
+**New in 0.21.2:** a tidier app on every platform.
 - Every tab and the top bar are now Godot scenes, so a Godot developer can rearrange them in the
   editor (new reusable pieces: habit row, stat, badge tile, chest button).
 - Habits show a tick icon when done; Shop edit and add buttons use icons.
 - On a computer the app stays a readable column in a wide or maximised window, can't be squeezed
   too small, and the Windows build has the Kwezt chest icon.
+
+**New in 0.21.1:** boons for games with mods.
+- **Luanti and Balatro** get boons through a small Kwezt mod inside the game (Luanti: diamonds,
+  iron, bread, torches, full health; Balatro: $10, +1 hand, +1 discard, a Joker, a Tarot card).
+  Install steps are in `games/mods/luanti/README.md` and `games/mods/balatro/README.md`, then run
+  `kwezt-games bridge add luanti <world folder>` or `kwezt-games bridge add balatro`.
+- **The Witcher 3** (crowns, experience, health) and **Cyberpunk 2077** (eddies, MaxDoc, ammo)
+  as console packs, after a one-time console switch.
+- One "bridge" for all mods: any game mod can now claim shop boons by reading one file and writing
+  one line. `games/PACKS.md` explains how, and ranks every game you picked by effort.
 
 **New in 0.20.1:** 13 more games get boons, picked from your survey.
 - **Console packs:** Gothic, Gothic II, Gothic 3, Morrowind (also OpenMW), Fallout 3, Oblivion

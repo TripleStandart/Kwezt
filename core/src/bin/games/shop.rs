@@ -48,6 +48,7 @@ impl ShopBoons {
         self.last_publish = Instant::now();
         let mut list = boons::shop_entries(&ctx.packs());
         list.extend(kwezt_core::consolepack::shop_entries(&super::games_console::packs(ctx)));
+        list.extend(kwezt_core::bridge::shop_entries(&super::games_bridge::packs(ctx)));
         let entries = Value::Array(list);
         let empty = entries.as_array().is_some_and(|a| a.is_empty());
         if self.published.as_ref() == Some(&entries) || (self.published.is_none() && empty) {
@@ -157,6 +158,43 @@ impl ShopBoons {
             }
         }
         self.pending = keep;
+        said
+    }
+
+    /// Hands waiting boons to game mods through bridge files and claims what the mods gave
+    /// (see kwezt_core::bridge). Returns what to tell the player.
+    pub fn apply_bridge(&mut self, ctx: &Ctx) -> Vec<(String, &'static str)> {
+        use kwezt_core::bridge;
+        let mut said = Vec::new();
+        let packs = super::games_bridge::packs(ctx);
+        for pack in &packs {
+            let mine: Vec<(String, &bridge::Boon)> = self
+                .pending
+                .iter()
+                .filter_map(|(bought, item)| bridge::by_shop_id(std::slice::from_ref(pack), item).map(|(_, b)| (bought.clone(), b)))
+                .collect();
+            let claims = bridge::take_claims(pack);
+            let mut given = Vec::new();
+            for (bought, boon) in &mine {
+                if claims.contains(bought) {
+                    let ev = Event::with_id(format!("redeem:{bought}"), &ctx.cfg.device_id, kwezt_core::ledger::now_ms(), EventKind::ItemRedeemed { bought: bought.clone() });
+                    let _ = ctx.ledger.append(&ev);
+                    said.push((format!("Boon from your shop: {} in {}", boon.name, pack.game), "bonus"));
+                    given.push(bought.clone());
+                }
+            }
+            self.pending.retain(|(b, _)| !given.contains(b));
+            let tickets: Vec<bridge::Ticket> = mine
+                .iter()
+                .filter(|(b, _)| !given.contains(b))
+                .map(|(b, boon)| bridge::Ticket { ticket: b.clone(), boon: boon.id.clone(), name: boon.name.clone() })
+                .collect();
+            if let Err(e) = bridge::write_boons(pack, &tickets) {
+                if self.told.insert(format!("bridge:{}", pack.game)) {
+                    said.push((format!("{}: cannot hand boons to the mod: {e}", pack.game), "info"));
+                }
+            }
+        }
         said
     }
 
