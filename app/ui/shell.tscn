@@ -1,0 +1,244 @@
+[gd_scene load_steps=12 format=3]
+
+[ext_resource type="Script" path="res://ui/shell.gd" id="1"]
+[ext_resource type="Texture2D" path="res://ui/icons/sun.svg" id="2"]
+[ext_resource type="Texture2D" path="res://ui/icons/calendar-days.svg" id="3"]
+[ext_resource type="Texture2D" path="res://ui/icons/list-checks.svg" id="4"]
+[ext_resource type="Texture2D" path="res://ui/icons/flame.svg" id="5"]
+[ext_resource type="Texture2D" path="res://ui/icons/timer.svg" id="6"]
+[ext_resource type="Texture2D" path="res://ui/icons/shopping-bag.svg" id="7"]
+[ext_resource type="Texture2D" path="res://ui/icons/trophy.svg" id="8"]
+[ext_resource type="Texture2D" path="res://ui/icons/settings.svg" id="9"]
+[ext_resource type="Texture2D" path="res://ui/icons/plus.svg" id="10"]
+[ext_resource type="Texture2D" path="res://ui/icons/circle-help.svg" id="11"]
+
+[node name="Shell" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("1")
+
+[node name="Background" type="ColorRect" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.08, 0.08, 0.1, 1)
+
+[node name="Outer" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 8
+
+[node name="Top" type="MarginContainer" parent="Outer"]
+layout_mode = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 16
+
+[node name="TopColumn" type="VBoxContainer" parent="Outer/Top"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Head" type="HBoxContainer" parent="Outer/Top/TopColumn"]
+layout_mode = 2
+
+[node name="AppName" type="Label" parent="Outer/Top/TopColumn/Head"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"TitleLabel"
+theme_override_font_sizes/font_size = 34
+text = "Kwezt"
+
+[node name="Balance" type="Label" parent="Outer/Top/TopColumn/Head"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+tooltip_text = "Favor you can spend, Debt you owe. Finish tasks to earn Favor."
+mouse_filter = 1
+theme_override_font_sizes/font_size = 18
+text = "Lv 1   0 Favor"
+
+[node name="Help" type="Button" parent="Outer/Top/TopColumn/Head"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(48, 48)
+layout_mode = 2
+tooltip_text = "Guide: how dates, times, repeats, reminders, habits and Favor work."
+icon = ExtResource("11")
+icon_alignment = 1
+
+[node name="AddRow" type="HBoxContainer" parent="Outer/Top/TopColumn"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="AddField" type="LineEdit" parent="Outer/Top/TopColumn/AddRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "@fri or @24.12 day · @14:00 time · *weekly repeat · ^1h reminder · #hard difficulty · !1 urgent · ~30m length. Tap ? for the guide."
+placeholder_text = "Add a task: Dentist @fri @14:00 ^1h #medium"
+
+[node name="AddButton" type="Button" parent="Outer/Top/TopColumn/AddRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+tooltip_text = "Add the task (or press Enter)."
+text = "Add"
+icon = ExtResource("10")
+
+[node name="MoreOptions" type="Button" parent="Outer/Top/TopColumn/AddRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(52, 48)
+layout_mode = 2
+tooltip_text = "More options: pick day, time, repeat, reminder, difficulty and importance with buttons."
+text = "⋯"
+
+[node name="AddHint" type="Label" parent="Outer/Top/TopColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"HintLabel"
+text = "Markers: @ day or time · * repeat · ^ reminder · # difficulty · ! importance. Tap ⋯ for buttons, ? for help."
+autowrap_mode = 3
+
+[node name="Chips" type="HFlowContainer" parent="Outer/Top/TopColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
+
+[node name="Suggestions" type="HFlowContainer" parent="Outer/Top/TopColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
+
+[node name="TabBar" type="GridContainer" parent="Outer/Top/TopColumn"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4
+columns = 4
+
+[node name="Today" type="Button" parent="Outer/Top/TopColumn/TabBar"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Overdue tasks and today's tasks. Tap the circle to finish one."
+theme_override_constants/icon_max_width = 18
+theme_override_font_sizes/font_size = 16
+toggle_mode = true
+text = "Today"
+icon = ExtResource("2")
+
+[node name="Calendar" type="Button" parent="Outer/Top/TopColumn/TabBar"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Your week day by day, or the month at a glance."
+theme_override_constants/icon_max_width = 18
+theme_override_font_sizes/font_size = 16
+toggle_mode = true
+text = "Calendar"
+icon = ExtResource("3")
+
+[node name="Tasks" type="Button" parent="Outer/Top/TopColumn/TabBar"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Every open task, with or without a date."
+theme_override_constants/icon_max_width = 18
+theme_override_font_sizes/font_size = 16
+toggle_mode = true
+text = "Tasks"
+icon = ExtResource("4")
+
+[node name="Habits" type="Button" parent="Outer/Top/TopColumn/TabBar"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Habits: things you repeat, with streaks and reminders."
+theme_override_constants/icon_max_width = 18
+theme_override_font_sizes/font_size = 16
+toggle_mode = true
+text = "Habits"
+icon = ExtResource("5")
+
+[node name="Focus" type="Button" parent="Outer/Top/TopColumn/TabBar"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "A focus (pomodoro) timer: rounds of focus with short breaks, then a long break. Set the lengths under Timer settings."
+theme_override_constants/icon_max_width = 18
+theme_override_font_sizes/font_size = 16
+toggle_mode = true
+text = "Focus"
+icon = ExtResource("6")
+
+[node name="Shop" type="Button" parent="Outer/Top/TopColumn/TabBar"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Spend Favor: open chests, play Boon cards, buy your own rewards, game time and cosmetics."
+theme_override_constants/icon_max_width = 18
+theme_override_font_sizes/font_size = 16
+toggle_mode = true
+text = "Shop"
+icon = ExtResource("7")
+
+[node name="Progress" type="Button" parent="Outer/Top/TopColumn/TabBar"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Your level, this week's grade, streaks, heatmaps, weekly charts and badges."
+theme_override_constants/icon_max_width = 18
+theme_override_font_sizes/font_size = 16
+toggle_mode = true
+text = "Progress"
+icon = ExtResource("8")
+
+[node name="More" type="Button" parent="Outer/Top/TopColumn/TabBar"]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Guide, reminders, screens, phone calendar, devices, look, start-up time and the quick-capture inbox."
+theme_override_constants/icon_max_width = 18
+theme_override_font_sizes/font_size = 16
+toggle_mode = true
+text = "More"
+icon = ExtResource("9")
+
+[node name="Scroll" type="ScrollContainer" parent="Outer"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+scroll_deadzone = 8
+
+[node name="Margin" type="MarginContainer" parent="Outer/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 1
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 16
+
+[node name="Content" type="VBoxContainer" parent="Outer/Scroll/Margin"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 1
+theme_override_constants/separation = 12

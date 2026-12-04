@@ -3,7 +3,8 @@ extends SceneTree
 ## Needs a real display (not --headless). On a Linux server: 
 ##   xvfb-run -s "-screen 0 1280x2048x24" godot --path app -s res://tools/screenshots.gd -- out_dir [look [text_size]]
 ## `look` is optional: a palette file name from res://ui/palettes (for example daylight) or
-## "default"; a third argument sets the text size (for example 30).
+## "default"; a third argument sets the text size (for example 30). KWEZT_SHOT_WIDTH and
+## KWEZT_SHOT_HEIGHT set the window size; KWEZT_SHOT_SAMPLE=1 adds sample tasks.
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -21,8 +22,10 @@ func _run() -> void:
 		KTheme.set_active(p)
 	# Tall window so long screens fit in one picture (KWEZT_SHOT_HEIGHT, default 960).
 	var h := int(OS.get_environment("KWEZT_SHOT_HEIGHT")) if OS.has_environment("KWEZT_SHOT_HEIGHT") else 960
-	DisplayServer.window_set_size(Vector2i(540, h))
-	root.size = Vector2i(540, h)
+	# KWEZT_SHOT_WIDTH (default 540, a phone): try 1400 to see a computer window.
+	var w := int(OS.get_environment("KWEZT_SHOT_WIDTH")) if OS.has_environment("KWEZT_SHOT_WIDTH") else 540
+	DisplayServer.window_set_size(Vector2i(w, h))
+	root.size = Vector2i(w, h)
 	var main: Control = load("res://main.tscn").instantiate()
 	main.ready.connect(func(): OS.low_processor_usage_mode = false; Engine.max_fps = 30)
 	root.add_child(main)

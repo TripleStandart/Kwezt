@@ -1,0 +1,119 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://screens/more_screen.gd" id="1"]
+[ext_resource type="PackedScene" path="res://ui/components/card.tscn" id="2"]
+
+[node name="MoreScreen" type="VBoxContainer"]
+size_flags_horizontal = 3
+mouse_filter = 1
+theme_override_constants/separation = 12
+script = ExtResource("1")
+
+[node name="GuideCard" instance=ExtResource("2") parent="."]
+layout_mode = 2
+title_text = "Guide"
+hint_text = "How days, times, repeats, reminders, habits, Favor and Debt work, with examples."
+
+[node name="OpenGuide" type="Button" parent="GuideCard/Column"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+tooltip_text = "Every marker and rule on one page."
+text = "Open the guide"
+
+[node name="RemindersSlot" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 1
+theme_override_constants/separation = 12
+
+[node name="ScreensSlot" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 1
+theme_override_constants/separation = 12
+
+[node name="PhoneCalendarSlot" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 1
+theme_override_constants/separation = 12
+
+[node name="DevicesSlot" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 1
+theme_override_constants/separation = 12
+
+[node name="LookSlot" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 1
+theme_override_constants/separation = 12
+
+[node name="StartupCard" instance=ExtResource("2") parent="."]
+layout_mode = 2
+title_text = "Start-up"
+hint_text = "How long this screen took to appear."
+
+[node name="Startup" type="RichTextLabel" parent="StartupCard/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 1
+bbcode_enabled = true
+fit_content = true
+scroll_active = false
+
+[node name="History" type="RichTextLabel" parent="StartupCard/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 1
+bbcode_enabled = true
+fit_content = true
+scroll_active = false
+
+[node name="CaptureCard" instance=ExtResource("2") parent="."]
+layout_mode = 2
+title_text = "Quick capture"
+hint_text = "Time from tapping the tile, widget or shortcut until you can type."
+
+[node name="Capture" type="RichTextLabel" parent="CaptureCard/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 1
+bbcode_enabled = true
+fit_content = true
+scroll_active = false
+
+[node name="InboxCard" instance=ExtResource("2") parent="."]
+layout_mode = 2
+title_text = "Inbox"
+hint_text = "Tasks saved by quick capture. They move into your task list when the app opens."
+
+[node name="Inbox" type="VBoxContainer" parent="InboxCard/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 1
+
+[node name="Buttons" type="HBoxContainer" parent="InboxCard/Column"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Refresh" type="Button" parent="InboxCard/Column/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+tooltip_text = "Reload the inbox and capture timings."
+text = "Refresh"
+
+[node name="Celebrate" type="Button" parent="InboxCard/Column/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+tooltip_text = "Preview the banner a finished task shows."
+text = "Celebrate"
+
+[editable path="GuideCard"]
+[editable path="StartupCard"]
+[editable path="CaptureCard"]
+[editable path="InboxCard"]
