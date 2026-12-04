@@ -256,10 +256,12 @@ pub fn calendar_items(list: &[Task], from: NaiveDate, to: NaiveDate) -> Vec<Cale
     let mut out = Vec::new();
     for t in list.iter().filter(|t| !t.deleted && t.due_day.is_some()) {
         for (key, day) in t.occurrences(from, to) {
+            // Times after midnight (before 04:00) are the night after the Kwezt day.
+            let calendar_day = if t.due_time.is_some() { t.due_at(day).date() } else { day };
             out.push(CalendarItem {
                 key: format!("{}:{key}", t.id),
                 title: t.title.clone(),
-                day,
+                day: calendar_day,
                 time: t.due_time,
                 minutes: t.estimate_minutes.unwrap_or(30).clamp(5, 24 * 60),
                 done: t.done.contains_key(&key),
