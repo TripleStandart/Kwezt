@@ -22,6 +22,8 @@ pub struct ShopBoons {
     /// Bought and not claimed yet: (bought event id, shop item id).
     pending: Vec<(String, String)>,
     holds: Vec<Hold>,
+    /// Boons we already said are waiting (so the reason is shown once).
+    told: std::collections::HashSet<String>,
 }
 
 impl ShopBoons {
@@ -31,6 +33,7 @@ impl ShopBoons {
             last_publish: Instant::now() - Duration::from_secs(3600),
             pending: Vec::new(),
             holds: Vec::new(),
+            told: Default::default(),
         };
         s.refresh(events);
         s
@@ -43,7 +46,9 @@ impl ShopBoons {
             return None;
         }
         self.last_publish = Instant::now();
-        let entries = Value::Array(boons::shop_entries(&ctx.packs()));
+        let mut list = boons::shop_entries(&ctx.packs());
+        list.extend(kwezt_core::consolepack::shop_entries(&super::games_console::packs(ctx)));
+        let entries = Value::Array(list);
         let empty = entries.as_array().is_some_and(|a| a.is_empty());
         if self.published.as_ref() == Some(&entries) || (self.published.is_none() && empty) {
             return None;
@@ -103,6 +108,52 @@ impl ShopBoons {
             said.push(format!("Applied boon from the shop: {} in {}", boon.name, pack.game));
             if boon.hold_secs > 0 {
                 self.holds.push(Hold { pokes, until: Instant::now() + Duration::from_secs(boon.hold_secs.into()), name: boon.name.clone() });
+            }
+        }
+        self.pending = keep;
+        said
+    }
+
+    /// Types waiting console boons into their game once it is the window in front (PC games
+    /// with a console; see games/console.rs). Returns what to tell the player.
+    pub fn apply_console(&mut self, ctx: &Ctx) -> Vec<(String, &'static str)> {
+        let mut said = Vec::new();
+        if self.pending.is_empty() {
+            return said;
+        }
+        let packs = super::games_console::packs(ctx);
+        if packs.is_empty() {
+            return said;
+        }
+        let procs = kwezt_core::blocklist::processes();
+        let mut keep = Vec::new();
+        for (bought, item) in std::mem::take(&mut self.pending) {
+            let Some((pack, boon)) = kwezt_core::consolepack::by_shop_id(&packs, &item) else {
+                keep.push((bought, item));
+                continue;
+            };
+            if super::games_console::running(pack, &procs).is_none() {
+                keep.push((bought, item));
+                continue;
+            }
+            if let Some(why) = super::games_console::not_now(pack, &procs) {
+                // Say once per boon why it waits (not every 3 s).
+                if self.told.insert(bought.clone()) {
+                    said.push((format!("Boon {} waits: {why}", boon.name), "info"));
+                }
+                keep.push((bought, item));
+                continue;
+            }
+            match super::games_console::send(&pack.console, &boon.commands) {
+                Ok(()) => {
+                    let ev = Event::with_id(format!("redeem:{bought}"), &ctx.cfg.device_id, kwezt_core::ledger::now_ms(), EventKind::ItemRedeemed { bought: bought.clone() });
+                    let _ = ctx.ledger.append(&ev);
+                    said.push((format!("Boon from your shop: {} in {}", boon.name, pack.game), "bonus"));
+                }
+                Err(e) => {
+                    said.push((format!("Boon {} could not be typed: {e}", boon.name), "info"));
+                    keep.push((bought, item));
+                }
             }
         }
         self.pending = keep;
