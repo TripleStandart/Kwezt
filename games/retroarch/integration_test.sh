@@ -85,14 +85,15 @@ kill $W
 
 # Guided memory search: find the lives counter (9 after the boon) as it changes, save a boon.
 poke() { $PY -c "import socket;s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);s.sendto(b'WRITE_CORE_MEMORY $1 $2',('127.0.0.1',55355))"; sleep 0.5; }
-"$G" find start lives | grep -q "Game Boy" || fail "find start"
+# Output goes to a variable first: "| grep -q" stops reading early and pipefail would fail.
+out=$("$G" find start lives); grep -q "Game Boy" <<<"$out" || fail "find start: $out"
 "$G" find 9 >/dev/null || fail "find 9"
 poke C100 04
 "$G" find 4 | tee "$T/out"; grep -q "1 place(s) left" "$T/out" && grep -q "00C100" "$T/out" || fail "find narrows to C100"
 poke C100 06
-"$G" find up | grep -q "00C100" || fail "find up keeps C100"
+out=$("$G" find up); grep -q "00C100" <<<"$out" || fail "find up keeps C100"
 "$G" find save 7 5 | tee "$T/out"; grep -q "Saved boon" "$T/out" || fail "find save"
-"$G" buy lives2 | grep -q "Boon applied" || fail "buy the found boon"
+out=$("$G" buy lives2); grep -q "Boon applied" <<<"$out" || fail "buy the found boon"
 "$G" peek C100 1 | grep -q "C100  07" || fail "found boon sets lives to 7"
 pass "memory search finds lives and makes a boon"
 

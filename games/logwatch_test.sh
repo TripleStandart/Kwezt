@@ -12,9 +12,10 @@ LOG=$HOME/.minecraft/logs/latest.log
 mkdir -p "$(dirname "$LOG")"
 echo "[10:00:00] [Render thread/INFO]: [System] [CHAT] Alex has made the advancement [Old News]" > "$LOG"
 
-"$G" logs add minecraft | grep -q "Found its log" || fail "logs add minecraft finds the log"
-"$G" logs list | grep -q "Minecraft: 5 rule" || fail "logs list"
-"$G" logs test minecraft | grep -q "banner: Advancement: Old News!" || fail "logs test shows the reaction"
+# Output goes to a variable first: "| grep -q" stops reading early and pipefail would fail.
+out=$("$G" logs add minecraft); grep -q "Found its log" <<<"$out" || fail "logs add minecraft finds the log: $out"
+out=$("$G" logs list); grep -q "Minecraft: 5 rule" <<<"$out" || fail "logs list: $out"
+out=$("$G" logs test minecraft); grep -q "banner: Advancement: Old News!" <<<"$out" || fail "logs test shows the reaction: $out"
 pass "add, list and test a watcher"
 
 "$K" add "Water plants today" >/dev/null
