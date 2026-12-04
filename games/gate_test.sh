@@ -17,11 +17,9 @@ out=$("$G" gate -- sh -c 'echo GAME-RAN' </dev/null 2>&1); code=$?
 ! grep -q GAME-RAN <<<"$out" && [ $code = 1 ] && grep -q "Games are locked" <<<"$out" || fail "debt lock blocks: $out"
 pass "Debt at the limit blocks the game"
 
-echo '{ "gate": { "override_wait_secs": 2 } }' > "$KWEZT_DATA_DIR/games.json"
-out=$(printf 'yes\nshort\nfriends are visiting tonight\n' | "$G" gate --name Test -- sh -c 'echo GAME-RAN' 2>&1)
-grep -q GAME-RAN <<<"$out" || fail "override lets the game run: $out"
-"$K" log 3 | grep -q "Gate override (Test): friends are visiting tonight" || fail "override logged"
-pass "override after the wait with a typed reason, logged as Debt"
+out=$(printf 'yes\nfriends are visiting tonight\n' | "$G" gate --name Test -- sh -c 'echo GAME-RAN' 2>&1)
+! grep -q GAME-RAN <<<"$out" || fail "no override: typing does not start a locked game: $out"
+pass "a locked game cannot be overridden"
 
 "$K" pay 1000 "test reset" >/dev/null
 echo '{ "gate": { "mode": "playtime" } }' > "$KWEZT_DATA_DIR/games.json"

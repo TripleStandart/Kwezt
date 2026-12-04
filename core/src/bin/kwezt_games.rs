@@ -10,6 +10,7 @@
 //! pauses and memory changes (banners still show).
 
 use kwezt_core::achievements::{self, AchievementRules};
+use kwezt_core::blocklist;
 use kwezt_core::boons::{self, Pack};
 use kwezt_core::gate::{self, Decision, GateMode, GateRules, Tick};
 use kwezt_core::ledger::{balance, Event, EventKind, Ledger};
@@ -44,6 +45,12 @@ Usage: kwezt-games <command>
                      Lock games only at the Debt limit, or also make them need playtime
   steam-line         Print the line to paste into a Steam game's Launch Options
   playtime           Show your playtime; playtime buy <minutes> buys more with Favor
+  start              Run Kwezt in the background: banners, the block list guard, the HUD
+  stop               Stop it      (autostart on|off: start it at every log-in)
+  block scan         Find games on this computer (Steam, its games, game apps) to block while locked
+  block add|remove|list
+                     Change the block list (nothing is added unless you say so)
+  hud on|off         Always-on-top corner HUD: Favor, Debt, game lock, most urgent tasks
   overlay start      Show Kwezt banners over your games for a few seconds when something
                      happens (desktop overlay; no window stays on screen)
   overlay stop       Turn the overlay off
@@ -86,11 +93,13 @@ struct GameSettings {
     gate: GateRules,
     /// Achievement bonus rules (provisional, see kwezt_core::achievements).
     achievements: AchievementRules,
+    /// Always-on-top HUD in a screen corner (Favor, Debt, lock, most urgent tasks). Off by default.
+    hud: bool,
 }
 
 impl Default for GameSettings {
     fn default() -> Self {
-        GameSettings { host: "127.0.0.1".into(), port: 0, banners: true, pause_on_miss_secs: 10, pause_max_secs: 60, gate: GateRules::default(), achievements: AchievementRules::default() }
+        GameSettings { host: "127.0.0.1".into(), port: 0, banners: true, pause_on_miss_secs: 10, pause_max_secs: 60, gate: GateRules::default(), achievements: AchievementRules::default(), hud: false }
     }
 }
 
@@ -472,6 +481,31 @@ fn banner_kind(text: &str) -> &'static str {
     }
 }
 
+/// What the always-on HUD shows, written to `hud.json` (only when it changed).
+fn write_hud(path: &Path, events: &[Event], rules: &GateRules) {
+    let b = balance(events);
+    let today = chrono::Local::now().date_naive();
+    let tasks = kwezt_core::items::tasks(events);
+    let focus: Vec<serde_json::Value> = kwezt_core::items::focus(&tasks, today)
+        .into_iter()
+        .take(3)
+        .map(|f| serde_json::json!({"title": f.title, "urgency": format!("{:?}", f.urgency).to_lowercase(), "time": f.time.map(|t| t.format("%H:%M").to_string())}))
+        .collect();
+    let locked = match gate::decide(&b, rules) {
+        Decision::Block(why) => Some(why.to_string()),
+        Decision::Allow { .. } => None,
+    };
+    let v = serde_json::json!({"favor": b.favor, "debt": b.debt, "debt_limit": rules.debt_limit, "playtime_secs": b.playtime_secs,
+        "playtime_mode": rules.mode == GateMode::Playtime, "locked": locked, "tasks": focus});
+    let text = v.to_string();
+    if std::fs::read_to_string(path).ok().as_deref() != Some(text.as_str()) {
+        let tmp = path.with_extension("json.tmp");
+        if std::fs::write(&tmp, &text).is_ok() {
+            let _ = std::fs::rename(&tmp, path);
+        }
+    }
+}
+
 /// Size and modification time of the ledger file: a cheap "did anything change?" check.
 fn ledger_stamp(path: &std::path::Path) -> Option<(u64, std::time::SystemTime)> {
     let m = std::fs::metadata(path).ok()?;
@@ -494,7 +528,57 @@ fn cmd_watch(ctx: &Ctx, feed: bool, overlay: bool) -> Result<(), String> {
     // The ledger is only read again when its size or time stamp changed, so an idle watcher
     // costs next to nothing even with years of history.
     let mut stamp = ledger_stamp(&ctx.ledger.path);
+    // Block list guard (programs kept from starting while games are locked).
+    let list_path = ctx.dir.join("blocklist.json");
+    let mut list_stamp = None;
+    let mut list = blocklist::BlockList::default();
+    let mut guard = blocklist::Guard::default();
+    let mut last_guard = Instant::now() - Duration::from_secs(60);
+    let mut last_running_note = Instant::now() - Duration::from_secs(3600);
+    // HUD: a state file the overlay's HUD window reads, plus that window's process.
+    let hud_path = ctx.dir.join("hud.json");
+    let mut last_hud = Instant::now() - Duration::from_secs(3600);
+    let mut hud_child: Option<std::process::Child> = None;
+    let mut hud_started = Instant::now() - Duration::from_secs(3600);
     loop {
+        if last_guard.elapsed() >= Duration::from_secs(2) {
+            last_guard = Instant::now();
+            let ls = ledger_stamp(&list_path);
+            if ls != list_stamp {
+                list_stamp = ls;
+                list = blocklist::BlockList::load(&list_path).unwrap_or_default();
+            }
+            if !list.entries.is_empty() {
+                let lock = match gate::decide(&last_balance, &ctx.settings.gate) {
+                    Decision::Block(why) => Some(why.to_string()),
+                    Decision::Allow { .. } => None,
+                };
+                let v = guard.check(&blocklist::processes(), &list, lock.is_some());
+                let why = lock.unwrap_or_default();
+                for (pid, name) in &v.stop {
+                    blocklist::stop(*pid);
+                    let text = format!("Locked: {name} cannot start. {why}");
+                    out.say(&text);
+                    notify("Kwezt: games locked", &text);
+                    out.show_overlay(&[(format!("Locked! {name} cannot start right now"), "bane")], &last_balance);
+                }
+                if !v.running.is_empty() && last_running_note.elapsed() >= Duration::from_secs(300) {
+                    last_running_note = Instant::now();
+                    notify("Kwezt: games locked", &format!("{} still running. Games are locked now: save and finish soon. {why}", v.running.join(", ")));
+                }
+            }
+        }
+        if ctx.settings.hud {
+            if last_hud.elapsed() >= Duration::from_secs(60) {
+                last_hud = Instant::now();
+                write_hud(&hud_path, &ctx.ledger.events().unwrap_or_default(), &ctx.settings.gate);
+            }
+            let alive = hud_child.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None)));
+            if !alive && hud_started.elapsed() >= Duration::from_secs(30) {
+                hud_started = Instant::now();
+                hud_child = overlay_path().ok().and_then(|exe| background(Command::new(exe).args(["--", "--hud", &hud_path.to_string_lossy()])).spawn().ok());
+            }
+        }
         if last_steam.elapsed() >= Duration::from_secs(600) {
             last_steam = Instant::now();
             if ctx.settings.achievements.test_mode && load_steam(&ctx.dir).is_some() {
@@ -549,6 +633,9 @@ fn cmd_watch(ctx: &Ctx, feed: bool, overlay: bool) -> Result<(), String> {
         }
         stamp = now_stamp;
         let events = ctx.ledger.events().unwrap_or_default();
+        if ctx.settings.hud {
+            write_hud(&hud_path, &events, &ctx.settings.gate);
+        }
         let new: Vec<&Event> = events.iter().filter(|e| !seen.contains(&e.id)).collect();
         if !new.is_empty() {
             let round = react(&new, kwezt_core::ledger::now_ms());
@@ -631,6 +718,11 @@ fn run(args: Vec<String>) -> Result<(), String> {
         "peek" => cmd_peek(&ctx, rest),
         "playtime" => cmd_playtime(&ctx, rest),
         "overlay" => cmd_overlay(rest),
+        "start" => cmd_overlay(&["start".to_string()]),
+        "stop" => cmd_overlay(&["stop".to_string()]),
+        "autostart" => cmd_overlay(&[vec!["autostart".to_string()], rest.to_vec()].concat()),
+        "block" => cmd_block(&ctx, rest),
+        "hud" => cmd_hud(&ctx, rest),
         "steam" | "ra" if !ctx.settings.achievements.test_mode => Err(ACHIEVEMENTS_OFF.into()),
         "steam" => match rest.first().map(String::as_str) {
             Some("connect") => {
@@ -789,6 +881,142 @@ fn overlay_pids() -> impl Iterator<Item = u32> {
     })
 }
 
+/// Sets one top-level value in games.json, keeping everything else in it.
+fn set_setting(dir: &Path, key: &str, value: serde_json::Value) -> Result<(), String> {
+    let path = dir.join("games.json");
+    let mut v: serde_json::Value = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_else(|| serde_json::json!({}));
+    if !v.is_object() {
+        v = serde_json::json!({});
+    }
+    v[key] = value;
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    std::fs::write(&path, serde_json::to_string_pretty(&v).unwrap()).map_err(|e| e.to_string())
+}
+
+/// `hud on|off`: the always-on-top corner HUD. Restarts the background helper if it runs.
+fn cmd_hud(ctx: &Ctx, args: &[String]) -> Result<(), String> {
+    let on = match args.first().map(String::as_str) {
+        Some("on") => true,
+        Some("off") => false,
+        _ => return Err("use: kwezt-games hud on (or off)".into()),
+    };
+    set_setting(&ctx.dir, "hud", serde_json::json!(on))?;
+    let running = watcher_pid().is_some();
+    if running {
+        cmd_overlay(&["stop".to_string()])?;
+    }
+    if on || running {
+        cmd_overlay(&["start".to_string()])?;
+    }
+    println!(
+        "{}",
+        if on { "HUD on: Favor, Debt, the game lock and your most urgent tasks stay in the top-right corner, on top of everything; clicks go through it." } else { "HUD off." }
+    );
+    Ok(())
+}
+
+/// `block scan|list|add|remove`: the programs kept from starting while games are locked.
+fn cmd_block(ctx: &Ctx, args: &[String]) -> Result<(), String> {
+    let path = ctx.dir.join("blocklist.json");
+    let mut list = blocklist::BlockList::load(&path)?;
+    let found = || blocklist::detect();
+    let pick = |words: &[String], found: &[blocklist::Entry]| -> Vec<blocklist::Entry> {
+        if words.iter().any(|w| w == "all") {
+            return found.to_vec();
+        }
+        found
+            .iter()
+            .enumerate()
+            .filter(|(i, e)| words.iter().any(|w| *w == (i + 1).to_string() || e.id == *w || e.id == format!("steam:{w}") || e.name.eq_ignore_ascii_case(w)))
+            .map(|(_, e)| e.clone())
+            .collect()
+    };
+    match args.first().map(String::as_str).unwrap_or("list") {
+        "scan" => {
+            let found = found();
+            if found.is_empty() {
+                println!("No games found (Steam, or apps whose launcher says they are games).");
+                return Ok(());
+            }
+            println!("Programs that look like games (nothing is blocked until you add it):");
+            for (i, e) in found.iter().enumerate() {
+                println!("  {:>3}. {} {}", i + 1, if list.has(&e.id) { "[on list]" } else { "[ ]      " }, e.name);
+            }
+            let new: Vec<_> = found.iter().filter(|e| !list.has(&e.id)).cloned().collect();
+            if new.is_empty() {
+                println!("All of them are on the block list already.");
+                return Ok(());
+            }
+            println!();
+            println!("While games are locked, programs on the block list cannot start (Steam included, if it is on it).");
+            println!("A program that is already running when the lock begins is never closed; you only get reminders.");
+            if std::io::stdin().is_terminal() {
+                print!("Add all {} new ones now? Type yes, or no to pick them yourself: ", new.len());
+                let _ = std::io::stdout().flush();
+                let mut line = String::new();
+                std::io::stdin().read_line(&mut line).map_err(|e| e.to_string())?;
+                if line.trim().eq_ignore_ascii_case("yes") {
+                    let n = list.add(new);
+                    list.save(&path)?;
+                    println!("Added {n}. They are blocked whenever games are locked (needs the background helper: kwezt-games start).");
+                    return Ok(());
+                }
+            }
+            println!("Add some with: kwezt-games block add 1 3 5   (or: kwezt-games block add all)");
+            Ok(())
+        }
+        "add" => {
+            let words = &args[1..];
+            if words.is_empty() {
+                return Err("use: kwezt-games block add <numbers from block scan> | all | <program name>".into());
+            }
+            let mut chosen = pick(words, &found());
+            // A program by name that is not detected: block it by its file name.
+            for w in words.iter().filter(|w| *w != "all" && w.parse::<usize>().is_err()) {
+                if !chosen.iter().any(|e| e.name.eq_ignore_ascii_case(w) || e.id.ends_with(w.as_str())) {
+                    chosen.push(blocklist::Entry { id: format!("custom:{w}"), name: w.clone(), exe_names: vec![w.clone()], cmd_contains: vec![] });
+                }
+            }
+            let n = list.add(chosen);
+            list.save(&path)?;
+            println!("Added {n} to the block list ({} in total). Check it with: kwezt-games block list", list.entries.len());
+            if watcher_pid().is_none() {
+                println!("The block list works while the background helper runs: kwezt-games start");
+            }
+            Ok(())
+        }
+        "remove" => {
+            let words = &args[1..];
+            let before = list.entries.len();
+            let all = words.iter().any(|w| w == "all");
+            let names: Vec<(usize, String)> = list.entries.iter().enumerate().map(|(i, e)| (i, e.id.clone())).collect();
+            let entries = std::mem::take(&mut list.entries);
+            list.entries = entries
+                .into_iter()
+                .zip(names)
+                .filter(|(e, (i, _))| !(all || words.iter().any(|w| *w == (i + 1).to_string() || e.id == *w || e.name.eq_ignore_ascii_case(w))))
+                .map(|(e, _)| e)
+                .collect();
+            list.save(&path)?;
+            println!("Removed {}.", before - list.entries.len());
+            Ok(())
+        }
+        "list" => {
+            if list.entries.is_empty() {
+                println!("The block list is empty. Find games with: kwezt-games block scan");
+            } else {
+                println!("Blocked while games are locked:");
+                for (i, e) in list.entries.iter().enumerate() {
+                    println!("  {:>3}. {}", i + 1, e.name);
+                }
+                println!("Remove with: kwezt-games block remove <number>");
+            }
+            Ok(())
+        }
+        _ => Err("use: kwezt-games block scan | list | add ... | remove ...".into()),
+    }
+}
+
 fn cmd_overlay(args: &[String]) -> Result<(), String> {
     match args.first().map(String::as_str) {
         Some("start") | None => {
@@ -828,7 +1056,17 @@ fn cmd_overlay(args: &[String]) -> Result<(), String> {
                 _ => return Err("use: kwezt-games overlay autostart on (or off)".into()),
             };
             if cfg!(windows) {
-                return Err("autostart is Linux-only for now; on Windows put a shortcut to KweztOverlay.exe in shell:startup".into());
+                let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+                let me = std::env::current_exe().map_err(|e| e.to_string())?;
+                let ok = if on {
+                    Command::new("reg").args(["add", key, "/v", "Kwezt", "/t", "REG_SZ", "/d", &format!("\"{}\" start", me.display()), "/f"]).output()
+                } else {
+                    Command::new("reg").args(["delete", key, "/v", "Kwezt", "/f"]).output()
+                }
+                .map(|o| o.status.success())
+                .unwrap_or(false);
+                println!("{}", if on && ok { "Kwezt will start in the background when you log in." } else if ok { "Kwezt will no longer start when you log in." } else { "Could not change the Windows start-up setting." });
+                return Ok(());
             }
             let dir = dirs::config_dir().ok_or("no config folder")?.join("autostart");
             let file = dir.join("kwezt-overlay.desktop");
@@ -836,7 +1074,7 @@ fn cmd_overlay(args: &[String]) -> Result<(), String> {
                 let me = std::env::current_exe().map_err(|e| e.to_string())?;
                 std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
                 let entry = format!(
-                    "[Desktop Entry]\nType=Application\nName=Kwezt overlay\nComment=Kwezt banners over games\nExec=\"{}\" overlay start\nX-GNOME-Autostart-enabled=true\nNoDisplay=false\n",
+                    "[Desktop Entry]\nType=Application\nName=Kwezt overlay\nComment=Kwezt banners over games\nExec=\"{}\" start\nX-GNOME-Autostart-enabled=true\nNoDisplay=false\n",
                     me.display()
                 );
                 std::fs::write(&file, entry).map_err(|e| e.to_string())?;
@@ -1074,68 +1312,15 @@ fn zenity(args: &[&str]) -> Option<String> {
     out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
-/// The firm override: wait, then type a reason. Returns the reason, or None if given up.
-fn ask_override(ui: Ui, why: &str, rules: &GateRules) -> Option<String> {
-    let wait = rules.override_wait_secs;
-    let offer = format!("{why}\n\nOverride anyway? You wait {wait} s, type a reason, and get {} Debt.", rules.override_debt);
+/// Tells the player the game is locked. There is no override for games (the person's rule,
+/// 2026-12-03): the only way in is to finish quests or pay off Debt.
+fn show_locked(ui: Ui, why: &str) {
     match ui {
-        Ui::None => None,
         Ui::Zenity => {
-            zenity(&["--question", "--title=Kwezt", "--width=420", &format!("--text={offer}"), "--ok-label=Override", "--cancel-label=Not now"])?;
-            // Countdown: zenity --progress reads percentages; closing it cancels.
-            let mut p = Command::new("zenity")
-                .args(["--progress", "--title=Kwezt", "--width=420", "--auto-close", "--text=Waiting before the override..."])
-                .stdin(Stdio::piped())
-                .stderr(Stdio::null())
-                .spawn()
-                .ok()?;
-            let mut stdin = p.stdin.take()?;
-            for i in 0..=wait {
-                let pct = if wait == 0 { 100 } else { i * 100 / wait };
-                if writeln!(stdin, "{pct}\n# {} s left", wait - i).is_err() {
-                    let _ = p.wait();
-                    return None;
-                }
-                if i < wait {
-                    sleep(Duration::from_secs(1));
-                }
-            }
-            drop(stdin);
-            if !p.wait().map(|s| s.success()).unwrap_or(false) {
-                return None;
-            }
-            for _ in 0..3 {
-                let r = zenity(&["--entry", "--title=Kwezt", "--width=420", "--text=Why are you overriding? (logged with the Debt)"])?;
-                if gate::reason_ok(&r) {
-                    return Some(r);
-                }
-            }
-            None
+            let _ = zenity(&["--warning", "--title=Kwezt: games locked", "--width=420", &format!("--text={why}")]);
         }
-        Ui::Text => {
-            eprintln!("{offer}");
-            eprint!("Type yes to override: ");
-            let mut line = String::new();
-            std::io::stdin().read_line(&mut line).ok()?;
-            if line.trim() != "yes" {
-                return None;
-            }
-            for i in (1..=wait).rev() {
-                eprint!("\rWaiting {i} s...   ");
-                sleep(Duration::from_secs(1));
-            }
-            eprintln!();
-            for _ in 0..3 {
-                eprint!("Why are you overriding? ");
-                let mut r = String::new();
-                std::io::stdin().read_line(&mut r).ok()?;
-                if gate::reason_ok(&r) {
-                    return Some(r.trim().to_string());
-                }
-                eprintln!("Please write a real reason (at least 10 letters).");
-            }
-            None
-        }
+        Ui::Text => eprintln!("{why}"),
+        Ui::None => notify("Kwezt: game locked", why),
     }
 }
 
@@ -1280,21 +1465,9 @@ fn run_gate(args: &[String]) -> Result<ExitCode, String> {
         Decision::Allow { playtime_secs } => playtime_secs,
         Decision::Block(why) => {
             let why = why.to_string();
-            match ask_override(gate_ui(), &why, &rules) {
-                Some(reason) => {
-                    ctx.ledger
-                        .append(&Event::new(&ctx.cfg.device_id, EventKind::DebtAdded { amount: rules.override_debt, reason: format!("Gate override ({name}): {reason}") }))
-                        .map_err(|e| e.to_string())?;
-                    notify("Kwezt", &format!("Override logged: +{} Debt. Have fun with {name}.", rules.override_debt));
-                    // An override lets the game run without counting vouchers down.
-                    None
-                }
-                None => {
-                    notify("Kwezt: game locked", &why);
-                    println!("{why}");
-                    return Ok(ExitCode::from(1));
-                }
-            }
+            show_locked(gate_ui(), &why);
+            println!("{why}");
+            return Ok(ExitCode::from(1));
         }
     };
     if let Some(left) = playtime {

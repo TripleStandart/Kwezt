@@ -14,6 +14,20 @@ your newest unenjoyed reward for 72 h when you miss a graded task: finish it lat
 New **Progress** tab: level, this week's grade, streaks, a 6-month heatmap, Favor per week and the
 trophy case. After updating you get a chest for every level you already reached.
 
+**In 0.14.1:** a real game lock, a block list for any program, and an always-on HUD.
+- **No more override.** When games are locked (Debt at 100, or no playtime in playtime mode) they stay
+  locked: finish quests or pay off Debt to get back in.
+- **Block list.** `kwezt-games block scan` finds Steam, every Steam game and every app whose launcher says
+  it is a game. Nothing is blocked until you say so. While games are locked, programs on the list are
+  closed the moment they start, Steam itself too if it is on the list. A game that is already running
+  when the lock begins is never closed (no lost progress); you get a reminder every 5 minutes instead.
+- **Kwezt in the background.** `kwezt-games start` runs it (banners, the block list, the HUD);
+  `kwezt-games autostart on` starts it at every log-in (Linux and Windows).
+- **HUD.** `kwezt-games hud on` keeps a small panel in the top-right corner, always on top and
+  click-through: your Favor and Debt, a bar showing how close the game lock is, whether games are
+  locked, and your three most urgent tasks.
+Steps under "Game lock, block list and HUD" below.
+
 **In 0.14.0:** task reminders arrive when you set them after midnight. Kwezt's day runs
 until 04:00, so at 00:30 "today" still means the evening before, and a reminder for "today 00:40"
 was placed a whole day in the past and never went off (on the phone and on the computer). Times
@@ -242,6 +256,26 @@ Do the "kwezt command" steps above first.
 On Windows: unzip `kwezt-overlay-windows-x86_64.zip` into the same folder as `kwezt-games.exe`, then
 double-click `KweztOverlay.exe` (it turns the overlay on and says so), and do steps 3 to 5.
 
+### Game lock, block list and HUD (Linux Mint)
+
+Download `kwezt-cli-linux-x86_64.tar.gz` and `kwezt-overlay-linux-x86_64.tar.gz` and unpack both into
+`~/.local/bin` (replace the old files).
+
+1. Run `kwezt-games block scan`. *You see:* a numbered list of programs that look like games (Steam,
+   your Steam games, other games), each marked `[ ]`, and the question "Add all N new ones now?".
+   Type `no`, then add only what you want, e.g. `kwezt-games block add 1 2` (1 is usually Steam itself).
+   Any other program can be added by its name: `kwezt-games block add retroarch`.
+2. Run `kwezt-games start`, then `kwezt-games hud on`. *You see:* a small dark panel in the top-right
+   corner with your Favor, Debt, a green bar and "Games unlocked". Clicks go through it.
+3. Run `kwezt miss "Lock test #epic ~5h !1"` twice. *You see:* the bar turns red and the panel says
+   "GAMES LOCKED".
+4. Start a program from the block list (for example Steam). *You see:* it closes again within about
+   2 seconds, with a red "Locked!" banner and a notification saying why.
+5. Run `kwezt pay 300 "lock test"`. *You see:* the panel says "Games unlocked" again, and the program
+   starts normally.
+6. Optional: `kwezt-games autostart on` starts all this at every log-in. `kwezt-games hud off` hides the
+   panel; `kwezt-games block list` and `kwezt-games block remove 2` change the list.
+
 ### Launcher gate with Steam (Linux Mint)
 
 Do the "kwezt command" steps above first.
@@ -258,10 +292,8 @@ version of Steam (from the Software Manager's Flatpak list) cannot start program
    `"/home/you/.local/bin/kwezt-games" gate -- %command%` (anything you had there before is kept).
 3. Start the game from Steam. *You see:* it starts as usual (your Debt is below 100).
 4. Quit the game. In a terminal run `kwezt miss "Test lock #epic ~5h !1"` twice (each adds 113 Debt).
-5. Start the game again. *You see:* a Kwezt window saying games are locked. Click **Not now**: the game does not start.
-6. Start it once more, click **Override**, wait for the 60-second bar, type a reason. *You see:* the game starts,
-   and `kwezt log 3` shows `Gate override` with your reason and +20 Debt.
-7. Clean up: `kwezt pay 300 "gate test"`. If you do not want the gate yet: close Steam and run
+5. Start the game again. *You see:* a Kwezt window saying games are locked, with no way around it. The game does not start.
+6. Clean up: `kwezt pay 300 "gate test"`. If you do not want the gate yet: close Steam and run
    `kwezt-games gate steam off`.
 
 Playtime vouchers (optional): run `kwezt-games gate mode playtime` (back with `gate mode debt_only`),
