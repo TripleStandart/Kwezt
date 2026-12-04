@@ -1,0 +1,38 @@
+{
+  "game": "Fallout New Vegas",
+  "steam_appid": "22380",
+  "process": [
+    "FalloutNV.exe"
+  ],
+  "console": {
+    "open": "grave",
+    "close": "grave"
+  },
+  "note": "Close menus first; it works while you walk around.",
+  "boons": [
+    {
+      "id": "caps",
+      "name": "500 caps",
+      "cost": 40,
+      "commands": [
+        "player.additem f 500"
+      ]
+    },
+    {
+      "id": "stimpaks",
+      "name": "5 Stimpaks",
+      "cost": 25,
+      "commands": [
+        "player.additem 15169 5"
+      ]
+    },
+    {
+      "id": "heal",
+      "name": "Full health",
+      "cost": 20,
+      "commands": [
+        "player.restoreav health 10000"
+      ]
+    }
+  ]
+}

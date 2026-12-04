@@ -1,0 +1,11 @@
+{
+  "game": "Name Of The Game",
+  "steam_appid": "123456",
+  "process": ["GameProgram.exe"],
+  "console": { "open": "grave", "close": "grave", "delay_ms": 200, "enter": true },
+  "note": "What the player must switch on once, and what the console turns off (achievements).",
+  "boons": [
+    { "id": "gold", "name": "500 gold", "cost": 40, "commands": ["the console command that gives gold"] },
+    { "id": "heal", "name": "Full health", "cost": 20, "commands": ["the console command that heals"] }
+  ]
+}

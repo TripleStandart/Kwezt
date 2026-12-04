@@ -150,7 +150,10 @@ Linux uses `xdotool` (X11 only, not Wayland); Windows uses `SendInput` (scan cod
 key, Unicode for text) through PowerShell. Program names also match inside a Proton/Wine command
 line, but only as a whole file name. A game whose Steam folder holds an anti-cheat (EasyAntiCheat,
 BattlEye, Vanguard, XIGNCODE, nProtect GameGuard) is refused. Keys a pack may use are a fixed small
-set (`grave`, `F1`-`F12`, `Escape`, `Return`). Console boons join the shop through `game_boons` like
+set (`grave`, `F1`-`F12`, `Escape`, `Return`, optionally with `shift+`, `ctrl+` or `alt+`). A pack
+with no console key types classic cheat codes straight into the game (GTA, Doom). Console boons join the shop through `game_boons` like
 the retro boons and are claimed with `ItemRedeemed`. `console add <pack|all>`, `console list`,
-`console check`, `console buy <boon>`. Starter packs: Skyrim SE, Fallout 4, Fallout New Vegas,
-Oblivion, Half-Life 2. Tested by `console_test.sh` (an xterm stands in for the game).
+`console check`, `console buy <boon>`. 18 starter packs (Skyrim, Fallout 3/4/NV, Oblivion and
+Remastered, Morrowind, Half-Life 2, Gothic 1/2/3, Valheim, Subnautica, Bannerlord, GTA III/VC/SA,
+Doom) live as JSON files in `core/packs/console/`. Tested by `console_test.sh` (an xterm stands in
+for the game). **How it works and how to add a game: [PACKS.md](PACKS.md).**

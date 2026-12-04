@@ -1,0 +1,47 @@
+{
+  "game": "Grand Theft Auto III",
+  "steam_appid": "12100",
+  "process": [
+    "gta3.exe"
+  ],
+  "console": {
+    "open": "",
+    "close": "",
+    "enter": false
+  },
+  "note": "Classic cheat codes typed while you play (on foot, no menu open). Not for the Definitive Edition.",
+  "boons": [
+    {
+      "id": "health",
+      "name": "Full health",
+      "cost": 15,
+      "commands": [
+        "GESUNDHEIT"
+      ]
+    },
+    {
+      "id": "armor",
+      "name": "Full armor",
+      "cost": 15,
+      "commands": [
+        "TURTOISE"
+      ]
+    },
+    {
+      "id": "weapons",
+      "name": "All weapons",
+      "cost": 40,
+      "commands": [
+        "GUNSGUNSGUNS"
+      ]
+    },
+    {
+      "id": "money",
+      "name": "$250,000",
+      "cost": 40,
+      "commands": [
+        "IFIWEREARICHMAN"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "game": "Fallout 4",
+  "steam_appid": "377160",
+  "process": [
+    "Fallout4.exe"
+  ],
+  "console": {
+    "open": "grave",
+    "close": "grave"
+  },
+  "note": "Close menus first; it works while you walk around.",
+  "boons": [
+    {
+      "id": "caps",
+      "name": "500 caps",
+      "cost": 40,
+      "commands": [
+        "player.additem f 500"
+      ]
+    },
+    {
+      "id": "stimpaks",
+      "name": "5 Stimpaks",
+      "cost": 25,
+      "commands": [
+        "player.additem 23736 5"
+      ]
+    },
+    {
+      "id": "bobbypins",
+      "name": "10 bobby pins",
+      "cost": 15,
+      "commands": [
+        "player.additem a 10"
+      ]
+    },
+    {
+      "id": "heal",
+      "name": "Full health",
+      "cost": 20,
+      "commands": [
+        "player.restoreav health 10000"
+      ]
+    }
+  ]
+}

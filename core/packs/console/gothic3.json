@@ -1,0 +1,39 @@
+{
+  "game": "Gothic 3",
+  "steam_appid": "39500",
+  "process": [
+    "Gothic3.exe"
+  ],
+  "console": {
+    "open": "grave",
+    "close": "grave",
+    "delay_ms": 250
+  },
+  "note": "Needs test mode: in the game folder open ini\\ge3.ini and set TestMode=true. Works best with the Community Patch.",
+  "boons": [
+    {
+      "id": "gold",
+      "name": "500 gold",
+      "cost": 40,
+      "commands": [
+        "GiveGold 500"
+      ]
+    },
+    {
+      "id": "xp",
+      "name": "1000 experience",
+      "cost": 60,
+      "commands": [
+        "GiveXP 1000"
+      ]
+    },
+    {
+      "id": "lp",
+      "name": "5 learning points",
+      "cost": 80,
+      "commands": [
+        "GiveLP 5"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "game": "Half-Life 2",
+  "steam_appid": "220",
+  "process": [
+    "hl2.exe",
+    "hl2_linux"
+  ],
+  "console": {
+    "open": "grave",
+    "close": "grave"
+  },
+  "note": "Needs the developer console on (Options > Keyboard > Advanced, or launch option -console). These use sv_cheats, which turns off achievements until you load a save or restart.",
+  "boons": [
+    {
+      "id": "health",
+      "name": "Two health kits",
+      "cost": 20,
+      "commands": [
+        "sv_cheats 1",
+        "give item_healthkit",
+        "give item_healthkit",
+        "sv_cheats 0"
+      ]
+    },
+    {
+      "id": "ammo",
+      "name": "All weapons and full ammo",
+      "cost": 80,
+      "commands": [
+        "sv_cheats 1",
+        "impulse 101",
+        "sv_cheats 0"
+      ]
+    }
+  ]
+}

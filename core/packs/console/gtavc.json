@@ -1,0 +1,39 @@
+{
+  "game": "Grand Theft Auto: Vice City",
+  "steam_appid": "12110",
+  "process": [
+    "gta-vc.exe"
+  ],
+  "console": {
+    "open": "",
+    "close": "",
+    "enter": false
+  },
+  "note": "Classic cheat codes typed while you play (no menu open). Not for the Definitive Edition.",
+  "boons": [
+    {
+      "id": "health",
+      "name": "Full health",
+      "cost": 15,
+      "commands": [
+        "ASPIRINE"
+      ]
+    },
+    {
+      "id": "armor",
+      "name": "Full armor",
+      "cost": 15,
+      "commands": [
+        "PRECIOUSPROTECTION"
+      ]
+    },
+    {
+      "id": "weapons",
+      "name": "Weapon set",
+      "cost": 40,
+      "commands": [
+        "PROFESSIONALTOOLS"
+      ]
+    }
+  ]
+}

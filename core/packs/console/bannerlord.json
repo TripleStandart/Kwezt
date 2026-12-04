@@ -1,0 +1,31 @@
+{
+  "game": "Mount & Blade II: Bannerlord",
+  "steam_appid": "261550",
+  "process": [
+    "Bannerlord.exe"
+  ],
+  "console": {
+    "open": "alt+grave",
+    "close": "alt+grave",
+    "delay_ms": 250
+  },
+  "note": "Needs cheat mode: in Documents\\Mount and Blade II Bannerlord\\Configs\\engine_config.txt set cheat_mode = 1. Cheats turn off achievements for that save.",
+  "boons": [
+    {
+      "id": "gold",
+      "name": "1000 denars",
+      "cost": 40,
+      "commands": [
+        "campaign.add_gold_to_hero 1000"
+      ]
+    },
+    {
+      "id": "influence",
+      "name": "50 influence",
+      "cost": 40,
+      "commands": [
+        "campaign.add_influence 50"
+      ]
+    }
+  ]
+}

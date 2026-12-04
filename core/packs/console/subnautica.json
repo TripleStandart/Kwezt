@@ -1,0 +1,39 @@
+{
+  "game": "Subnautica",
+  "steam_appid": "264710",
+  "process": [
+    "Subnautica.exe"
+  ],
+  "console": {
+    "open": "shift+Return",
+    "close": "",
+    "delay_ms": 250
+  },
+  "note": "Once per save, open the console with Shift+Enter yourself to check it works (in old versions press F3, tick Disable Console off, then F8).",
+  "boons": [
+    {
+      "id": "titanium",
+      "name": "10 titanium",
+      "cost": 25,
+      "commands": [
+        "item titanium 10"
+      ]
+    },
+    {
+      "id": "medkit",
+      "name": "2 first aid kits",
+      "cost": 20,
+      "commands": [
+        "item firstaidkit 2"
+      ]
+    },
+    {
+      "id": "battery",
+      "name": "2 batteries",
+      "cost": 20,
+      "commands": [
+        "item battery 2"
+      ]
+    }
+  ]
+}
