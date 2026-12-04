@@ -17,6 +17,8 @@ mod games_shop;
 mod games_logs;
 #[path = "games/console.rs"]
 mod games_console;
+#[path = "games/bridge.rs"]
+mod games_bridge;
 
 use kwezt_core::achievements::{self, AchievementRules};
 use kwezt_core::blocklist;
@@ -73,8 +75,10 @@ Usage: kwezt-games <command>
   ra pull            Fetch new RetroAchievements unlocks now (test mode only)
   find               Make a boon for the running game: answer a few questions while you play
                      and Kwezt finds where the game keeps lives, coins or health
-  console add skyrim Boons for PC games with a console (skyrim, fallout4, falloutnv, oblivion,
-                     hl2, or all): Kwezt types the game's own commands; console buy|list|check
+  console add skyrim Boons for PC games with a console or cheat codes (skyrim, gothic2, gtasa,
+                     doom, ... or all): Kwezt types the game's own commands; console buy|list|check
+  bridge add luanti <world folder>
+                     Boons for games with a Kwezt mod (luanti, balatro): bridge list|check
   logs add minecraft Watch a game's log: banners for advancements, nudges when you pause
   logs list|test     Show log watchers, or test one against the game's current log
   peek <addr> [n]    Show n bytes of game memory at a hex address (for writing boon packs)
@@ -670,6 +674,14 @@ fn cmd_watch(ctx: &Ctx, feed: bool, overlay: bool) -> Result<(), String> {
                     out.show_overlay(&said.iter().map(|(t, k)| (t.clone(), *k)).collect::<Vec<_>>(), &last_balance);
                 }
             }
+            // Mod bridges (Luanti, Balatro, ...): boons go to the game's mod through a file.
+            let said = shop.apply_bridge(ctx);
+            for (t, _) in &said {
+                out.say(t);
+            }
+            if !said.is_empty() {
+                out.show_overlay(&said.iter().map(|(t, k)| (t.clone(), *k)).collect::<Vec<_>>(), &last_balance);
+            }
             // Boons bought in the app's shop (on any device) happen once their game runs.
             if let Some(Status::Running { game, crc32, .. }) = &st {
                 if shop.has_pending() {
@@ -786,6 +798,7 @@ fn run(args: Vec<String>) -> Result<(), String> {
         "find" => games_find::cmd_find(&ctx, rest),
         "logs" => games_logs::cmd_logs(&ctx, rest),
         "console" => games_console::cmd_console(&ctx, rest),
+        "bridge" => games_bridge::cmd_bridge(&ctx, rest),
         "playtime" => cmd_playtime(&ctx, rest),
         "overlay" => cmd_overlay(rest),
         "start" => cmd_overlay(&["start".to_string()]),

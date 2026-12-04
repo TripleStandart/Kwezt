@@ -157,3 +157,10 @@ the retro boons and are claimed with `ItemRedeemed`. `console add <pack|all>`, `
 Remastered, Morrowind, Half-Life 2, Gothic 1/2/3, Valheim, Subnautica, Bannerlord, GTA III/VC/SA,
 Doom) live as JSON files in `core/packs/console/`. Tested by `console_test.sh` (an xterm stands in
 for the game). **How it works and how to add a game: [PACKS.md](PACKS.md).**
+
+## Mod bridges (`kwezt-games bridge`)
+
+For games with a mod loader but no console. A small Kwezt mod in the game reads the bought boons
+from `kwezt_boons.json` and appends what it gave to `kwezt_claims.txt`; the helper marks those
+claimed. Mods: `games/mods/luanti`, `games/mods/balatro`. Tested by `bridge_test.sh`. Details in
+[PACKS.md](PACKS.md#11-mod-bridges-games-with-a-mod-loader).

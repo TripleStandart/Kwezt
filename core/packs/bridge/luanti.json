@@ -1,0 +1,11 @@
+{
+  "game": "Luanti",
+  "note": "Single player only. Needs the kwezt_bridge mod switched on for the world.",
+  "boons": [
+    { "id": "diamonds", "name": "5 diamonds", "cost": 40 },
+    { "id": "iron", "name": "10 iron ingots", "cost": 30 },
+    { "id": "food", "name": "10 bread", "cost": 15 },
+    { "id": "torches", "name": "32 torches", "cost": 10 },
+    { "id": "heal", "name": "Full health", "cost": 15 }
+  ]
+}

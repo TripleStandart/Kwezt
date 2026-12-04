@@ -218,7 +218,7 @@ pub fn load_dir(dir: &Path) -> Loaded {
 
 /// The starter packs, built in from `core/packs/console/<name>.json`. To add one: drop the JSON
 /// file there and add a line here (see games/PACKS.md).
-const BUILT_IN: [(&str, &str); 18] = [
+const BUILT_IN: [(&str, &str); 20] = [
     ("skyrim", include_str!("../packs/console/skyrim.json")),
     ("fallout4", include_str!("../packs/console/fallout4.json")),
     ("falloutnv", include_str!("../packs/console/falloutnv.json")),
@@ -237,10 +237,12 @@ const BUILT_IN: [(&str, &str); 18] = [
     ("gtavc", include_str!("../packs/console/gtavc.json")),
     ("gtasa", include_str!("../packs/console/gtasa.json")),
     ("doom", include_str!("../packs/console/doom.json")),
+    ("witcher3", include_str!("../packs/console/witcher3.json")),
+    ("cyberpunk", include_str!("../packs/console/cyberpunk.json")),
 ];
 
-pub const STARTERS: [&str; 18] = {
-    let mut names = [""; 18];
+pub const STARTERS: [&str; 20] = {
+    let mut names = [""; 20];
     let mut i = 0;
     while i < BUILT_IN.len() {
         names[i] = BUILT_IN[i].0;

@@ -1,6 +1,16 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
+**New in 0.21.1:** boons for games with mods.
+- **Luanti and Balatro** get boons through a small Kwezt mod inside the game (Luanti: diamonds,
+  iron, bread, torches, full health; Balatro: $10, +1 hand, +1 discard, a Joker, a Tarot card).
+  Install steps are in `games/mods/luanti/README.md` and `games/mods/balatro/README.md`, then run
+  `kwezt-games bridge add luanti <world folder>` or `kwezt-games bridge add balatro`.
+- **The Witcher 3** (crowns, experience, health) and **Cyberpunk 2077** (eddies, MaxDoc, ammo)
+  as console packs, after a one-time console switch.
+- One "bridge" for all mods: any game mod can now claim shop boons by reading one file and writing
+  one line. `games/PACKS.md` explains how, and ranks every game you picked by effort.
+
 **New in 0.20.1:** 13 more games get boons, picked from your survey.
 - **Console packs:** Gothic, Gothic II, Gothic 3, Morrowind (also OpenMW), Fallout 3, Oblivion
   Remastered, Valheim, Subnautica and Mount & Blade II: Bannerlord.
