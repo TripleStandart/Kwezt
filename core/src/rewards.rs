@@ -321,6 +321,7 @@ pub fn buffs_for(task: &Task, bounty_id: Option<&str>, events: &[Event], now_ms:
 
 /// Finishes `task` like [`items::finish`], then adds buffs, a chest and level-up chests.
 /// Returns the events to append and a summary for the celebration.
+#[allow(clippy::too_many_arguments)]
 pub fn finish(task: &Task, list: &[Task], events: &[Event], device: &str, now_ms: i64, today: NaiveDate, tables: &Tables, rng: &mut Rng) -> Result<(Vec<Event>, Value), String> {
     let late = task.missed.keys().any(|k| !task.done.contains_key(k));
     let streak_bonus = if late { 1.0 } else { items::streak_bonus(task, today) };

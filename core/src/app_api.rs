@@ -426,7 +426,7 @@ mod tests {
         assert_eq!(v(call("finish_task", &json!({"id": hid}).to_string()))["already"], true);
         assert_eq!(v(call("finish_task", "{\"id\":\"nope\"}"))["ok"], false);
         let events = ledger_for_tests().unwrap().events().unwrap();
-        assert_eq!(events.len(), 3);
+        assert_eq!(events.len(), 4); // inbox task, habit, its tick, its chest
         // Same device id on the next start.
         let again = v(call("init", &json!({"data_dir": data}).to_string()));
         assert_eq!(again["device"]["id"], s["device"]["id"]);
@@ -450,7 +450,7 @@ mod tests {
         let j = v(call("join", &json!({"code": "55123456", "addr": format!("127.0.0.1:{port}")}).to_string()));
         assert_eq!(j["ok"], true, "{j}");
         assert_eq!(j["profile"], "Claudius");
-        assert_eq!(t.join().unwrap().unwrap().received, 3); // inbox task, habit, its tick
+        assert_eq!(t.join().unwrap().unwrap().received, 4); // inbox task, habit, its tick, its chest
         let s = v(call("status", "{}"));
         assert_eq!(s["profile"]["id"], json!(pc_profile.id));
         assert_eq!(s["devices"][0]["name"], "mint");

@@ -1,7 +1,20 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
-**New in 0.14.0:** task reminders arrive when you set them after midnight. Kwezt's day runs
+**New in 0.16.0: rewards you can feel.** Finishing a task now opens a big pop-up: the Favor
+counts up, confetti bursts, a chime plays and the phone buzzes. Every finish drops a **chest**
+(common, rare, epic, legendary; bigger tasks drop better ones) with Favor, **Shards** and sometimes a
+**Boon card** (Momentum, Double up, Pardon, Coupon). **Buffs** show as chips on your tasks: today's
+**Bounty** +50 %, **Combo** +10 % per task within 2 hours, **Early** +10 %, **Focused** +20 % after a
+focus round. **Levels** from XP (each level drops a chest), 15 **badges** in bronze, silver and gold.
+New **Shop** tab: open chests, play cards, your own real-life rewards with prices (edit, add, delete),
+game time, in-game gifts, and cosmetics for Shards (celebration effects, sounds, titles, level
+frames). Bought rewards wait under "Your rewards" until you tap **Enjoyed**. **The Collector** holds
+your newest unenjoyed reward for 72 h when you miss a graded task: finish it late or pay a ransom.
+New **Progress** tab: level, this week's grade, streaks, a 6-month heatmap, Favor per week and the
+trophy case. After updating you get a chest for every level you already reached.
+
+**In 0.14.0:** task reminders arrive when you set them after midnight. Kwezt's day runs
 until 04:00, so at 00:30 "today" still means the evening before, and a reminder for "today 00:40"
 was placed a whole day in the past and never went off (on the phone and on the computer). Times
 before 04:00 now belong to the night after that day, the task editor says so ("the night after
