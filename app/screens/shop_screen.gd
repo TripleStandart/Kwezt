@@ -6,6 +6,7 @@ extends Node
 
 const KTheme := preload("res://ui/kwezt_theme.gd")
 const Charts := preload("res://ui/charts.gd")
+const Icons := preload("res://ui/icons.gd")
 const KIND_NAMES := {"real": "Real-life reward", "playtime": "Game time", "game": "In-game claim"}
 
 var main: Node
@@ -127,7 +128,9 @@ func _chests() -> void:
 		b.pressed.connect(_open.bind(str(ch["id"])))
 		flow.add_child(b)
 	if chests.size() > 1:
-		c.add_child(main._button("Open all %d" % chests.size(), "Open every waiting chest at once.", _open.bind("")))
+		var all: Button = main._button("Open all %d" % chests.size(), "Open every waiting chest at once.", _open.bind(""))
+		all.icon = Icons.tex("chest", 22, KTheme.GOLD)
+		c.add_child(all)
 
 
 func _open(id: String) -> void:
@@ -160,7 +163,9 @@ func _cards() -> void:
 		if str(card.get("kind")) == "coupon":
 			col.add_child(main._label("Use it from a shop item's Coupon button.", KTheme.MUTED, 14))
 		else:
-			r.add_child(main._button("Play", "Play this card now.", _play.bind(str(card["id"]))))
+			var play: Button = main._button("Play", "Play this card now.", _play.bind(str(card["id"])))
+			play.icon = Icons.tex("star", 20, KTheme.GOLD)
+			r.add_child(play)
 
 
 func _play(id: String) -> void:
@@ -243,7 +248,8 @@ func _shop_list() -> void:
 			if str(it.get("note", "")) != "":
 				col.add_child(main._label(str(it["note"]), KTheme.MUTED, 14))
 			var price := int(it.get("price", 0))
-			var buy: Button = main._button("%d Favor" % price, "Buy it. You have %d Favor." % favor, _buy.bind(str(it["id"]), ""))
+			var buy: Button = main._button("%d" % price, "Buy it for %d Favor. You have %d Favor." % [price, favor], _buy.bind(str(it["id"]), ""))
+			buy.icon = Icons.tex("coin", 20, KTheme.GOLD)
 			if price > favor:
 				buy.modulate = Color(1, 1, 1, 0.55)
 			r.add_child(buy)
@@ -252,7 +258,7 @@ func _shop_list() -> void:
 			var ed: Button = main._button("✎", "Change or delete this reward.", func(): editing = it.duplicate(); _rebuild_keep_edit())
 			ed.custom_minimum_size = Vector2(48, 48)
 			r.add_child(ed)
-	c.add_child(main._button("＋ Add a reward", "Add your own reward with a price.", func(): editing = {"id": "", "kind": "real", "cost": 100, "name": "", "note": "", "minutes": 30}; _rebuild_keep_edit()))
+	c.add_child(main._button("+ Add a reward", "Add your own reward with a price.", func(): editing = {"id": "", "kind": "real", "cost": 100, "name": "", "note": "", "minutes": 30}; _rebuild_keep_edit()))
 
 
 func _rebuild_keep_edit() -> void:

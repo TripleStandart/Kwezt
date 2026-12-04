@@ -91,7 +91,9 @@ impl KweztCore {
         let ledger = self.ledger()?;
         let events = self.events(&ledger)?;
         let list = items::tasks(&events);
-        let misses = items::settle(&list, &events, &self.device, kwezt_today(), now_ms(), local_day_of, &self.tables);
+        let mut misses = items::settle(&list, &events, &self.device, kwezt_today(), now_ms(), local_day_of, &self.tables);
+        // Bad habits: pay clean days and milestones, charge opted-in Debt (fixed ids).
+        misses.extend(kwezt_core::bad::settle(&events, &self.device, now_ms(), kwezt_today(), &self.tables, &mut rewards::Rng::from_entropy()));
         if misses.is_empty() {
             return Ok((ledger, list));
         }
@@ -580,6 +582,20 @@ impl KweztCore {
             let (new, summary) = rewards::finish(t, &list, &events, &self.device, now_ms(), kwezt_today(), &self.tables, &mut rng)?;
             self.append_all(&ledger, &new)?;
             Ok(ok(summary))
+        };
+        run().unwrap_or_else(err)
+    }
+
+    /// Bad-habit commands (see kwezt_core::bad::api): list, save, delete, slip, undo, urge.
+    #[func]
+    fn bad(&self, cmd: GString, arg: GString) -> GString {
+        let run = || -> Result<GString, String> {
+            let (ledger, _) = self.load()?;
+            let events = self.events(&ledger)?;
+            let a: Value = if arg.is_empty() { json!({}) } else { serde_json::from_str(&arg.to_string()).map_err(|e| e.to_string())? };
+            let (reply, new) = kwezt_core::bad::api(&cmd.to_string(), &a, &events, &self.device, now_ms(), kwezt_today(), &self.tables)?;
+            self.append_all(&ledger, &new)?;
+            Ok(ok(reply))
         };
         run().unwrap_or_else(err)
     }

@@ -603,6 +603,7 @@ fn run(args: Vec<String>) -> Result<(), String> {
                     EventKind::ItemRedeemed { .. } => "enjoyed   a reward".to_string(),
                     EventKind::RansomPaid { amount, .. } => format!("ransom    {amount} Favor to the Collector"),
                     EventKind::CardPlayed { kind, .. } => format!("card      {kind} played"),
+                    EventKind::HabitLogged { kind, amount, .. } => format!("{kind:<9} {amount} logged"),
                 };
                 let mine = if e.device == cfg.device_id { "" } else { "  (other device)" };
                 println!("{}  {what}{mine}", format_time(e.at_ms));
