@@ -1,0 +1,61 @@
+{
+  "game": "Gothic",
+  "steam_appid": "65540",
+  "process": [
+    "GOTHIC.EXE",
+    "Gothic.exe"
+  ],
+  "console": {
+    "open": "F2",
+    "close": "F2",
+    "delay_ms": 250
+  },
+  "note": "Once per game start: open the status screen (B) and type MARVIN, then close it. That switches on the F2 console that Kwezt uses.",
+  "boons": [
+    {
+      "id": "ore",
+      "name": "10 ore nuggets",
+      "cost": 30,
+      "commands": [
+        "insert ItMiNugget",
+        "insert ItMiNugget",
+        "insert ItMiNugget",
+        "insert ItMiNugget",
+        "insert ItMiNugget",
+        "insert ItMiNugget",
+        "insert ItMiNugget",
+        "insert ItMiNugget",
+        "insert ItMiNugget",
+        "insert ItMiNugget"
+      ]
+    },
+    {
+      "id": "potions",
+      "name": "3 healing potions",
+      "cost": 20,
+      "commands": [
+        "insert ItFo_Potion_Health_02",
+        "insert ItFo_Potion_Health_02",
+        "insert ItFo_Potion_Health_02"
+      ]
+    },
+    {
+      "id": "mana",
+      "name": "3 mana potions",
+      "cost": 20,
+      "commands": [
+        "insert ItFo_Potion_Mana_02",
+        "insert ItFo_Potion_Mana_02",
+        "insert ItFo_Potion_Mana_02"
+      ]
+    },
+    {
+      "id": "heal",
+      "name": "Full health and mana",
+      "cost": 15,
+      "commands": [
+        "cheat full"
+      ]
+    }
+  ]
+}

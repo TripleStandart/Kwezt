@@ -92,12 +92,16 @@ fn sh(args: &[&str]) -> Result<(), String> {
     if ok { Ok(()) } else { Err(format!("xdotool {} failed", args.first().copied().unwrap_or(""))) }
 }
 
-/// Windows scan codes for the keys packs may use.
+/// Windows scan codes for the keys packs may use (set 1, the physical key, so the layout does
+/// not matter).
 fn scan(key: &str) -> u16 {
     match key {
-        "grave" | "asciitilde" => 0x29,
+        "grave" | "asciitilde" | "asciicircum" | "dead_circumflex" => 0x29,
         "Escape" => 0x01,
         "Return" => 0x1C,
+        "shift" => 0x2A,
+        "ctrl" => 0x1D,
+        "alt" => 0x38,
         k if k.starts_with('F') => match k[1..].parse::<u16>().unwrap_or(0) {
             n @ 1..=10 => 0x3A + n,
             11 => 0x57,
@@ -108,42 +112,117 @@ fn scan(key: &str) -> u16 {
     }
 }
 
-/// Opens the console, types each command with Enter, closes it.
-pub fn send(console: &Console, commands: &[String]) -> Result<(), String> {
-    let wait = Duration::from_millis(console.delay_ms.max(50));
-    if cfg!(windows) {
-        let q = |s: &str| format!("'{}'", s.replace('\'', "''"));
-        let cmds: Vec<String> = commands.iter().map(|c| q(c)).collect();
-        let close = if console.close.is_empty() { 0 } else { scan(&console.close) };
-        let script = format!(
-            r#"Add-Type -Namespace K -Name I -MemberDefinition '
+/// Scan codes of letters, digits and space on a US keyboard. Games with classic cheat codes (GTA,
+/// Doom) read the keyboard directly and ignore typed Unicode text, so codes are sent as keys.
+fn letter_scan(c: char) -> Option<u16> {
+    const ROWS: [(&str, u16); 4] = [("1234567890", 0x02), ("qwertyuiop", 0x10), ("asdfghjkl", 0x1E), ("zxcvbnm", 0x2C)];
+    let c = c.to_ascii_lowercase();
+    if c == ' ' {
+        return Some(0x39);
+    }
+    ROWS.iter().find_map(|(row, first)| row.find(c).map(|i| first + i as u16))
+}
+
+/// PowerShell lines that press a key with its modifiers (`alt+grave`): modifiers down, key, up.
+fn win_combo(key: &str) -> String {
+    let parts: Vec<&str> = key.split('+').collect();
+    let Some((base, mods)) = parts.split_last() else { return String::new() };
+    let mut s = String::new();
+    for m in mods {
+        s += &format!("[K.I]::Key({}, 8); ", scan(m));
+    }
+    s += &format!("[K.I]::Scan({}); ", scan(base));
+    for m in mods.iter().rev() {
+        s += &format!("[K.I]::Key({}, 10); ", scan(m));
+    }
+    s
+}
+
+/// The PowerShell script that types a boon on Windows (SendInput). Built as plain lines so tests
+/// can read it.
+fn windows_script(console: &Console, commands: &[String], ms: u128) -> String {
+    let q = |s: &str| format!("'{}'", s.replace('\'', "''"));
+    let mut body = String::new();
+    if !console.open.is_empty() {
+        body += &format!("{}\nStart-Sleep -Milliseconds {ms}\n", win_combo(&console.open));
+    }
+    for c in commands {
+        if console.open.is_empty() {
+            // Cheat codes: each letter as a key press.
+            for ch in c.chars() {
+                match letter_scan(ch) {
+                    Some(sc) => body += &format!("[K.I]::Scan({sc}); Start-Sleep -Milliseconds 30\n"),
+                    None => body += &format!("[K.I]::Text({}); Start-Sleep -Milliseconds 30\n", q(&ch.to_string())),
+                }
+            }
+        } else {
+            body += &format!("[K.I]::Text({}); Start-Sleep -Milliseconds 40\n", q(c));
+        }
+        if console.enter {
+            body += "[K.I]::Scan(0x1C)\n";
+        }
+        body += &format!("Start-Sleep -Milliseconds {ms}\n");
+    }
+    if !console.close.is_empty() {
+        body += &format!("{}\n", win_combo(&console.close));
+    }
+    format!(
+        r#"Add-Type -Namespace K -Name I -MemberDefinition '
 [StructLayout(LayoutKind.Sequential)] public struct KI {{ public ushort vk; public ushort sc; public uint fl; public uint t; public System.IntPtr x; }}
 [StructLayout(LayoutKind.Explicit, Size=40)] public struct IN {{ [FieldOffset(0)] public uint type; [FieldOffset(8)] public KI k; }}
 [DllImport("user32.dll")] public static extern uint SendInput(uint n, IN[] i, int s);
 public static void Key(ushort sc, uint fl) {{ var a = new IN[1]; a[0].type = 1; a[0].k.sc = sc; a[0].k.fl = fl; SendInput(1, a, System.Runtime.InteropServices.Marshal.SizeOf(typeof(IN))); }}
-public static void Scan(ushort sc) {{ Key(sc, 8); Key(sc, 10); }}
+public static void Scan(ushort sc) {{ Key(sc, 8); System.Threading.Thread.Sleep(20); Key(sc, 10); }}
 public static void Text(string s) {{ foreach (char c in s) {{ Key((ushort)c, 4); Key((ushort)c, 6); System.Threading.Thread.Sleep(15); }} }}';
-[K.I]::Scan({open}); Start-Sleep -Milliseconds {ms}
-foreach ($c in @({cmds})) {{ [K.I]::Text($c); Start-Sleep -Milliseconds 40; [K.I]::Scan(0x1C); Start-Sleep -Milliseconds {ms} }}
-if ({close} -ne 0) {{ [K.I]::Scan({close}) }}"#,
-            open = scan(&console.open),
-            ms = wait.as_millis(),
-            cmds = cmds.join(", "),
-            close = close,
-        );
+{body}"#
+    )
+}
+
+/// The X11 name of the key left of 1 on this keyboard (`grave` on US, `dead_circumflex` on German):
+/// xdotool presses keys by name, and a name the layout lacks would not reach games under Wine.
+fn key_left_of_1() -> Option<String> {
+    let out = Command::new("xmodmap").arg("-pke").stderr(Stdio::null()).output().ok()?;
+    let text = String::from_utf8_lossy(&out.stdout).to_string();
+    let line = text.lines().find(|l| l.split_whitespace().nth(1) == Some("49"))?;
+    line.split('=').nth(1)?.split_whitespace().next().map(str::to_string)
+}
+
+/// A pack key as xdotool takes it: the key left of 1 named as this keyboard names it.
+fn x11_key(key: &str) -> String {
+    let parts: Vec<&str> = key.split('+').collect();
+    let Some((base, mods)) = parts.split_last() else { return key.to_string() };
+    let base = match *base {
+        "grave" | "asciitilde" | "asciicircum" | "dead_circumflex" => key_left_of_1().unwrap_or_else(|| base.to_string()),
+        b => b.to_string(),
+    };
+    mods.iter().map(|m| m.to_string()).chain([base]).collect::<Vec<_>>().join("+")
+}
+
+/// Opens the console (if the pack has one), types each command (with Enter unless the pack says
+/// not to), closes it.
+pub fn send(console: &Console, commands: &[String]) -> Result<(), String> {
+    let wait = Duration::from_millis(console.delay_ms.max(50));
+    if cfg!(windows) {
+        let script = windows_script(console, commands, wait.as_millis());
         let ok = Command::new("powershell").args(["-NoProfile", "-Command", &script]).status().map_err(|e| e.to_string())?.success();
         return if ok { Ok(()) } else { Err("typing with SendInput failed".into()) };
     }
-    sh(&["key", "--clearmodifiers", &console.open])?;
-    sleep(wait);
+    if !console.open.is_empty() {
+        sh(&["key", "--clearmodifiers", &x11_key(&console.open)])?;
+        sleep(wait);
+    }
     for c in commands {
-        sh(&["type", "--clearmodifiers", "--delay", "25", "--", c])?;
-        sleep(Duration::from_millis(40));
-        sh(&["key", "--clearmodifiers", "Return"])?;
+        // Cheat codes go a little slower, so games that read the keyboard each frame see every key.
+        let delay = if console.open.is_empty() { "60" } else { "25" };
+        sh(&["type", "--clearmodifiers", "--delay", delay, "--", c])?;
+        if console.enter {
+            sleep(Duration::from_millis(40));
+            sh(&["key", "--clearmodifiers", "Return"])?;
+        }
         sleep(wait);
     }
     if !console.close.is_empty() {
-        sh(&["key", "--clearmodifiers", &console.close])?;
+        sh(&["key", "--clearmodifiers", &x11_key(&console.close)])?;
     }
     Ok(())
 }
@@ -164,7 +243,7 @@ pub fn cmd_console(ctx: &Ctx, args: &[String]) -> Result<(), String> {
                     println!("  {:<12} {:>5} Favor  {}", b.id, b.cost, b.name);
                 }
             }
-            println!("Starter packs: {}", consolepack::STARTERS.join(", "));
+            println!("Starter packs (kwezt-games console add <name>): {}", consolepack::STARTERS.join(", "));
             Ok(())
         }
         "add" => {
@@ -237,5 +316,25 @@ pub fn cmd_console(ctx: &Ctx, args: &[String]) -> Result<(), String> {
             Ok(())
         }
         other => Err(format!("unknown console command \"{other}\". Use list, add <pack|all>, check, buy <boon> or folder")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn windows_script_presses_combos_and_types_codes_as_keys() {
+        let console = Console { open: "alt+grave".into(), close: String::new(), delay_ms: 100, enter: true };
+        let s = windows_script(&console, &["campaign.add_gold_to_hero 1000".into()], 100);
+        assert!(s.contains("[K.I]::Key(56, 8); [K.I]::Scan(41); [K.I]::Key(56, 10);"));
+        assert!(s.contains("[K.I]::Text('campaign.add_gold_to_hero 1000')") && s.contains("Scan(0x1C)"));
+        let codes = Console { open: String::new(), close: String::new(), delay_ms: 100, enter: false };
+        let s = windows_script(&codes, &["HESOYAM".into()], 100);
+        assert!(s.contains("[K.I]::Scan(35)"), "H is scan code 0x23");
+        assert!(!s.contains("Scan(0x1C)") && !s.contains("Text('HESOYAM')"));
+        assert_eq!(letter_scan('q'), Some(0x10));
+        assert_eq!(letter_scan('M'), Some(0x32));
+        assert_eq!(letter_scan('0'), Some(0x0B));
     }
 }

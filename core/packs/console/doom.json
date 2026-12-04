@@ -1,0 +1,47 @@
+{
+  "game": "Doom",
+  "process": [
+    "gzdoom",
+    "gzdoom.exe",
+    "chocolate-doom",
+    "chocolate-doom.exe",
+    "crispy-doom",
+    "crispy-doom.exe",
+    "dsda-doom",
+    "dsda-doom.exe",
+    "prboom-plus",
+    "prboom-plus.exe"
+  ],
+  "console": {
+    "open": "",
+    "close": "",
+    "enter": false
+  },
+  "note": "Classic cheat codes typed while you play. For Doom, Doom II and Final Doom in GZDoom, Chocolate/Crispy Doom, DSDA or PrBoom+. Not on Nightmare difficulty.",
+  "boons": [
+    {
+      "id": "kfa",
+      "name": "All weapons, full ammo, armor and keys",
+      "cost": 60,
+      "commands": [
+        "idkfa"
+      ]
+    },
+    {
+      "id": "berserk",
+      "name": "Berserk pack (full health, strong punch)",
+      "cost": 25,
+      "commands": [
+        "idbeholds"
+      ]
+    },
+    {
+      "id": "invuln",
+      "name": "Invulnerability sphere (30 s)",
+      "cost": 30,
+      "commands": [
+        "idbeholdv"
+      ]
+    }
+  ]
+}

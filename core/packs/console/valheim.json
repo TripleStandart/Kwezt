@@ -1,0 +1,39 @@
+{
+  "game": "Valheim",
+  "steam_appid": "892970",
+  "process": [
+    "valheim.exe",
+    "valheim.x86_64"
+  ],
+  "console": {
+    "open": "F5",
+    "close": "F5"
+  },
+  "note": "Once per game start: press F5 and type devcommands. Valheim then turns off achievements for that session. Single player only.",
+  "boons": [
+    {
+      "id": "coins",
+      "name": "100 coins",
+      "cost": 40,
+      "commands": [
+        "spawn Coins 100"
+      ]
+    },
+    {
+      "id": "heal",
+      "name": "Full health",
+      "cost": 15,
+      "commands": [
+        "heal"
+      ]
+    },
+    {
+      "id": "food",
+      "name": "5 cooked meat",
+      "cost": 15,
+      "commands": [
+        "spawn CookedMeat 5"
+      ]
+    }
+  ]
+}

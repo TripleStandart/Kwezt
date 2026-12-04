@@ -1,0 +1,32 @@
+{
+  "game": "Grand Theft Auto: San Andreas",
+  "steam_appid": "12120",
+  "process": [
+    "gta-sa.exe",
+    "gta_sa.exe"
+  ],
+  "console": {
+    "open": "",
+    "close": "",
+    "enter": false
+  },
+  "note": "Classic cheat codes typed while you play (no menu open). Not for the Definitive Edition. Rockstar says cheats can stop some stats or achievements while on.",
+  "boons": [
+    {
+      "id": "hesoyam",
+      "name": "Health, armor and $250,000",
+      "cost": 50,
+      "commands": [
+        "HESOYAM"
+      ]
+    },
+    {
+      "id": "weapons",
+      "name": "Weapon set",
+      "cost": 40,
+      "commands": [
+        "LXGIWYL"
+      ]
+    }
+  ]
+}

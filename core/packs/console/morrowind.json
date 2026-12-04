@@ -1,0 +1,41 @@
+{
+  "game": "Morrowind",
+  "steam_appid": "22320",
+  "process": [
+    "Morrowind.exe",
+    "openmw",
+    "openmw.exe"
+  ],
+  "console": {
+    "open": "grave",
+    "close": "grave"
+  },
+  "note": "Works in the original game and in OpenMW. Close menus first.",
+  "boons": [
+    {
+      "id": "gold",
+      "name": "500 gold",
+      "cost": 40,
+      "commands": [
+        "player->additem gold_001 500"
+      ]
+    },
+    {
+      "id": "potions",
+      "name": "3 health potions",
+      "cost": 20,
+      "commands": [
+        "player->additem p_restore_health_s 3"
+      ]
+    },
+    {
+      "id": "lockpick",
+      "name": "Journeyman's lockpick and probe",
+      "cost": 15,
+      "commands": [
+        "player->additem pick_journeyman_01 1",
+        "player->additem probe_journeyman_01 1"
+      ]
+    }
+  ]
+}

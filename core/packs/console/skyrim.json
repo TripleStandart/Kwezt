@@ -1,0 +1,48 @@
+{
+  "game": "Skyrim Special Edition",
+  "steam_appid": "489830",
+  "process": [
+    "SkyrimSE.exe"
+  ],
+  "console": {
+    "open": "grave",
+    "close": "grave"
+  },
+  "note": "Close menus first; it works while you walk around.",
+  "boons": [
+    {
+      "id": "gold",
+      "name": "500 gold",
+      "cost": 40,
+      "commands": [
+        "player.additem f 500"
+      ]
+    },
+    {
+      "id": "lockpicks",
+      "name": "10 lockpicks",
+      "cost": 15,
+      "commands": [
+        "player.additem a 10"
+      ]
+    },
+    {
+      "id": "heal",
+      "name": "Full health, magicka and stamina",
+      "cost": 20,
+      "commands": [
+        "player.restoreav health 10000",
+        "player.restoreav magicka 10000",
+        "player.restoreav stamina 10000"
+      ]
+    },
+    {
+      "id": "carry",
+      "name": "+25 carry weight (keeps)",
+      "cost": 80,
+      "commands": [
+        "player.modav carryweight 25"
+      ]
+    }
+  ]
+}

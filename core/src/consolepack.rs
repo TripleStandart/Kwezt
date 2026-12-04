@@ -13,8 +13,14 @@
 //! }
 //! ```
 //!
-//! Key names are X11 key names (`grave` is the key left of 1, `F1`, `Return`, ...). Packs are for
-//! single-player games only; the helper refuses a game whose folder holds an anti-cheat.
+//! Key names are X11 key names (`grave` is the key left of 1, `F1`, `Return`, ...), optionally with
+//! `shift+`, `ctrl+` or `alt+` in front (`alt+grave`). A pack with no console key (`"open": ""`)
+//! is for games with classic cheat codes: the text is typed straight into the game, and with
+//! `"enter": false` no Enter follows. Packs are for single-player games only; the helper refuses a
+//! game whose folder holds an anti-cheat.
+//!
+//! The starter packs are the JSON files in `core/packs/console/`, built into the program. How to
+//! write one for another game: `games/PACKS.md`.
 
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -24,9 +30,14 @@ fn default_delay() -> u64 {
     150
 }
 
+fn yes() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Console {
-    /// The key that opens the console.
+    /// The key that opens the console; empty = no console, the text is typed into the game.
+    #[serde(default)]
     pub open: String,
     /// The key that closes it (often the same); empty = leave it to Escape.
     #[serde(default)]
@@ -34,6 +45,9 @@ pub struct Console {
     /// Wait after opening and between commands, in milliseconds.
     #[serde(default = "default_delay")]
     pub delay_ms: u64,
+    /// Press Enter after each command (false for cheat codes, which take effect as typed).
+    #[serde(default = "yes")]
+    pub enter: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -58,7 +72,20 @@ pub struct Pack {
 }
 
 /// Keys a pack may name. Kept small and known, so a pack cannot send odd key combinations.
-pub const KEYS: [&str; 16] = ["grave", "asciitilde", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12", "Escape", "Return"];
+/// `grave`, `asciitilde`, `asciicircum` and `dead_circumflex` all mean the key left of 1.
+pub const KEYS: [&str; 18] = [
+    "grave", "asciitilde", "asciicircum", "dead_circumflex", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12", "Escape", "Return",
+];
+
+/// Modifiers a key may have in front, as in `alt+grave` or `shift+Return`.
+pub const MODIFIERS: [&str; 3] = ["shift", "ctrl", "alt"];
+
+/// Whether a key name is allowed: one of `KEYS`, with up to three different `MODIFIERS` in front.
+pub fn key_ok(k: &str) -> bool {
+    let parts: Vec<&str> = k.split('+').collect();
+    let Some((base, mods)) = parts.split_last() else { return false };
+    KEYS.contains(base) && mods.iter().all(|m| MODIFIERS.contains(m)) && mods.iter().enumerate().all(|(i, m)| !mods[..i].contains(m))
+}
 
 impl Pack {
     pub fn validate(&self) -> Result<(), String> {
@@ -66,12 +93,9 @@ impl Pack {
             return Err(format!("{}: name the game's program in \"process\"", self.game));
         }
         for k in [&self.console.open, &self.console.close] {
-            if !k.is_empty() && !KEYS.contains(&k.as_str()) {
-                return Err(format!("{}: unknown key \"{k}\" (use one of {})", self.game, KEYS.join(", ")));
+            if !k.is_empty() && !key_ok(k) {
+                return Err(format!("{}: unknown key \"{k}\" (use one of {}, optionally with shift+, ctrl+ or alt+ in front)", self.game, KEYS.join(", ")));
             }
-        }
-        if self.console.open.is_empty() {
-            return Err(format!("{}: say which key opens the console", self.game));
         }
         for b in &self.boons {
             if b.cost <= 0 {
@@ -132,7 +156,11 @@ pub fn shop_entries(packs: &[Pack]) -> Vec<serde_json::Value> {
                     "kind": "game",
                     "cost": b.cost,
                     "minutes": 0,
-                    "note": format!("Kwezt types it into {}'s console the next time the game is in front on your computer.{note}", p.game),
+                    "note": if p.console.open.is_empty() {
+                        format!("Kwezt types the cheat code into {} the next time the game is in front on your computer.{note}", p.game)
+                    } else {
+                        format!("Kwezt types it into {}'s console the next time the game is in front on your computer.{note}", p.game)
+                    },
                 })
             })
         })
@@ -188,77 +216,44 @@ pub fn load_dir(dir: &Path) -> Loaded {
     out
 }
 
-pub const STARTERS: [&str; 5] = ["skyrim", "fallout4", "falloutnv", "oblivion", "hl2"];
+/// The starter packs, built in from `core/packs/console/<name>.json`. To add one: drop the JSON
+/// file there and add a line here (see games/PACKS.md).
+const BUILT_IN: [(&str, &str); 18] = [
+    ("skyrim", include_str!("../packs/console/skyrim.json")),
+    ("fallout4", include_str!("../packs/console/fallout4.json")),
+    ("falloutnv", include_str!("../packs/console/falloutnv.json")),
+    ("fallout3", include_str!("../packs/console/fallout3.json")),
+    ("oblivion", include_str!("../packs/console/oblivion.json")),
+    ("oblivionremastered", include_str!("../packs/console/oblivionremastered.json")),
+    ("morrowind", include_str!("../packs/console/morrowind.json")),
+    ("hl2", include_str!("../packs/console/hl2.json")),
+    ("gothic1", include_str!("../packs/console/gothic1.json")),
+    ("gothic2", include_str!("../packs/console/gothic2.json")),
+    ("gothic3", include_str!("../packs/console/gothic3.json")),
+    ("valheim", include_str!("../packs/console/valheim.json")),
+    ("subnautica", include_str!("../packs/console/subnautica.json")),
+    ("bannerlord", include_str!("../packs/console/bannerlord.json")),
+    ("gta3", include_str!("../packs/console/gta3.json")),
+    ("gtavc", include_str!("../packs/console/gtavc.json")),
+    ("gtasa", include_str!("../packs/console/gtasa.json")),
+    ("doom", include_str!("../packs/console/doom.json")),
+];
 
-/// Starter packs. Item codes are the games' own (0000000F is gold or caps, 0000000A lockpicks or
-/// bobby pins, 00023736 a Fallout 4 Stimpak, 00015169 a New Vegas Stimpak).
+pub const STARTERS: [&str; 18] = {
+    let mut names = [""; 18];
+    let mut i = 0;
+    while i < BUILT_IN.len() {
+        names[i] = BUILT_IN[i].0;
+        i += 1;
+    }
+    names
+};
+
+/// A starter pack by its name (the JSON file name without `.json`).
 pub fn starter(name: &str) -> Option<Pack> {
-    let text = match name.to_lowercase().as_str() {
-        "skyrim" => SKYRIM,
-        "fallout4" | "fo4" => FALLOUT4,
-        "falloutnv" | "newvegas" | "fnv" => FALLOUTNV,
-        "oblivion" => OBLIVION,
-        "hl2" | "halflife2" => HL2,
-        _ => return None,
-    };
-    serde_json::from_str(text).ok()
+    let name = name.to_lowercase();
+    BUILT_IN.iter().find(|(n, _)| *n == name).and_then(|(_, text)| serde_json::from_str(text).ok())
 }
-
-const SKYRIM: &str = r#"{
-  "game": "Skyrim Special Edition", "steam_appid": "489830", "process": ["SkyrimSE.exe"],
-  "console": { "open": "grave", "close": "grave" },
-  "note": "Close menus first; it works while you walk around.",
-  "boons": [
-    { "id": "gold", "name": "500 gold", "cost": 40, "commands": ["player.additem f 500"] },
-    { "id": "lockpicks", "name": "10 lockpicks", "cost": 15, "commands": ["player.additem a 10"] },
-    { "id": "heal", "name": "Full health, magicka and stamina", "cost": 20,
-      "commands": ["player.restoreav health 10000", "player.restoreav magicka 10000", "player.restoreav stamina 10000"] },
-    { "id": "carry", "name": "+25 carry weight (keeps)", "cost": 80, "commands": ["player.modav carryweight 25"] }
-  ]
-}"#;
-
-const FALLOUT4: &str = r#"{
-  "game": "Fallout 4", "steam_appid": "377160", "process": ["Fallout4.exe"],
-  "console": { "open": "grave", "close": "grave" },
-  "note": "Close menus first; it works while you walk around.",
-  "boons": [
-    { "id": "caps", "name": "500 caps", "cost": 40, "commands": ["player.additem f 500"] },
-    { "id": "stimpaks", "name": "5 Stimpaks", "cost": 25, "commands": ["player.additem 23736 5"] },
-    { "id": "bobbypins", "name": "10 bobby pins", "cost": 15, "commands": ["player.additem a 10"] },
-    { "id": "heal", "name": "Full health", "cost": 20, "commands": ["player.restoreav health 10000"] }
-  ]
-}"#;
-
-const FALLOUTNV: &str = r#"{
-  "game": "Fallout New Vegas", "steam_appid": "22380", "process": ["FalloutNV.exe"],
-  "console": { "open": "grave", "close": "grave" },
-  "note": "Close menus first; it works while you walk around.",
-  "boons": [
-    { "id": "caps", "name": "500 caps", "cost": 40, "commands": ["player.additem f 500"] },
-    { "id": "stimpaks", "name": "5 Stimpaks", "cost": 25, "commands": ["player.additem 15169 5"] },
-    { "id": "heal", "name": "Full health", "cost": 20, "commands": ["player.restoreav health 10000"] }
-  ]
-}"#;
-
-const OBLIVION: &str = r#"{
-  "game": "Oblivion", "steam_appid": "22330", "process": ["Oblivion.exe"],
-  "console": { "open": "grave", "close": "grave" },
-  "note": "For the original Oblivion (not the Remastered). Close menus first.",
-  "boons": [
-    { "id": "gold", "name": "500 gold", "cost": 40, "commands": ["player.additem f 500"] },
-    { "id": "lockpicks", "name": "10 lockpicks", "cost": 15, "commands": ["player.additem a 10"] }
-  ]
-}"#;
-
-const HL2: &str = r#"{
-  "game": "Half-Life 2", "steam_appid": "220", "process": ["hl2.exe", "hl2_linux"],
-  "console": { "open": "grave", "close": "grave" },
-  "note": "Needs the developer console on (Options > Keyboard > Advanced, or launch option -console). These use sv_cheats, which turns off achievements until you load a save or restart.",
-  "boons": [
-    { "id": "health", "name": "Two health kits", "cost": 20, "commands": ["sv_cheats 1", "give item_healthkit", "give item_healthkit", "sv_cheats 0"] },
-    { "id": "ammo", "name": "All weapons and full ammo", "cost": 80, "commands": ["sv_cheats 1", "impulse 101", "sv_cheats 0"] }
-  ]
-}"#;
 
 #[cfg(test)]
 mod tests {
@@ -266,9 +261,18 @@ mod tests {
 
     #[test]
     fn starters_are_valid_and_listed_in_the_shop() {
+        let mut games = std::collections::HashSet::new();
         for s in STARTERS {
-            starter(s).unwrap().validate().unwrap();
+            let p = starter(s).unwrap_or_else(|| panic!("starter {s} does not load"));
+            p.validate().unwrap();
+            assert!(games.insert(crate::boons::slug(&p.game)), "two starters for {}", p.game);
         }
+        let gta = starter("gtasa").unwrap();
+        assert!(gta.console.open.is_empty() && !gta.console.enter);
+        assert!(shop_entries(std::slice::from_ref(&gta))[0]["note"].as_str().unwrap().contains("cheat code"));
+        assert!(starter("skyrim").unwrap().console.enter);
+        let template: Pack = serde_json::from_str(include_str!("../../games/console-pack-template.json")).unwrap();
+        template.validate().unwrap();
         let packs = vec![starter("skyrim").unwrap()];
         let e = shop_entries(&packs);
         assert_eq!(e[0]["id"], "boon:skyrim-special-edition:gold");
@@ -292,6 +296,12 @@ mod tests {
         let mut p = starter("fallout4").unwrap();
         p.console.open = "ctrl+alt+Delete".into();
         assert!(p.validate().is_err());
+        p.console.open = "alt+alt+grave".into();
+        assert!(p.validate().is_err());
+        p.console.open = "alt+grave".into();
+        assert!(p.validate().is_ok());
+        p.console.open = String::new();
+        assert!(p.validate().is_ok(), "no console key: typed cheat codes");
         let mut p = starter("fallout4").unwrap();
         p.boons[0].commands = vec!["a\nb".into()];
         assert!(p.validate().is_err());

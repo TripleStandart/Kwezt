@@ -1,6 +1,17 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
+**New in 0.20.1:** 13 more games get boons, picked from your survey.
+- **Console packs:** Gothic, Gothic II, Gothic 3, Morrowind (also OpenMW), Fallout 3, Oblivion
+  Remastered, Valheim, Subnautica and Mount & Blade II: Bannerlord.
+- **Cheat-code packs (new kind, no console needed):** GTA III, Vice City and San Andreas (classic
+  versions) and Doom / Doom II in GZDoom and other source ports. Kwezt types the game's own cheat
+  code while the game is in front.
+- Some games need a switch once (Gothic: type MARVIN; Valheim: `devcommands`; Gothic 3 and
+  Bannerlord: one ini line). `kwezt-games console add <name>` tells you which.
+- Works on German keyboards: Kwezt presses the key left of 1, whatever it is labelled.
+- New guide `games/PACKS.md`: how game support works and how to add any game with one small file.
+
 **New in 0.19.1:** boons for Steam games, with no trainers or memory editing.
 - Many single-player games have their own console. Kwezt uses it like you would: when a boon is
   bought, it opens the console, types the game's own command and closes it, but only while that

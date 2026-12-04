@@ -1,0 +1,41 @@
+{
+  "game": "Oblivion Remastered",
+  "steam_appid": "2623190",
+  "process": [
+    "OblivionRemastered-Win64-Shipping.exe"
+  ],
+  "console": {
+    "open": "grave",
+    "close": "grave",
+    "delay_ms": 250
+  },
+  "note": "The Remastered keeps the original console commands. Close menus first.",
+  "boons": [
+    {
+      "id": "gold",
+      "name": "500 gold",
+      "cost": 40,
+      "commands": [
+        "player.additem f 500"
+      ]
+    },
+    {
+      "id": "lockpicks",
+      "name": "10 lockpicks",
+      "cost": 15,
+      "commands": [
+        "player.additem a 10"
+      ]
+    },
+    {
+      "id": "heal",
+      "name": "Full health, magicka and fatigue",
+      "cost": 20,
+      "commands": [
+        "player.restoreav health 10000",
+        "player.restoreav magicka 10000",
+        "player.restoreav fatigue 10000"
+      ]
+    }
+  ]
+}

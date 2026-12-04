@@ -1,0 +1,71 @@
+{
+  "game": "Gothic II",
+  "steam_appid": "39510",
+  "process": [
+    "Gothic2.exe",
+    "GOTHIC2.EXE"
+  ],
+  "console": {
+    "open": "F2",
+    "close": "F2",
+    "delay_ms": 250
+  },
+  "note": "Once per game start: type MARVIN while walking around (no window opens). That switches on the F2 console that Kwezt uses. Works in Night of the Raven too.",
+  "boons": [
+    {
+      "id": "gold",
+      "name": "20 gold",
+      "cost": 20,
+      "commands": [
+        "insert ItMi_Gold",
+        "insert ItMi_Gold",
+        "insert ItMi_Gold",
+        "insert ItMi_Gold",
+        "insert ItMi_Gold",
+        "insert ItMi_Gold",
+        "insert ItMi_Gold",
+        "insert ItMi_Gold",
+        "insert ItMi_Gold",
+        "insert ItMi_Gold",
+        "insert ItMi_Gold",
+        "insert ItMi_Gold",
+        "insert ItMi_Gold",
+        "insert ItMi_Gold",
+        "insert ItMi_Gold",
+        "insert ItMi_Gold",
+        "insert ItMi_Gold",
+        "insert ItMi_Gold",
+        "insert ItMi_Gold",
+        "insert ItMi_Gold"
+      ]
+    },
+    {
+      "id": "potions",
+      "name": "3 healing potions",
+      "cost": 20,
+      "commands": [
+        "insert ItPo_Health_02",
+        "insert ItPo_Health_02",
+        "insert ItPo_Health_02"
+      ]
+    },
+    {
+      "id": "mana",
+      "name": "3 mana potions",
+      "cost": 20,
+      "commands": [
+        "insert ItPo_Mana_02",
+        "insert ItPo_Mana_02",
+        "insert ItPo_Mana_02"
+      ]
+    },
+    {
+      "id": "heal",
+      "name": "Full health and mana",
+      "cost": 15,
+      "commands": [
+        "cheat full"
+      ]
+    }
+  ]
+}

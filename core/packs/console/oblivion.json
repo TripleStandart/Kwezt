@@ -1,0 +1,30 @@
+{
+  "game": "Oblivion",
+  "steam_appid": "22330",
+  "process": [
+    "Oblivion.exe"
+  ],
+  "console": {
+    "open": "grave",
+    "close": "grave"
+  },
+  "note": "For the original Oblivion (not the Remastered). Close menus first.",
+  "boons": [
+    {
+      "id": "gold",
+      "name": "500 gold",
+      "cost": 40,
+      "commands": [
+        "player.additem f 500"
+      ]
+    },
+    {
+      "id": "lockpicks",
+      "name": "10 lockpicks",
+      "cost": 15,
+      "commands": [
+        "player.additem a 10"
+      ]
+    }
+  ]
+}
