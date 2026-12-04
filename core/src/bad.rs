@@ -110,8 +110,8 @@ fn logs(events: &[Event], id: &str) -> (BTreeMap<NaiveDate, f64>, BTreeMap<Naive
             }
             let d = day_of(e.at_ms);
             if kind == "slip" {
-                let v = slips.entry(d).or_default();
-                *v = (*v + amount).max(0.0);
+                // Sum first, clamp after the loop: events with the same at_ms may come in any order.
+                *slips.entry(d).or_default() += amount;
                 if *amount > 0.0 {
                     last_slip = Some(e.at_ms);
                 }
@@ -119,6 +119,9 @@ fn logs(events: &[Event], id: &str) -> (BTreeMap<NaiveDate, f64>, BTreeMap<Naive
                 *urges.entry(d).or_default() += 1;
             }
         }
+    }
+    for v in slips.values_mut() {
+        *v = v.max(0.0);
     }
     (slips, urges, last_slip)
 }
@@ -470,6 +473,21 @@ mod tests {
         let mut all = ev.clone();
         all.extend(out);
         assert!(settle(&all, "d", 0, day("2026-11-08"), &tables, &mut rng).is_empty());
+    }
+
+    #[test]
+    fn undo_counts_even_when_it_sorts_before_the_slip() {
+        let tables = Tables::default();
+        let id = "bad:snack";
+        let t = at("2026-11-03", 15);
+        let mut ev = vec![set(id, at("2026-11-01", 12), json!({"title": "Snacking", "mode": "quit"}))];
+        // Same millisecond: the undo comes first in the list.
+        ev.push(Event::with_id("a-undo".into(), "d", t, EventKind::HabitLogged { item: id.into(), kind: "slip".into(), amount: -1.0 }));
+        ev.push(Event::with_id("b-slip".into(), "d", t, EventKind::HabitLogged { item: id.into(), kind: "slip".into(), amount: 1.0 }));
+        let (slips, _, _) = logs(&ev, id);
+        assert_eq!(slips.get(&day_of(t)).copied().unwrap_or(0.0), 0.0);
+        let st = status(&habits(&ev)[0], &ev, day("2026-11-04"), &tables);
+        assert!(st.periods.iter().all(|p| p.kept));
     }
 
     #[test]
