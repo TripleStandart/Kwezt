@@ -24,6 +24,12 @@ fn default_folder(name: &str) -> Option<String> {
             home.join(".steam/steam/steamapps/compatdata/2379780/pfx/drive_c/users/steamuser/AppData/Roaming/Balatro"),
             home.join(".var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/compatdata/2379780/pfx/drive_c/users/steamuser/AppData/Roaming/Balatro"),
         ],
+        // Vowkeeper makes <game folder>/kwezt the first time Minecraft starts with it.
+        "minecraft" => vec![
+            home.join(".minecraft/kwezt"),
+            home.join(".var/app/com.mojang.Minecraft/.minecraft/kwezt"),
+            dirs::config_dir().map(|d| d.join(".minecraft/kwezt")).unwrap_or_default(), // Windows: %APPDATA%\.minecraft
+        ],
         _ => vec![],
     };
     candidates.into_iter().find(|p| p.is_dir()).map(|p| p.to_string_lossy().to_string())
@@ -68,7 +74,11 @@ pub fn cmd_bridge(ctx: &Ctx, args: &[String]) -> Result<(), String> {
             if !pack.note.is_empty() {
                 println!("  Note: {}", pack.note);
             }
-            println!("Install the mod from games/mods/{name}/ (see its README). Boons show up in the Shop while Kwezt runs (kwezt-games start).");
+            if name == "minecraft" {
+                println!("The Minecraft side is the Vowkeeper mod, 1.12.0 or newer (see KWEZT.md in its repository). Boons show up in the Shop while Kwezt runs (kwezt-games start).");
+            } else {
+                println!("Install the mod from games/mods/{name}/ (see its README). Boons show up in the Shop while Kwezt runs (kwezt-games start).");
+            }
             Ok(())
         }
         "check" => {

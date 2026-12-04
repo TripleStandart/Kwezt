@@ -500,8 +500,8 @@ fn banner_kind(text: &str) -> &'static str {
     }
 }
 
-/// What the always-on HUD shows, written to `hud.json` (only when it changed).
-fn write_hud(path: &Path, events: &[Event], rules: &GateRules) {
+/// What the always-on HUD shows (`hud.json`), also handed to game mods as `kwezt_state.json`.
+fn hud_state(events: &[Event], rules: &GateRules) -> serde_json::Value {
     let b = balance(events);
     let today = chrono::Local::now().date_naive();
     let tasks = kwezt_core::items::tasks(events);
@@ -530,6 +530,19 @@ fn write_hud(path: &Path, events: &[Event], rules: &GateRules) {
         "bounty": bounty, "combo": combo, "combo_next_pct": (10 * combo).min(50), "combo_left_min": combo_left_min,
         "momentum": rewards::charges(events, "momentum"), "double": rewards::charges(events, "double"),
         "level": level, "level_title": rewards::level_title(level), "level_floor": rewards::level_floor(level), "level_next": rewards::level_floor(level + 1), "xp": b.xp});
+    v
+}
+
+/// Writes the HUD's state file (only when it changed) and each mod bridge's `kwezt_state.json`.
+fn write_hud(path: Option<&Path>, bridges: &[kwezt_core::bridge::Pack], events: &[Event], rules: &GateRules) {
+    if path.is_none() && bridges.is_empty() {
+        return;
+    }
+    let v = hud_state(events, rules);
+    for p in bridges {
+        let _ = kwezt_core::bridge::write_state(p, &v, kwezt_core::ledger::now_ms());
+    }
+    let Some(path) = path else { return };
     let text = v.to_string();
     if std::fs::read_to_string(path).ok().as_deref() != Some(text.as_str()) {
         let tmp = path.with_extension("json.tmp");
@@ -620,11 +633,16 @@ fn cmd_watch(ctx: &Ctx, feed: bool, overlay: bool) -> Result<(), String> {
                 }
             }
         }
-        if ctx.settings.hud {
-            if last_hud.elapsed() >= Duration::from_secs(60) {
-                last_hud = Instant::now();
-                write_hud(&hud_path, &ctx.ledger.events().unwrap_or_default(), &ctx.settings.gate);
+        // HUD and game mods' state files: every minute (so a mod sees Kwezt is still running) and
+        // whenever the ledger changes (below).
+        if last_hud.elapsed() >= Duration::from_secs(60) {
+            last_hud = Instant::now();
+            let bridges = games_bridge::packs(ctx);
+            if ctx.settings.hud || !bridges.is_empty() {
+                write_hud(ctx.settings.hud.then_some(hud_path.as_path()), &bridges, &ctx.ledger.events().unwrap_or_default(), &ctx.settings.gate);
             }
+        }
+        if ctx.settings.hud {
             let alive = hud_child.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None)));
             if !alive && hud_started.elapsed() >= Duration::from_secs(30) {
                 hud_started = Instant::now();
@@ -712,9 +730,7 @@ fn cmd_watch(ctx: &Ctx, feed: bool, overlay: bool) -> Result<(), String> {
         stamp = now_stamp;
         let events = ctx.ledger.events().unwrap_or_default();
         shop.refresh(&events);
-        if ctx.settings.hud {
-            write_hud(&hud_path, &events, &ctx.settings.gate);
-        }
+        write_hud(ctx.settings.hud.then_some(hud_path.as_path()), &games_bridge::packs(ctx), &events, &ctx.settings.gate);
         let new: Vec<&Event> = events.iter().filter(|e| !seen.contains(&e.id)).collect();
         if !new.is_empty() {
             let round = react(&new, kwezt_core::ledger::now_ms());

@@ -248,7 +248,14 @@ Balatro's save folder):
 ```
  Kwezt writes  kwezt_boons.json   {"version":1,"game":"Luanti","boons":[{"ticket":"buy1","boon":"diamonds","name":"5 diamonds"}]}
  mod appends   kwezt_claims.txt   buy1
+ Kwezt writes  kwezt_state.json   {"version":1,"game":"Luanti","updated_ms":...,"favor":120,"debt":0,"level":4,...}
 ```
+
+`kwezt_state.json` is optional for a mod: it holds what Kwezt's HUD shows (Favor, Debt, debt limit,
+`locked` reason or null, level and XP, `combo`, `momentum`, `double`, `bounty`, and `tasks`: up to 3
+of today's quests with `title`, `urgency`, `time`). It is rewritten every minute and whenever the
+ledger changes, so a mod should hide it when `updated_ms` is older than about 3 minutes (Kwezt is
+not running). Mods only read it: nothing a mod does may earn Kwezt Favor.
 
 1. A boon bought in the Shop gets a **ticket** (the purchase's id). While `kwezt-games start` runs,
    every 3 seconds Kwezt writes all unclaimed tickets of that game into `kwezt_boons.json`.
@@ -265,6 +272,12 @@ Kwezt's side is the same for every game (`core/src/bridge.rs`, `core/src/bin/gam
 against a small fake of each game's API.
 
 Commands: `kwezt-games bridge add <name> [folder]`, `bridge list`, `bridge check`, `bridge folder`.
+
+| Starter | Mod | Folder |
+| --- | --- | --- |
+| `luanti` | `games/mods/luanti/kwezt_bridge` | the world folder |
+| `balatro` | `games/mods/balatro/Kwezt` | Balatro's save folder (found by itself) |
+| `minecraft` | Vowkeeper 1.12.0+ (Fabric, TripleStandart/Vowkeeper, `KweztLink.java`, steps in its `KWEZT.md`) | `<game folder>/kwezt`, found by itself for the usual launcher |
 
 **Write a bridge mod for another game** (in whatever language its mod loader uses):
 
@@ -290,7 +303,8 @@ From the survey of 2026-12-04. Lowest effort first.
 | 1, pack + switch | The Witcher 3, Cyberpunk 2077 | console pack (console mod / CET) | shipped in 0.21.1 |
 | 2, Lua mod | Luanti, Balatro | mod bridge | shipped in 0.21.1 |
 | 2, Lua mod | Hades / Hades II | mod bridge (Lua mod loader) | next |
-| 3, Lua bridge for an existing mod | Taskbound Luanti mod | the Taskbound mod can read the same files | next, needs the Taskbound code |
-| 3, C# / Java mod | Stardew Valley (SMAPI), Terraria (tModLoader), Inscryption, Valheim, Hollow Knight (BepInEx), Vintage Story, Slay the Spire, Minecraft (Taskbound) | mod bridge | later: needs the game's files to build, so each is tested on your computer |
+| 3, existing Taskbound mod | Minecraft (Vowkeeper) | Vowkeeper 1.12.0 reads the bridge files, shows Kwezt's state | shipped in 0.22.1 |
+| 3, existing Taskbound mod | Oathbound (Luanti / Mineclonia), Taskbound (Vintage Story) | same files as Vowkeeper | needs those repositories added to the project |
+| 3, C# / Java mod | Stardew Valley (SMAPI), Terraria (tModLoader), Inscryption, Valheim, Hollow Knight (BepInEx), Slay the Spire | mod bridge | later: needs the game's files to build, so each is tested on your computer |
 | 4, unclear | Darkest Dungeon, Baldur's Gate 3 (Script Extender), Kingdom Come II, S.T.A.L.K.E.R. 2, Hogwarts Legacy, Gothic Remake, Hytale | needs checking (console unlockers or mod APIs vary) | later |
 | never | 7 Days to Die (EasyAntiCheat), No Man's Sky (online), Palworld (anti-cheat), Dying Light, Dishonored, Kingdom Come 1, Kenshi, Warband | | rule or no way in |
