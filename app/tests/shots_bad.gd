@@ -25,7 +25,6 @@ func _run() -> void:
 	var list: Array = main.bad_call("list")["habits"]
 	main.bad_call("urge", {"id": list[0]["id"]})
 	main.bad_call("slip", {"id": list[1]["id"], "amount": 45})
-	main._add_tab_icons()
 	main._show_tab(3)
 	await _shot("b1_habits")
 	main.scroll.scroll_vertical = 600

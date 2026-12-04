@@ -6,7 +6,7 @@ extends Node
 
 const KTheme := preload("res://ui/kwezt_theme.gd")
 const Charts := preload("res://ui/charts.gd")
-const Icons := preload("res://ui/icons.gd")
+const Icons := preload("res://ui/icons/icons.gd")
 const KIND_NAMES := {"real": "Real-life reward", "playtime": "Game time", "game": "In-game claim"}
 
 var main: Node
@@ -129,7 +129,7 @@ func _chests() -> void:
 		flow.add_child(b)
 	if chests.size() > 1:
 		var all: Button = main._button("Open all %d" % chests.size(), "Open every waiting chest at once.", _open.bind(""))
-		all.icon = Icons.tex("chest", 22, KTheme.GOLD)
+		all.icon = Icons.CHEST
 		c.add_child(all)
 
 
@@ -164,7 +164,7 @@ func _cards() -> void:
 			col.add_child(main._label("Use it from a shop item's Coupon button.", KTheme.MUTED, 14))
 		else:
 			var play: Button = main._button("Play", "Play this card now.", _play.bind(str(card["id"])))
-			play.icon = Icons.tex("star", 20, KTheme.GOLD)
+			play.icon = Icons.STAR
 			r.add_child(play)
 
 
@@ -249,7 +249,7 @@ func _shop_list() -> void:
 				col.add_child(main._label(str(it["note"]), KTheme.MUTED, 14))
 			var price := int(it.get("price", 0))
 			var buy: Button = main._button("%d" % price, "Buy it for %d Favor. You have %d Favor." % [price, favor], _buy.bind(str(it["id"]), ""))
-			buy.icon = Icons.tex("coin", 20, KTheme.GOLD)
+			buy.icon = Icons.COINS
 			if price > favor:
 				buy.modulate = Color(1, 1, 1, 0.55)
 			r.add_child(buy)

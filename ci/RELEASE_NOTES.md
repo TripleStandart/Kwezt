@@ -1,7 +1,16 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
-**New in 0.17.2:** a nicer look and phone-friendly scrolling. The app has its own font
+**New in 0.18.0: break bad habits and get rewarded.** On **Habits**, tap **Break one**: **Quit**
+(aim for zero from today) or **Cut down** (log for 14 days, then a limit 10 % under your usual that
+tightens as you succeed). Every clean day pays Favor and drops a chest, and quitting completely pays
+double. **Resisted an urge** pays right away (up to 5 a day). 1, 3, 7, 14, 30, 60, 90, 180 and
+365 clean days in a row drop bigger chests. Slips are logged honestly and never crushing: a slip only
+ends that day's reward, half your streak stays and your best run is kept. Debt only if you switch it
+on for that habit. Each card shows clean time or today's limit, streak, best run, urges beaten, the
+next milestone and the last 4 weeks. Two new badges: Breaking free and Urge surfer.
+
+**In 0.17.2:** a nicer look and phone-friendly scrolling. The app has its own font
 (Nunito), cards with soft shadows and buttons that look pressable, in every look. Scrolling works
 like other phone apps: a moving finger only scrolls, so text boxes no longer open the keyboard and
 sliders no longer jump while you scroll. Only a still tap clicks, ticks or opens the keyboard, a

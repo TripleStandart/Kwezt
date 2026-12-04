@@ -51,8 +51,6 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	_check(_find(main.content, "Cut down step by step") or _find_button(main.content, "Save"), "editor did not open")
-	main._add_tab_icons()
-	_check((main.tab_bar.get_child(3) as Button).icon != null, "tab has no icon")
 	for l in _labels(main.content):
 		if l.text.length() > 4 and l.get_line_count() > l.text.length() / 2:
 			failures.append("label one letter per line: '%s'" % l.text)

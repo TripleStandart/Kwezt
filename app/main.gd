@@ -20,7 +20,6 @@ const TABS := ["Today", "Calendar", "Tasks", "Habits", "Focus", "Shop", "Progres
 const SHOP_TAB := 5
 const MORE_TAB := 7
 const KTheme := preload("res://ui/kwezt_theme.gd")
-const Icons := preload("res://ui/icons.gd")
 const TaskEditor := preload("res://ui/task_editor.gd")
 # Building blocks every screen is made of; edit them as scenes in the Godot editor.
 const CARD_SCENE := preload("res://ui/components/card.tscn")
@@ -129,7 +128,6 @@ func _ready() -> void:
 	first_frame_done = true
 	_push_schedule()
 	_rewards_catch_up()
-	_add_tab_icons()
 
 
 func _notification(what: int) -> void:
@@ -1366,7 +1364,6 @@ func rebuild_look() -> void:
 		remove_child(child)
 		child.queue_free()
 	_build_ui()
-	_add_tab_icons()
 	_show_tab(tab)
 
 
@@ -1479,18 +1476,6 @@ func bad_call(cmd: String, arg: Dictionary = {}) -> Dictionary:
 	if core == null or not core.has_method("bad"):
 		return {"ok": false, "error": "not available"}
 	return _call(core.bad(cmd, JSON.stringify(arg)))
-
-
-const TAB_ICONS := ["sun", "calendar", "list", "flame", "clock", "chest", "chart", "dots"]
-
-## Small icons on the tabs (drawn once, after the first frame so start-up stays fast).
-func _add_tab_icons() -> void:
-	if tab_bar == null:
-		return
-	for i in mini(tab_bar.get_child_count(), TAB_ICONS.size()):
-		var b := tab_bar.get_child(i) as Button
-		b.icon = Icons.tex(TAB_ICONS[i], 20, TEXT)
-		b.expand_icon = false
 
 
 ## Calls a rewards command in the core (summary, shop, buy, open, ...) and returns the reply.

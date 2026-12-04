@@ -5,7 +5,7 @@ extends Node
 ## switched it on). Plus the editor to add or change one. Rules: kwezt_core::bad (Rust).
 
 const KTheme := preload("res://ui/kwezt_theme.gd")
-const Icons := preload("res://ui/icons.gd")
+const Icons := preload("res://ui/icons/icons.gd")
 
 var main: Node
 var editing := {}
@@ -20,15 +20,17 @@ func setup(m: Node) -> void:
 	var head := HBoxContainer.new()
 	main.content.add_child(head)
 	var icon := TextureRect.new()
-	icon.texture = Icons.tex("shield", 30, KTheme.GOOD)
-	icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	icon.texture = Icons.SHIELD
+	icon.modulate = KTheme.GOOD
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.custom_minimum_size = Vector2(34, 34)
 	head.add_child(icon)
 	var l: Label = main._label("Breaking bad habits", KTheme.GOLD, 24)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(l)
 	var add: Button = main._button("Break one", "Quit something or cut down on it. Clean days, resisted urges and milestones pay Favor and chests.", func(): _edit({"mode": "quit", "unit": "times", "period": "day"}))
-	add.icon = Icons.tex("plus", 20, KTheme.TEXT)
+	add.icon = Icons.ADD
 	head.add_child(add)
 	if list.is_empty() and editing.is_empty():
 		var c: VBoxContainer = main._card("Quit or cut down, and get rewarded", "Every clean day pays Favor and drops a chest. Resisting an urge pays right away. 1, 3, 7, 14, 30, 90... days clean drop bigger chests. A slip only costs that day's reward: your best run is kept and half your streak stays.")
@@ -71,24 +73,28 @@ func _habit_card(h: Dictionary) -> void:
 	big.add_theme_constant_override("separation", 12)
 	c.add_child(big)
 	var ic := TextureRect.new()
-	ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-	ic.custom_minimum_size = Vector2(52, 52)
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.custom_minimum_size = Vector2(46, 46)
 	big.add_child(ic)
 	var col := VBoxContainer.new()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.add_theme_constant_override("separation", 2)
 	big.add_child(col)
 	if h.get("phase") == "baseline":
-		ic.texture = Icons.tex("chart", 44, KTheme.MUTED)
+		ic.texture = Icons.TIMER
+		ic.modulate = KTheme.MUTED
 		col.add_child(main._label("Measuring: %d days left" % int(h.get("baseline_left_days", 0)), KTheme.TEXT, 22))
 		col.add_child(main._label("Just log honestly for now. Nothing is rewarded or punished yet. Then your first limit is 10 % under your usual amount.", KTheme.MUTED, 14))
 	elif quit:
-		ic.texture = Icons.tex("leaf", 44, KTheme.GOOD)
+		ic.texture = Icons.LEAF
+		ic.modulate = KTheme.GOOD
 		col.add_child(main._label("Clean for %s" % _duration(float(h.get("clean_ms", 0))), KTheme.GOOD, 26))
 		col.add_child(main._label("A clean %s pays +%d Favor and a chest." % [per, int(h.get("pays", 0))], KTheme.TEXT, 15))
 	else:
 		var over: bool = h.get("over", false)
-		ic.texture = Icons.tex("shield" if not over else "wave", 44, KTheme.GOOD if not over else KTheme.BAD)
+		ic.texture = Icons.SHIELD if not over else Icons.URGE
+		ic.modulate = KTheme.GOOD if not over else KTheme.BAD
 		col.add_child(main._label("%s: %s of %s %s" % ["Today" if per == "day" else "This week", _fmt(float(h.get("now_count", 0))), _fmt(float(h.get("target", 0))), unit_word], KTheme.BAD if over else KTheme.TEXT, 22))
 		if over:
 			col.add_child(main._label("Over the limit this %s. No reward this time; your streak keeps half and your best run stays." % per, KTheme.MUTED, 14))
@@ -108,7 +114,7 @@ func _habit_card(h: Dictionary) -> void:
 	var left := int(h.get("urge_paid_left", 0))
 	var urge: Button = main._button("Resisted an urge" + (" +%d" % int(h.get("urge_favor", 0)) if left > 0 else ""),
 		"You felt the urge and didn't. Pays %d Favor, up to 5 times a day (%d left today)." % [int(h.get("urge_favor", 0)), left], _urge.bind(str(h["id"])))
-	urge.icon = Icons.tex("wave", 22, KTheme.GOOD)
+	urge.icon = Icons.URGE
 	urge.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(urge)
 	var amount := SpinBox.new()
@@ -122,16 +128,16 @@ func _habit_card(h: Dictionary) -> void:
 	if h.get("unit") == "minutes" or not quit:
 		row.add_child(amount)
 	var slip: Button = main._button("I slipped" if quit else "Log", "Log it honestly. %s" % ("It costs no Debt." if not h.get("punish", false) else "Debt is on for this habit: only being worse than your usual costs Debt."), func(): _slip(str(h["id"]), amount.value))
-	slip.icon = Icons.tex("minus", 22, KTheme.TEXT)
+	slip.icon = Icons.MINUS
 	row.add_child(slip)
 	var row2 := HBoxContainer.new()
 	row2.add_theme_constant_override("separation", 8)
 	c.add_child(row2)
 	var undo: Button = main._button("Undo last log", "Take back a log you tapped by mistake.", func(): _undo(str(h["id"]), amount.value))
-	undo.icon = Icons.tex("undo", 18, KTheme.MUTED)
+	undo.icon = Icons.UNDO
 	row2.add_child(undo)
 	var ed: Button = main._button("Change", "Change the name, mode, limit or Debt setting, or delete it.", _edit.bind(h.duplicate()))
-	ed.icon = Icons.tex("gear", 18, KTheme.MUTED)
+	ed.icon = Icons.SETTINGS
 	row2.add_child(ed)
 
 
@@ -144,8 +150,11 @@ func _stat(parent: Control, icon: String, value: String, label: String) -> void:
 	top.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(top)
 	var t := TextureRect.new()
-	t.texture = Icons.tex(icon, 20, KTheme.GOLD)
-	t.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	t.texture = {"flame": Icons.FLAME, "trophy": Icons.TROPHY, "wave": Icons.URGE, "chest": Icons.CHEST}[icon]
+	t.modulate = KTheme.GOLD
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.custom_minimum_size = Vector2(22, 22)
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	top.add_child(t)
 	var a: Label = main._label(value, KTheme.TEXT, 22)
 	a.autowrap_mode = TextServer.AUTOWRAP_OFF
