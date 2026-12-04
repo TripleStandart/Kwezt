@@ -255,9 +255,10 @@ func _shop_list() -> void:
 			r.add_child(buy)
 			if coupon != "" and price <= 100:
 				r.add_child(main._button("Coupon", "Use your Coupon card: free.", _buy.bind(str(it["id"]), coupon)))
-			var ed: Button = main._button("✎", "Change or delete this reward.", func(): editing = it.duplicate(); _rebuild_keep_edit())
-			ed.custom_minimum_size = Vector2(48, 48)
-			r.add_child(ed)
+			if not str(it["id"]).begins_with("boon:"):  # game boons come from boon packs, not the shop list
+				var ed: Button = main._button("✎", "Change or delete this reward.", func(): editing = it.duplicate(); _rebuild_keep_edit())
+				ed.custom_minimum_size = Vector2(48, 48)
+				r.add_child(ed)
 	c.add_child(main._button("+ Add a reward", "Add your own reward with a price.", func(): editing = {"id": "", "kind": "real", "cost": 100, "name": "", "note": "", "minutes": 30}; _rebuild_keep_edit()))
 
 
