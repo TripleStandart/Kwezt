@@ -688,7 +688,9 @@ func _build_habits() -> void:
 	var prog := _call(core.progress(84))
 	var strips := {}
 	if prog.get("ok", false):
-		_build_progress(prog)
+		# Habits only here: a 12-week check-in heatmap and a 4-week strip per habit. The overall
+		# picture (all tasks, levels, badges) lives on the Progress tab.
+		_build_habit_heatmap(prog)
 		for hd in prog.get("habits", []):
 			strips[str(hd["id"])] = str(hd["days"])
 	var c := _card("Your habits", "Tap the circle when you have done it today (habits you do several times a day count up: 1/3, 2/3, 3/3). The streak counts the days in a row.")
@@ -760,78 +762,35 @@ func _build_habits() -> void:
 		row.add_child(edit)
 
 
-## Habit heatmap (12 weeks) and this week's numbers, at the top of the Habits tab.
-func _build_progress(p: Dictionary) -> void:
+## All habits together, last 12 weeks: brighter = more of that day's habits done.
+func _build_habit_heatmap(p: Dictionary) -> void:
 	var habits: Array = p.get("habits", [])
 	var days: Array = p.get("days", [])
-	if days.is_empty():
+	if habits.is_empty() or days.is_empty():
 		return
-	var week: Dictionary = p.get("week", {})
-	var c := _card("Your progress", "The last 12 weeks of habits and what this week brought in.")
-	# Numbers for the last 7 days.
-	var nums := HFlowContainer.new()
-	nums.add_theme_constant_override("h_separation", 18)
-	nums.add_theme_constant_override("v_separation", 6)
-	c.add_child(nums)
-	for pair in [[str(int(week.get("done", 0))), "done this week"], ["+%d" % int(week.get("favor", 0)), "Favor this week"],
-			[_minutes_text(int(week.get("focus_minutes", 0))), "focused"]]:
-		var box := VBoxContainer.new()
-		box.add_theme_constant_override("separation", -2)
-		for part in [[pair[0], GOLD, 28], [pair[1], MUTED, 14]]:
-			var l := _label(part[0], part[1], part[2])
-			l.autowrap_mode = TextServer.AUTOWRAP_OFF  # inside a flow row: no width to wrap in
-			box.add_child(l)
-		nums.add_child(box)
-	# Done per day, last 14 days.
-	var bars := BarChart.new()
-	bars.custom_minimum_size = Vector2(0, 110)
-	bars.bar_color = GOLD.darkened(0.15)
-	bars.last_color = GOLD
-	bars.text_color = MUTED
+	var c := _card("Habit check-ins", "The last 12 weeks, one square per day (Monday on top). Brighter = more of your habits done.")
+	var n: int = str(habits[0]["days"]).length()
 	var vals := []
 	var labs := []
-	var tips := []
-	var week_letters := ["S", "M", "T", "W", "T", "F", "S"]
-	for d in days.slice(maxi(0, days.size() - 14)):
-		vals.append(int(d.get("done", 0)))
-		var wd := int(Time.get_datetime_dict_from_datetime_string(str(d["day"]) + "T12:00:00", true).get("weekday", 0))
-		labs.append(week_letters[wd])
-		tips.append("%s: %d done, +%d Favor" % [_nice_day(str(d["day"])), int(d.get("done", 0)), int(d.get("favor", 0))])
-	bars.values = vals
-	bars.labels = labs
-	bars.tips = tips
-	bars.tooltip_text = "Things done per day, last 2 weeks (today on the right)."
-	c.add_child(bars)
-	var best: Variant = p.get("best_day")
-	if best is Dictionary:
-		c.add_child(_label("Best day: %s with %d done" % [_nice_day(str(best["day"])), int(best["done"])], MUTED, 15))
-	if habits.is_empty():
-		return
-	# All habits together: how much of each day's habits got done.
-	c.add_child(_label("Habits, last 12 weeks", TEXT, 17))
-	var n: int = str(habits[0]["days"]).length()
-	var hvals := []
-	var hlabs := []
 	for i in n:
 		var due := 0.0
 		var got := 0.0
 		for hd in habits:
 			var ch := str(hd["days"])[i]
-			if ch == "-" or (ch == "o"):
+			if ch == "-" or ch == "o":
 				continue
 			due += 1.0
 			got += 1.0 if ch == "d" else (0.5 if ch == "p" else 0.0)
-		hvals.append(got / due if due > 0.0 else -1.0)
-		hlabs.append("%s: %d of %d" % [_nice_day(str(days[i]["day"])) if i < days.size() else "", int(got), int(due)])
+		vals.append(got / due if due > 0.0 else -1.0)
+		labs.append("%s: %d of %d" % [_nice_day(str(days[i]["day"])) if i < days.size() else "", int(got), int(due)])
 	var hm := Heatmap.new()
 	_paint_heatmap(hm)
 	var wd0 := int(Time.get_datetime_dict_from_datetime_string(str(p.get("from", "")) + "T12:00:00", true).get("weekday", 1))
 	hm.first_weekday = (wd0 + 6) % 7
-	var avail := get_viewport_rect().size.x - 80.0
-	hm.cell = clampf(floor(avail / 12.0) - 3.0, 10.0, 18.0)
-	hm.values = hvals
-	hm.labels = hlabs
-	hm.tooltip_text = "Each square is a day (Monday on top): brighter = more of your habits done."
+	hm.cell = clampf(floor((get_viewport_rect().size.x - 80.0) / 13.0) - 3.0, 10.0, 18.0)
+	hm.values = vals
+	hm.labels = labs
+	hm.tooltip_text = "Each square is a day: brighter = more of your habits done."
 	c.add_child(hm)
 
 
@@ -841,12 +800,6 @@ func _paint_heatmap(h: Heatmap) -> void:
 	h.empty_color = Color(TEXT, 0.09)
 	h.none_color = Color(TEXT, 0.03)
 	h.today_outline = Color(TEXT, 0.7)
-
-
-func _minutes_text(m: int) -> String:
-	if m < 60:
-		return "%d min" % m
-	return "%d h %02d" % [m / 60, m % 60]
 
 
 # ------------------------------------------------------------------ quick add: live meaning and suggestions

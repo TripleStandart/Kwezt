@@ -1,6 +1,6 @@
 extends SceneTree
 ## Habits done several times a day count up (1/3, 2/3, 3/3) and the Habits tab shows the
-## progress card with its heatmap. Saves a screenshot to the data folder when not headless.
+## 4-week strip per habit. Saves a screenshot to the data folder when not headless.
 ## Run: KWEZT_DATA_DIR=$(mktemp -d) godot --headless --path app -s res://tests/test_habits.gd
 
 func _initialize() -> void:
@@ -42,8 +42,6 @@ func _run() -> void:
 	await process_frame
 	if not _find(main.content, "Heatmap"):
 		failures.append("no heatmap on the Habits tab")
-	if not _find(main.content, "BarChart"):
-		failures.append("no bar chart on the Habits tab")
 	var p: Dictionary = main._call(main.core.progress(84))
 	if int(p.get("week", {}).get("done", 0)) != 3:
 		failures.append("week done = %s" % p.get("week"))
