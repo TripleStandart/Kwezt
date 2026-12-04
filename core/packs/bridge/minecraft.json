@@ -1,0 +1,13 @@
+{
+  "game": "Minecraft",
+  "note": "Single player only. Needs Vowkeeper 1.12.0 or newer (Fabric).",
+  "boons": [
+    { "id": "diamonds", "name": "5 diamonds", "cost": 40 },
+    { "id": "iron", "name": "16 iron ingots", "cost": 30 },
+    { "id": "food", "name": "16 bread", "cost": 15 },
+    { "id": "torches", "name": "32 torches", "cost": 10 },
+    { "id": "golden_apple", "name": "1 golden apple", "cost": 25 },
+    { "id": "xp", "name": "16 bottles o' enchanting", "cost": 20 },
+    { "id": "heal", "name": "Full health and food", "cost": 15 }
+  ]
+}

@@ -23,6 +23,8 @@ use std::path::{Path, PathBuf};
 
 pub const BOONS_FILE: &str = "kwezt_boons.json";
 pub const CLAIMS_FILE: &str = "kwezt_claims.txt";
+/// Kwezt's numbers for a mod to show (Favor, Debt, level, buffs, today's quests). Read-only for the mod.
+pub const STATE_FILE: &str = "kwezt_state.json";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Boon {
@@ -122,6 +124,22 @@ pub fn write_boons(p: &Pack, tickets: &[Ticket]) -> std::io::Result<bool> {
     Ok(true)
 }
 
+/// Writes the state file for the mod to show: the HUD's numbers plus `version` and `updated_ms`, so a
+/// mod can hide old numbers when Kwezt stops running. Skipped quietly when the folder is gone.
+pub fn write_state(p: &Pack, state: &serde_json::Value, now_ms: i64) -> std::io::Result<()> {
+    let dir = p.dir();
+    if !dir.is_dir() {
+        return Ok(());
+    }
+    let mut v = state.clone();
+    if let Some(o) = v.as_object_mut() {
+        o.insert("version".into(), 1.into());
+        o.insert("game".into(), p.game.clone().into());
+        o.insert("updated_ms".into(), now_ms.into());
+    }
+    write_atomic(&dir.join(STATE_FILE), &(v.to_string() + "\n"))
+}
+
 /// Takes the tickets the mod claimed. The claims file is moved aside first, so a line the mod
 /// appends meanwhile lands in a new file and is read next time.
 pub fn take_claims(p: &Pack) -> Vec<String> {
@@ -169,9 +187,15 @@ pub fn load_dir(dir: &Path) -> Loaded {
 
 /// Starter bridge packs, built in from `core/packs/bridge/<name>.json`. The matching mods are in
 /// `games/mods/<name>/`.
-const BUILT_IN: [(&str, &str); 2] = [("luanti", include_str!("../packs/bridge/luanti.json")), ("balatro", include_str!("../packs/bridge/balatro.json"))];
+const BUILT_IN: [(&str, &str); 3] = [
+    ("luanti", include_str!("../packs/bridge/luanti.json")),
+    ("balatro", include_str!("../packs/bridge/balatro.json")),
+    ("minecraft", include_str!("../packs/bridge/minecraft.json")),
+];
 
-pub const STARTERS: [&str; 2] = ["luanti", "balatro"];
+/// `minecraft` is served by the Vowkeeper mod (TripleStandart/Vowkeeper, `KweztLink.java`), not by a mod in
+/// `games/mods/`.
+pub const STARTERS: [&str; 3] = ["luanti", "balatro", "minecraft"];
 
 pub fn starter(name: &str) -> Option<Pack> {
     let name = name.to_lowercase();
@@ -216,6 +240,9 @@ mod tests {
         assert_eq!(take_claims(&p), vec!["buy1".to_string(), "buy2".to_string()]);
         assert!(take_claims(&p).is_empty(), "claims are taken once");
         assert!(!d.join(CLAIMS_FILE).exists());
+        write_state(&p, &serde_json::json!({"favor": 12, "debt": 0}), 5).unwrap();
+        let s: serde_json::Value = serde_json::from_str(&fs::read_to_string(d.join(STATE_FILE)).unwrap()).unwrap();
+        assert_eq!((s["favor"].as_i64(), s["updated_ms"].as_i64(), s["version"].as_i64()), (Some(12), Some(5), Some(1)));
         fs::remove_dir_all(&d).ok();
     }
 

@@ -1,6 +1,14 @@
 Kwezt turns your tasks and habits into rewards. Install the APK on Android, or download the
 Linux or Windows build and run it. Test steps for each release are in the project's tests folder.
 
+**New in 0.22.1:** your Minecraft mod talks to Kwezt.
+- **Minecraft (Vowkeeper 1.12.0)** gets Kwezt shop boons: 5 diamonds, 16 iron, 16 bread, 32 torches,
+  a golden apple, XP bottles or full health, delivered in single-player worlds within seconds.
+  Run `kwezt-games bridge add minecraft` once (steps in Vowkeeper's KWEZT.md).
+- Game mods can now show your Kwezt numbers: `kwezt-games start` writes `kwezt_state.json`
+  (Favor, Debt, level, buffs, next quest) next to each mod's boons file. Vowkeeper shows it as a
+  line above the hotbar. Nothing earned in a game turns into Kwezt Favor.
+
 **New in 0.21.2:** a tidier app on every platform.
 - Every tab and the top bar are now Godot scenes, so a Godot developer can rearrange them in the
   editor (new reusable pieces: habit row, stat, badge tile, chest button).
