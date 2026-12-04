@@ -495,8 +495,22 @@ fn write_hud(path: &Path, events: &[Event], rules: &GateRules) {
         Decision::Block(why) => Some(why.to_string()),
         Decision::Allow { .. } => None,
     };
+    // Buffs from the rewards rules: today's Bounty task, the running combo, cards in play, level.
+    use kwezt_core::rewards;
+    let now = kwezt_core::ledger::now_ms();
+    let bounty = rewards::bounty(&tasks, events, today).and_then(|id| tasks.iter().find(|t| t.id == id)).map(|t| t.title.clone());
+    let combo = rewards::combo_count(events, now);
+    let combo_left_min = if combo > 0 {
+        events.iter().rev().find(|e| matches!(e.kind, EventKind::TaskDone { favor, .. } if favor > 0) && !e.id.contains('#')).map(|e| ((e.at_ms + rewards::COMBO_WINDOW_MS - now).max(0) + 59_999) / 60_000)
+    } else {
+        None
+    };
+    let level = rewards::level_for(b.xp);
     let v = serde_json::json!({"favor": b.favor, "debt": b.debt, "debt_limit": rules.debt_limit, "playtime_secs": b.playtime_secs,
-        "playtime_mode": rules.mode == GateMode::Playtime, "locked": locked, "tasks": focus});
+        "playtime_mode": rules.mode == GateMode::Playtime, "locked": locked, "tasks": focus,
+        "bounty": bounty, "combo": combo, "combo_next_pct": (10 * combo).min(50), "combo_left_min": combo_left_min,
+        "momentum": rewards::charges(events, "momentum"), "double": rewards::charges(events, "double"),
+        "level": level, "level_title": rewards::level_title(level), "level_floor": rewards::level_floor(level), "level_next": rewards::level_floor(level + 1), "xp": b.xp});
     let text = v.to_string();
     if std::fs::read_to_string(path).ok().as_deref() != Some(text.as_str()) {
         let tmp = path.with_extension("json.tmp");
@@ -1527,8 +1541,8 @@ mod tests {
     #[test]
     fn reacts_to_recent_events_only() {
         let now = 100_000_000;
-        let a = ev(now - 1000, EventKind::TaskDone { title: "Dishes".into(), grade: "easy".into(), favor: 10, source: None });
-        let old = ev(now - 3_600_000, EventKind::TaskDone { title: "Old".into(), grade: "easy".into(), favor: 10, source: None });
+        let a = ev(now - 1000, EventKind::TaskDone { title: "Dishes".into(), grade: "easy".into(), favor: 10, source: None, buffs: vec![] });
+        let old = ev(now - 3_600_000, EventKind::TaskDone { title: "Old".into(), grade: "easy".into(), favor: 10, source: None, buffs: vec![] });
         let m1 = ev(now, EventKind::TaskMissed { title: "Gym".into(), grade: "hard".into(), debt: 18, source: None });
         let m2 = ev(now, EventKind::TaskMissed { title: "Taxes".into(), grade: "epic".into(), debt: 30, source: None });
         let free = ev(now, EventKind::TaskMissed { title: "Read".into(), grade: "easy".into(), debt: 0, source: None });

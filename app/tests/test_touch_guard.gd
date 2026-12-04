@@ -23,7 +23,7 @@ func _run() -> void:
 	var main: Control = load("res://main.tscn").instantiate()
 	root.add_child(main)
 	await _frames(3)
-	main._show_tab(5)   # More: long, with text boxes and sliders
+	main._show_tab(main.MORE_TAB)   # More: long, with text boxes and sliders
 	await _frames(4)
 	var scroll: ScrollContainer = main.scroll
 	var field := _first_visible(scroll, "LineEdit") as LineEdit

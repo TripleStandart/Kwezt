@@ -538,7 +538,7 @@ fn run(args: Vec<String>) -> Result<(), String> {
                 }
                 "done" => {
                     ledger
-                        .append(&Event::new(&cfg.device_id, EventKind::TaskDone { title: c.title.clone(), grade: g.grade.clone(), favor: g.favor, source: None }))
+                        .append(&Event::new(&cfg.device_id, EventKind::TaskDone { title: c.title.clone(), grade: g.grade.clone(), favor: g.favor, source: None, buffs: vec![] }))
                         .map_err(io)?;
                     println!("Quest complete: {}  +{} Favor  [{}]", c.title, g.favor, describe(&g));
                 }
@@ -597,6 +597,12 @@ fn run(args: Vec<String>) -> Result<(), String> {
                         _ => "task      edited".to_string(),
                     },
                     EventKind::TimeLogged { minutes, kind, .. } => format!("{:<9} {minutes} min", kind),
+                    EventKind::ChestRolled { tier, .. } => format!("chest     {tier} chest dropped"),
+                    EventKind::ChestOpened { .. } => "chest     opened".to_string(),
+                    EventKind::ItemBought { name, cost, currency, .. } => format!("bought    {name}  {cost} {currency}"),
+                    EventKind::ItemRedeemed { .. } => "enjoyed   a reward".to_string(),
+                    EventKind::RansomPaid { amount, .. } => format!("ransom    {amount} Favor to the Collector"),
+                    EventKind::CardPlayed { kind, .. } => format!("card      {kind} played"),
                 };
                 let mine = if e.device == cfg.device_id { "" } else { "  (other device)" };
                 println!("{}  {what}{mine}", format_time(e.at_ms));

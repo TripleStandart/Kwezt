@@ -60,7 +60,7 @@ func _run() -> void:
 			failures.append("event missing on %s" % name)
 		if not _has_text(main.content, "Birthday Ana"):
 			failures.append("all-day event missing on %s" % name)
-	main._show_tab(5)
+	main._show_tab(main.MORE_TAB)
 	await process_frame
 	if not _has_text(main.content, "Phone calendar"):
 		failures.append("no Phone calendar card under More")

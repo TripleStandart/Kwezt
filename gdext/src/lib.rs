@@ -8,6 +8,7 @@ use godot::prelude::*;
 use kwezt_core::capture;
 use kwezt_core::grading::{grade, Outcome, Tables};
 use kwezt_core::items::{self, Task};
+use kwezt_core::rewards;
 use kwezt_core::ledger::{balance, now_ms, Event, Ledger};
 use serde_json::{json, Map, Value};
 use std::path::PathBuf;
@@ -131,6 +132,8 @@ impl KweztCore {
             "best_streak": t.streak(today).1,
             "streak_bonus_pct": ((items::streak_bonus(t, today) - 1.0) * 100.0).round() as i64,
             "done_today": t.occurrences(today, today).iter().any(|(k, _)| t.done.contains_key(k)),
+            "per_day": t.needed(),
+            "reps_today": t.occurrences(today, today).iter().map(|(k, _)| t.reps_of(k)).max().unwrap_or(0),
             "repeat_text": t.repeat.as_ref().map(items::describe_repeat),
             "repeat_word": t.repeat.as_ref().map(repeat_word),
         })
@@ -289,6 +292,19 @@ impl KweztCore {
         run().unwrap_or_else(err)
     }
 
+    /// Progress for the last `days` days: a heatmap per habit ("d" done, "p" partly, "m" missed,
+    /// "o" open today, "-" not due), totals per day and for the last 7 days.
+    #[func]
+    fn progress(&self, days: i64) -> GString {
+        let run = || -> Result<GString, String> {
+            let (ledger, list) = self.load()?;
+            let events = self.events(&ledger)?;
+            let p = kwezt_core::progress::progress(&list, &events, kwezt_today(), days.clamp(7, 400) as u32);
+            Ok(ok(serde_json::to_value(p).map_err(|e| e.to_string())?))
+        };
+        run().unwrap_or_else(err)
+    }
+
     // ------------------------------------------------------------ reminders on a computer
 
     /// Shows reminders that are due now and not shown yet on this device. `notify_os`: also as
@@ -406,7 +422,7 @@ impl KweztCore {
                         }
                         f.insert("title".into(), t.into());
                     }
-                    "due_day" | "due_time" | "priority" | "estimate_minutes" | "habit" | "reminders" => {
+                    "due_day" | "due_time" | "priority" | "estimate_minutes" | "habit" | "reminders" | "per_day" => {
                         f.insert(k.clone(), val.clone());
                     }
                     "repeat" => match val.as_str() {
@@ -551,28 +567,36 @@ impl KweztCore {
         run().unwrap_or_else(err)
     }
 
-    /// Finishes the current occurrence. Returns `{"ok":true,"favor":20,"late":false,"debt_cleared":0,"title":...}`.
+    /// Finishes the current occurrence with every reward: buffs, a chest, level-up chests.
+    /// Returns `{"ok":true,"favor":20,"base":15,"buffs":[..],"late":false,"debt_cleared":0,
+    /// "chest":{"id","tier"},"level_before":2,"level":3,"level_title":..,"xp":..,"floor":..,"next":..}`.
     #[func]
     fn finish(&self, id: GString) -> GString {
         let run = || -> Result<GString, String> {
             let (ledger, list) = self.load()?;
             let t = list.iter().find(|t| t.id == id.to_string()).ok_or("task not found")?;
-            let was_late = t.missed.keys().any(|k| !t.done.contains_key(k));
-            let bonus = if was_late { 1.0 } else { items::streak_bonus(t, kwezt_today()) };
-            let streak = if t.habit { t.streak(kwezt_today()).0 + 1 } else { 0 };
-            let events = items::finish(t, &self.device, now_ms(), kwezt_today(), &self.tables)?;
-            self.append_all(&ledger, &events)?;
-            let mut favor = 0;
-            let mut cleared = 0;
-            for e in &events {
-                match &e.kind {
-                    kwezt_core::ledger::EventKind::TaskDone { favor: f, .. } => favor = *f,
-                    kwezt_core::ledger::EventKind::DebtCleared { amount, .. } => cleared = *amount,
-                    _ => {}
-                }
-            }
-            let bonus_pct = ((bonus - 1.0) * 100.0).round() as i64;
-            Ok(ok(json!({ "title": t.title, "favor": favor, "late": was_late, "debt_cleared": cleared, "habit": t.habit, "streak": streak, "bonus_pct": bonus_pct })))
+            let events = self.events(&ledger)?;
+            let mut rng = rewards::Rng::from_entropy();
+            let (new, summary) = rewards::finish(t, &list, &events, &self.device, now_ms(), kwezt_today(), &self.tables, &mut rng)?;
+            self.append_all(&ledger, &new)?;
+            Ok(ok(summary))
+        };
+        run().unwrap_or_else(err)
+    }
+
+    /// Rewards commands (see kwezt_core::rewards::api): summary, shop, buy, redeem, ransom,
+    /// open, play, equip, save_shop, badges, stats, buffs, catch_up. `arg` is JSON.
+    #[func]
+    fn rewards(&self, cmd: GString, arg: GString) -> GString {
+        let run = || -> Result<GString, String> {
+            let (ledger, list) = self.load()?;
+            let events = self.events(&ledger)?;
+            let a: Value = if arg.is_empty() { json!({}) } else { serde_json::from_str(&arg.to_string()).map_err(|e| e.to_string())? };
+            let ctx = rewards::Ctx { events: &events, list: &list, device: &self.device, now_ms: now_ms(), today: kwezt_today() };
+            let mut rng = rewards::Rng::from_entropy();
+            let (reply, new) = rewards::api(&cmd.to_string(), &a, &ctx, &mut rng)?;
+            self.append_all(&ledger, &new)?;
+            Ok(ok(reply))
         };
         run().unwrap_or_else(err)
     }
@@ -635,7 +659,8 @@ impl KweztCore {
         let run = || -> Result<GString, String> {
             let (ledger, _) = self.load()?;
             let b = balance(&self.events(&ledger)?);
-            Ok(ok(json!({ "favor": b.favor, "debt": b.debt, "xp": b.xp, "done": b.done, "missed": b.missed })))
+            let level = rewards::level_for(b.xp);
+            Ok(ok(json!({ "favor": b.favor, "debt": b.debt, "xp": b.xp, "done": b.done, "missed": b.missed, "shards": b.shards, "level": level })))
         };
         run().unwrap_or_else(err)
     }
@@ -734,6 +759,7 @@ pub fn schedule_value(list: &[Task], days: i64) -> Value {
                 "id": t.id, "title": t.title, "time": t.due_time.map(|x| x.format("%H:%M").to_string()),
                 "due_today": !due.is_empty(), "done_today": due.iter().any(|(k, _)| t.done.contains_key(k)),
                 "streak": streak, "best": best,
+                "per_day": t.needed(), "reps_today": due.iter().map(|(k, _)| t.reps_of(k)).max().unwrap_or(0),
             })
         })
         .collect();

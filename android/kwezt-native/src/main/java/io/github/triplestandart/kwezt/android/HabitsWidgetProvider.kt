@@ -32,7 +32,10 @@ class HabitsWidgetProvider : KweztWidgetProvider() {
                 if (isDone) done++
                 val time = if (h.isNull("time")) "" else h.optString("time") + "  "
                 val streak = h.optInt("streak", 0)
-                val mark = when { isDone -> "✓"; isDue -> "○"; else -> "·" }
+                val perDay = h.optInt("per_day", 1)
+                val reps = h.optInt("reps_today", 0)
+                // Several times a day: show the count, e.g. "2/3"; each tap adds one.
+                val mark = when { perDay > 1 && isDue -> "$reps/$perDay"; isDone -> "✓"; isDue -> "○"; else -> "·" }
                 val tail = if (streak > 0) "   🔥$streak" else ""
                 val color = when { isDone -> style.accent; isDue -> style.text; else -> style.muted }
                 rows.add(KweztWidgets.Row("$mark  $time${h.optString("title")}$tail", color))
@@ -69,11 +72,16 @@ class HabitsWidgetProvider : KweztWidgetProvider() {
                 KweztCore.ensureInit(app)
                 val out = org.json.JSONObject(KweztCore.call("finish_task", org.json.JSONObject().put("id", id).toString()))
                 if (out.optBoolean("ok")) {
-                    markDone(app, id)
+                    val rep = out.optInt("rep", 1)
+                    val perDay = out.optInt("per_day", 1)
+                    if (!out.optBoolean("already")) markDone(app, id, rep, perDay)
                     KweztWidgets.refreshAll(app)
                     val favor = out.optInt("favor", 0)
-                    val text = if (out.optBoolean("already")) "Already done today: ${out.optString("title")}"
-                        else "✓ ${out.optString("title")}  +$favor Favor"
+                    val text = when {
+                        out.optBoolean("already") -> "Already done today: ${out.optString("title")}"
+                        perDay > 1 -> "✓ ${out.optString("title")} $rep/$perDay  +$favor Favor"
+                        else -> "✓ ${out.optString("title")}  +$favor Favor"
+                    }
                     android.os.Handler(android.os.Looper.getMainLooper()).post { Toast.makeText(app, text, Toast.LENGTH_SHORT).show() }
                 }
             } catch (e: Throwable) {
@@ -85,18 +93,21 @@ class HabitsWidgetProvider : KweztWidgetProvider() {
     }
 
     /** Shows the tick at once; the app recomputes everything the next time it opens. */
-    private fun markDone(context: Context, id: String) {
+    private fun markDone(context: Context, id: String, rep: Int, perDay: Int) {
         val schedule = KweztSchedule.read(context) ?: return
         val habits = schedule.optJSONArray("habits") ?: JSONArray()
         for (i in 0 until habits.length()) {
             val h = habits.getJSONObject(i)
             if (h.optString("id") == id && !h.optBoolean("done_today")) {
-                h.put("done_today", true)
-                h.put("streak", h.optInt("streak", 0) + 1)
+                h.put("reps_today", rep)
+                if (rep >= perDay) {
+                    h.put("done_today", true)
+                    h.put("streak", h.optInt("streak", 0) + 1)
+                }
             }
         }
         val focus = schedule.optJSONArray("focus")
-        if (focus != null) {
+        if (focus != null && rep >= perDay) {
             val kept = JSONArray()
             for (i in 0 until focus.length()) if (focus.getJSONObject(i).optString("id") != id) kept.put(focus.getJSONObject(i))
             schedule.put("focus", kept)

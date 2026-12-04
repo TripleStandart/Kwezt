@@ -33,6 +33,14 @@ theme_type_variation = &"HintLabel"
 text = "14:00 · medium +25"
 autowrap_mode = 3
 
+[node name="Buffs" type="HFlowContainer" parent="Text"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 1
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 4
+
 [node name="Edit" type="Button" parent="."]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(48, 48)

@@ -111,7 +111,7 @@ pub fn plan_ra(unlocks: &[RaUnlock], existing: &[Event], device: &str, rules: &A
             id,
             device,
             at,
-            EventKind::TaskDone { title: format!("Achievement: {}{game}", u.title), grade: "achievement".into(), favor, source: Some(format!("ra:{}", u.id)) },
+            EventKind::TaskDone { title: format!("Achievement: {}{game}", u.title), grade: "achievement".into(), favor, source: Some(format!("ra:{}", u.id)), buffs: vec![] },
         );
         all.push(ev.clone());
         out.push(ev);
@@ -201,6 +201,7 @@ pub fn plan_steam(unlocks: &[SteamUnlock], existing: &[Event], device: &str, rul
                 grade: "achievement".into(),
                 favor,
                 source: Some(format!("steam:{}:{}", u.appid, u.apiname)),
+                buffs: vec![],
             },
         );
         all.push(ev.clone());

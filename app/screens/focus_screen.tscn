@@ -1,6 +1,8 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://screens/focus_screen.gd" id="1"]
+[ext_resource type="Script" path="res://addons/pomodoro/progress_ring.gd" id="2"]
+[ext_resource type="Script" path="res://ui/number_dial.gd" id="3"]
 
 [node name="FocusScreen" type="PanelContainer"]
 tooltip_text = "Work on one thing, then rest. Time is logged to the task."
@@ -10,7 +12,7 @@ script = ExtResource("1")
 [node name="Column" type="VBoxContainer" parent="."]
 layout_mode = 2
 mouse_filter = 1
-theme_override_constants/separation = 8
+theme_override_constants/separation = 10
 
 [node name="Title" type="Label" parent="Column"]
 layout_mode = 2
@@ -21,47 +23,217 @@ text = "Focus timer"
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"HintLabel"
-text = "Work on one thing for {focus} minutes, then rest for {break}. Time is logged to the task."
+text = "{rounds} rounds of {focus} minutes with {break} minute breaks make a flow; then rest for {long} minutes. Time is logged to the task."
 autowrap_mode = 3
 
-[node name="Clock" type="Label" parent="Column"]
+[node name="Ring" type="Container" parent="Column"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 1
+tooltip_text = "The ring fills as the round goes by."
+script = ExtResource("2")
+diameter = 240.0
+thickness = 12.0
+
+[node name="Center" type="VBoxContainer" parent="Column/Ring"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+alignment = 1
+
+[node name="Phase" type="Label" parent="Column/Ring/Center"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"HintLabel"
+text = "Ready"
+horizontal_alignment = 1
+
+[node name="Clock" type="Label" parent="Column/Ring/Center"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"DisplayLabel"
 text = "25:00"
 horizontal_alignment = 1
 
+[node name="Rounds" type="Label" parent="Column/Ring/Center"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"HintLabel"
+theme_override_font_sizes/font_size = 22
+text = "○ ○ ○ ○"
+horizontal_alignment = 1
+
+[node name="Flow" type="Label" parent="Column"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"HintLabel"
+text = "Round 1 of 4"
+horizontal_alignment = 1
+autowrap_mode = 3
+
 [node name="TaskPick" type="OptionButton" parent="Column"]
 unique_name_in_owner = true
 layout_mode = 2
-tooltip_text = "The task this focus time counts for."
+tooltip_text = "The task this focus time counts for. When the flow is done you can tick it off."
 
 [node name="Buttons" type="HBoxContainer" parent="Column"]
 layout_mode = 2
 theme_override_constants/separation = 10
+alignment = 1
 
 [node name="StartFocus" type="Button" parent="Column/Buttons"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 48)
+custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
-text = "Start focus"
+size_flags_horizontal = 3
+text = "▶  Start focus"
 
 [node name="StartBreak" type="Button" parent="Column/Buttons"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 48)
+custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
-text = "Start break"
+size_flags_horizontal = 3
+text = "Take a break"
 
 [node name="Stop" type="Button" parent="Column/Buttons"]
 unique_name_in_owner = true
 visible = false
-custom_minimum_size = Vector2(0, 48)
+custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
-tooltip_text = "Stop the timer. A focus round stopped early logs the minutes so far."
-text = "Stop"
+size_flags_horizontal = 3
+tooltip_text = "Stop the timer. A focus round stopped early logs the minutes so far but does not count as a round."
+text = "■  Stop"
+
+[node name="Skip" type="Button" parent="Column/Buttons"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+tooltip_text = "End the break now and start the next focus round."
+text = "Skip break"
+
+[node name="FinishTask" type="Button" parent="Column"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 52)
+layout_mode = 2
+text = "✓  Mark the task done"
 
 [node name="Today" type="Label" parent="Column"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"HintLabel"
 text = "Focused today: 0 min"
+horizontal_alignment = 1
+
+[node name="SettingsToggle" type="Button" parent="Column"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+toggle_mode = true
+tooltip_text = "Change the length of focus rounds and breaks and how many rounds make a flow."
+text = "⚙  Timer settings"
+
+[node name="Settings" type="VBoxContainer" parent="Column"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Dials" type="HFlowContainer" parent="Column/Settings"]
+layout_mode = 2
+theme_override_constants/h_separation = 14
+theme_override_constants/v_separation = 10
+alignment = 1
+
+[node name="FocusBox" type="VBoxContainer" parent="Column/Settings/Dials"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Column/Settings/Dials/FocusBox"]
+layout_mode = 2
+theme_type_variation = &"HintLabel"
+text = "Focus min"
+horizontal_alignment = 1
+
+[node name="FocusDial" type="VBoxContainer" parent="Column/Settings/Dials/FocusBox"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("3")
+min_value = 1
+max_value = 180
+wrap = false
+digits = 3
+font_size = 26
+
+[node name="BreakBox" type="VBoxContainer" parent="Column/Settings/Dials"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Column/Settings/Dials/BreakBox"]
+layout_mode = 2
+theme_type_variation = &"HintLabel"
+text = "Break min"
+horizontal_alignment = 1
+
+[node name="BreakDial" type="VBoxContainer" parent="Column/Settings/Dials/BreakBox"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("3")
+min_value = 1
+max_value = 60
+wrap = false
+font_size = 26
+
+[node name="LongBox" type="VBoxContainer" parent="Column/Settings/Dials"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Column/Settings/Dials/LongBox"]
+layout_mode = 2
+theme_type_variation = &"HintLabel"
+text = "Long break"
+horizontal_alignment = 1
+
+[node name="LongDial" type="VBoxContainer" parent="Column/Settings/Dials/LongBox"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("3")
+min_value = 1
+max_value = 90
+wrap = false
+font_size = 26
+
+[node name="RoundsBox" type="VBoxContainer" parent="Column/Settings/Dials"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Column/Settings/Dials/RoundsBox"]
+layout_mode = 2
+theme_type_variation = &"HintLabel"
+text = "Rounds"
+horizontal_alignment = 1
+
+[node name="RoundsDial" type="VBoxContainer" parent="Column/Settings/Dials/RoundsBox"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("3")
+min_value = 1
+max_value = 12
+wrap = false
+font_size = 26
+
+[node name="AutoBreaks" type="CheckBox" parent="Column/Settings"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "When a focus round ends, the break starts by itself."
+text = "Start breaks by themselves"
+
+[node name="AutoFocus" type="CheckBox" parent="Column/Settings"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "When a break ends, the next focus round starts by itself."
+text = "Start the next round by itself"
+
+[node name="Presets" type="HFlowContainer" parent="Column/Settings"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8

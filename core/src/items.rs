@@ -65,9 +65,24 @@ pub struct Task {
     pub done: BTreeMap<String, i64>,
     /// Occurrence keys charged as missed (with the Debt charged).
     pub missed: BTreeMap<String, i64>,
+    /// Times per day (habits like "drink water 8×"). 1 = a plain tick. An occurrence counts
+    /// as done once it has this many reps.
+    pub per_day: u32,
+    /// Reps recorded so far per occurrence key (also for finished ones).
+    pub reps: BTreeMap<String, u32>,
 }
 
 impl Task {
+    /// Times per day, at least 1.
+    pub fn needed(&self) -> u32 {
+        self.per_day.max(1)
+    }
+
+    /// Reps recorded for an occurrence.
+    pub fn reps_of(&self, key: &str) -> u32 {
+        self.reps.get(key).copied().unwrap_or(0)
+    }
+
     pub fn short_id(&self) -> &str {
         &self.id[..self.id.len().min(6)]
     }
@@ -201,6 +216,7 @@ fn apply(t: &mut Task, key: &str, v: &Value) {
         "grade_override" => t.grade_override = s(),
         "deleted" => t.deleted = v.as_bool().unwrap_or(false),
         "habit" => t.habit = v.as_bool().unwrap_or(false),
+        "per_day" => t.per_day = v.as_u64().map(|x| x.clamp(1, 99) as u32).unwrap_or(1),
         _ => {}
     }
 }
@@ -225,9 +241,12 @@ pub fn tasks(events: &[Event]) -> Vec<Task> {
             EventKind::TaskDone { source: Some(src), .. } | EventKind::TaskMissed { source: Some(src), .. } => {
                 let Some(item) = src.strip_prefix(SOURCE_PREFIX) else { continue };
                 let Some(t) = by_id.get_mut(item) else { continue };
-                let key = e.id.rsplit(':').next().unwrap_or("once").to_string();
+                let last = e.id.rsplit(':').next().unwrap_or("once");
+                // Extra reps of a many-times-a-day habit carry "#<n>" after the key.
+                let key = last.split('#').next().unwrap_or("once").to_string();
                 match &e.kind {
                     EventKind::TaskDone { .. } => {
+                        *t.reps.entry(key.clone()).or_insert(0) += 1;
                         t.done.insert(key, e.at_ms);
                     }
                     EventKind::TaskMissed { debt, .. } => {
@@ -237,6 +256,14 @@ pub fn tasks(events: &[Event]) -> Vec<Task> {
                 }
             }
             _ => {}
+        }
+    }
+    // An occurrence is done once it has all its reps (per_day may have changed after them).
+    for t in by_id.values_mut() {
+        let need = t.needed();
+        if need > 1 {
+            let reps = &t.reps;
+            t.done.retain(|k, _| reps.get(k).copied().unwrap_or(0) >= need);
         }
     }
     by_id.into_values().filter(|t| !t.title.is_empty()).collect()
@@ -449,19 +476,25 @@ pub fn finish(task: &Task, device: &str, now_ms: i64, today: NaiveDate, tables: 
         None => task.current(today).map(|(k, _)| k).ok_or("this task is already finished")?,
     };
     let source = Some(format!("{SOURCE_PREFIX}{}", task.id));
+    // Each rep of a many-times-a-day habit pays in full; reps after the first get "#<time>".
+    let rep = task.reps_of(&key) + 1;
+    let suffix = if rep > 1 { format!("#{now_ms}") } else { String::new() };
     let favor = if late.is_some() { (g.favor as f64 * LATE_FACTOR + 0.5 + 1e-9).floor() as i64 } else { (g.favor as f64 * streak_bonus(task, today)).round() as i64 };
     let mut out = vec![Event::with_id(
-        format!("kw:done:{}:{key}", task.id),
+        format!("kw:done:{}:{key}{suffix}", task.id),
         device,
         now_ms,
-        EventKind::TaskDone { title: task.title.clone(), grade: g.grade, favor, source },
+        EventKind::TaskDone { title: task.title.clone(), grade: g.grade, favor, source, buffs: vec![] },
     )];
     if let Some((k, debt)) = late.filter(|(_, d)| *d > 0) {
+        // The miss charged Debt for each missing rep; each late rep clears its share.
+        let missing_at_miss = task.needed().saturating_sub(task.reps_of(&k)).max(1) as i64;
+        let amount = if task.needed() > 1 { (debt / missing_at_miss.max(1)).max(1).min(debt) } else { debt };
         out.push(Event::with_id(
-            format!("kw:cleared:{}:{k}", task.id),
+            format!("kw:cleared:{}:{k}{suffix}", task.id),
             device,
             now_ms,
-            EventKind::DebtCleared { amount: debt, reason: format!("finished late: {}", task.title) },
+            EventKind::DebtCleared { amount, reason: format!("finished late: {}", task.title) },
         ));
     }
     Ok(out)
@@ -498,11 +531,13 @@ pub fn settle(list: &[Task], existing: &[Event], device: &str, today: NaiveDate,
             if t.done.contains_key(&key) || t.missed.contains_key(&key) || known.contains(id.as_str()) {
                 continue;
             }
+            // Many-times-a-day habits: Debt for each rep that is missing.
+            let missing = t.needed().saturating_sub(t.reps_of(&key)).max(1) as i64;
             out.push(Event::with_id(
                 id,
                 device,
                 now_ms,
-                EventKind::TaskMissed { title: t.title.clone(), grade: g.grade.clone(), debt: g.debt, source: Some(format!("{SOURCE_PREFIX}{}", t.id)) },
+                EventKind::TaskMissed { title: t.title.clone(), grade: g.grade.clone(), debt: g.debt * missing, source: Some(format!("{SOURCE_PREFIX}{}", t.id)) },
             ));
         }
     }
@@ -854,7 +889,7 @@ mod tests {
         let id = add(&mut ev, "Meditate @2026-11-28 *daily", 0);
         for d in ["2026-11-28", "2026-11-29", "2026-11-30", "2026-12-02"] {
             ev.push(Event::with_id(format!("kw:done:{id}:{d}"), "dev", 1, EventKind::TaskDone {
-                title: "Meditate".into(), grade: "easy".into(), favor: 10, source: Some(format!("{SOURCE_PREFIX}{id}")),
+                title: "Meditate".into(), grade: "easy".into(), favor: 10, source: Some(format!("{SOURCE_PREFIX}{id}")), buffs: vec![],
             }));
         }
         let t = &tasks(&ev)[0];
@@ -876,7 +911,7 @@ mod tests {
         let mut d = day("2026-11-22");
         while d < day(TODAY) {
             ev.push(Event::with_id(format!("kw:done:{id}:{d}"), "dev", 2, EventKind::TaskDone {
-                title: "Meditate".into(), grade: "medium".into(), favor: 20, source: Some(format!("{SOURCE_PREFIX}{id}")),
+                title: "Meditate".into(), grade: "medium".into(), favor: 20, source: Some(format!("{SOURCE_PREFIX}{id}")), buffs: vec![],
             }));
             d += Duration::days(1);
         }
@@ -891,6 +926,48 @@ mod tests {
         let mut plain = t.clone();
         plain.habit = false;
         assert_eq!(streak_bonus(&plain, day(TODAY)), 1.0);
+    }
+
+    #[test]
+    fn habits_done_several_times_a_day() {
+        // Drink water 3x a day: each rep pays, the day counts as done after the third.
+        let mut ev = Vec::new();
+        let id = add(&mut ev, "Drink water #easy @2026-12-02 *daily", 0);
+        let mut e = edit_event("dev", &id, [("habit".to_string(), serde_json::json!(true)), ("per_day".to_string(), serde_json::json!(3))].into_iter().collect());
+        e.at_ms = 1;
+        ev.push(e);
+        let tables = Tables::default();
+        let mut ids = HashSet::new();
+        for n in 0..3 {
+            let t = &tasks(&ev)[0];
+            assert_eq!(t.needed(), 3);
+            assert_eq!(t.reps_of(TODAY), n);
+            assert!(!t.done.contains_key(TODAY));
+            let out = finish(t, "dev", 100 + n as i64, day(TODAY), &tables).unwrap();
+            assert!(ids.insert(out[0].id.clone()), "rep ids must differ");
+            let EventKind::TaskDone { favor, .. } = &out[0].kind else { panic!() };
+            assert!(*favor > 0);
+            ev.extend(out);
+        }
+        let t = &tasks(&ev)[0];
+        assert_eq!(t.reps_of(TODAY), 3);
+        assert!(t.done.contains_key(TODAY));
+        assert_eq!(t.streak(day(TODAY)).0, 1);
+        // A day with 1 of 3 reps is charged Debt for the 2 missing.
+        let mut ev2 = Vec::new();
+        let id2 = add(&mut ev2, "Stretch #easy @2026-12-01 *daily", 0);
+        let mut e = edit_event("dev", &id2, [("per_day".to_string(), serde_json::json!(3))].into_iter().collect());
+        e.at_ms = 1;
+        ev2.push(e);
+        ev2.push(Event::with_id(format!("kw:done:{id2}:2026-12-01"), "dev", 2, EventKind::TaskDone {
+            title: "Stretch".into(), grade: "easy".into(), favor: 10, source: Some(format!("{SOURCE_PREFIX}{id2}")), buffs: vec![],
+        }));
+        let list = tasks(&ev2);
+        assert_eq!(list[0].reps_of("2026-12-01"), 1);
+        let misses = settle(&list, &ev2, "dev", day(TODAY), 9, |_| day("2026-12-01"), &tables);
+        let one = grade(&list[0].to_item(), Outcome::Missed, &tables).unwrap().debt;
+        let EventKind::TaskMissed { debt, .. } = &misses[0].kind else { panic!() };
+        assert_eq!(*debt, one * 2);
     }
 
     #[test]

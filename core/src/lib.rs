@@ -39,4 +39,7 @@ pub mod items;
 pub mod sp;
 pub mod sync;
 pub mod reminders;
+/// Chests, Boon cards, buffs, levels, badges, the shop, the Collector and progress stats.
+pub mod rewards;
 pub mod views;
+pub mod progress;
