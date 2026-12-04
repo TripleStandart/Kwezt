@@ -1,6 +1,7 @@
-[gd_resource type="Resource" script_class="ThemePalette" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="ThemePalette" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://addons/theme_palette/theme_palette.gd" id="1"]
+[ext_resource type="FontFile" path="res://ui/fonts/Nunito.ttf" id="2"]
 
 [resource]
 script = ExtResource("1")
@@ -22,3 +23,4 @@ extra = {
 corner_radius = 14
 border_width = 1
 font_size = 20
+font = ExtResource("2")

@@ -1,7 +1,6 @@
 package io.github.triplestandart.kwezt.android
 
 import android.app.Activity
-import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -64,24 +63,32 @@ class CaptureActivity : Activity() {
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
 
         val dp = { v: Int -> TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt() }
-        val gold = Color.parseColor("#F2B84B")
-        val dark = Color.parseColor("#16141F")
+        // Same colours, rounding and text size as the app (More > App look).
+        val look = AppLook.load(this)
+        val gold = look.accent
+        val dark = look.background
+        val fs = look.fontScale
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(18), dp(20), dp(14))
-            background = GradientDrawable().apply { setColor(Color.parseColor("#221F2E")); cornerRadius = dp(16).toFloat() }
+            background = GradientDrawable().apply { setColor(look.surface); cornerRadius = dp(look.radiusDp.toInt() + 4).toFloat() }
         }
         root.addView(TextView(this).apply {
             text = getString(R.string.kwezt_capture_label)
             setTextColor(gold)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f * fs)
             typeface = Typeface.DEFAULT_BOLD
         })
         input = EditText(this).apply {
             hint = getString(R.string.kwezt_capture_hint)
-            setTextColor(Color.parseColor("#ECE8F5"))
-            setHintTextColor(Color.parseColor("#9A94AD"))
+            setTextColor(look.text)
+            setHintTextColor(look.muted)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f * fs)
+            background = GradientDrawable().apply {
+                setColor(look.field); setStroke(dp(1), look.line); cornerRadius = dp(look.radiusDp.toInt()).toFloat()
+            }
+            setPadding(dp(12), dp(10), dp(12), dp(10))
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             imeOptions = EditorInfo.IME_ACTION_DONE
             isSingleLine = true
@@ -95,14 +102,14 @@ class CaptureActivity : Activity() {
 
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         timing = TextView(this).apply {
-            setTextColor(Color.parseColor("#9A94AD"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextColor(look.muted)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f * fs)
         }
         row.addView(timing, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(Button(this).apply {
             text = getString(R.string.kwezt_capture_save)
             setTextColor(dark)
-            background = GradientDrawable().apply { setColor(gold); cornerRadius = dp(10).toFloat() }
+            background = GradientDrawable().apply { setColor(gold); cornerRadius = dp(look.radiusDp.toInt()).toFloat() }
             setOnClickListener { save() }
         })
         root.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })

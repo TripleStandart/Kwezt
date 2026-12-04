@@ -25,14 +25,18 @@ static func box(bg: Color, radius := 12, border := Color(0, 0, 0, 0), border_w :
 static func build(p: ThemePalette) -> Theme:
 	var t := Theme.new()
 	t.default_font_size = p.font_size
+	if p.font:
+		t.default_font = weighted(p.font, p.body_weight)
 	var r := p.corner_radius
 	var bw := p.border_width
+	var sh := p.shadow_size
 
 	# Buttons (also tabs and chips: a pressed toggle turns gold).
-	t.set_stylebox("normal", "Button", box(p.raised, r))
-	t.set_stylebox("hover", "Button", box(p.raised_hover, r))
-	t.set_stylebox("pressed", "Button", box(p.accent, r))
-	t.set_stylebox("hover_pressed", "Button", box(p.accent.lightened(0.1), r))
+	# A darker lower edge makes buttons look pressable.
+	t.set_stylebox("normal", "Button", raised(box(p.raised, r), p.raised.darkened(0.35), sh))
+	t.set_stylebox("hover", "Button", raised(box(p.raised_hover, r), p.raised.darkened(0.3), sh))
+	t.set_stylebox("pressed", "Button", raised(box(p.accent, r), p.accent.darkened(0.3), sh))
+	t.set_stylebox("hover_pressed", "Button", raised(box(p.accent.lightened(0.1), r), p.accent.darkened(0.25), sh))
 	t.set_stylebox("disabled", "Button", box(p.surface, r))
 	t.set_stylebox("focus", "Button", box(Color(0, 0, 0, 0), r, p.accent.darkened(0.2), 2))
 	t.set_color("font_color", "Button", p.text)
@@ -41,6 +45,15 @@ static func build(p: ThemePalette) -> Theme:
 	t.set_color("font_hover_pressed_color", "Button", p.background)
 	t.set_color("font_focus_color", "Button", p.text)
 	t.set_color("font_disabled_color", "Button", p.muted)
+	# Icons on buttons: white line icons tinted like the text, never bigger than the text.
+	t.set_color("icon_normal_color", "Button", p.text)
+	t.set_color("icon_hover_color", "Button", p.text)
+	t.set_color("icon_focus_color", "Button", p.text)
+	t.set_color("icon_pressed_color", "Button", p.background)
+	t.set_color("icon_hover_pressed_color", "Button", p.background)
+	t.set_color("icon_disabled_color", "Button", p.muted)
+	t.set_constant("icon_max_width", "Button", int(p.font_size * 1.1))
+	t.set_constant("h_separation", "Button", 8)
 
 	# Text boxes.
 	t.set_stylebox("normal", "LineEdit", box(p.field, r, p.line, bw, 14, 10))
@@ -96,14 +109,56 @@ static func build(p: ThemePalette) -> Theme:
 
 	t.set_color("font_color", "Label", p.text)
 	# Label variations for scenes (Inspector > Theme Type Variation):
-	# TitleLabel (accent, larger), HintLabel (muted, smaller), DisplayLabel (accent, very large).
+	# TitleLabel (accent, larger), HintLabel (muted, smaller), DisplayLabel (accent, very large),
+	# WarningLabel / GoodLabel (bad / good colour, small).
 	for v in [["TitleLabel", p.accent, p.font_size + 2], ["HintLabel", p.muted, p.font_size - 5],
-			["DisplayLabel", p.accent, p.font_size * 3]]:
+			["DisplayLabel", p.accent, p.font_size * 3], ["WarningLabel", p.bad, p.font_size - 5],
+			["GoodLabel", p.good, p.font_size - 5]]:
 		t.set_type_variation(v[0], "Label")
 		t.set_color("font_color", v[0], v[1])
 		t.set_font_size("font_size", v[0], v[2])
-	t.set_stylebox("panel", "PanelContainer", box(p.surface, r + 4, Color(0, 0, 0, 0), 0, 16, 14))
+	var bold := heading_font(p)
+	if bold:
+		t.set_font("font", "TitleLabel", bold)
+		t.set_font("font", "DisplayLabel", bold)
+	# Cards: a hair-line edge and a soft shadow so they float above the background.
+	var card := box(p.surface, r + 4, Color(p.line, 0.6), 1 if bw > 0 else 0, 18, 16)
+	if sh > 0:
+		card.shadow_color = Color(0, 0, 0, 0.28)
+		card.shadow_size = sh
+		card.shadow_offset = Vector2(0, sh / 3.0)
+	t.set_stylebox("panel", "PanelContainer", card)
+	# Breathing room between stacked and side-by-side controls.
+	t.set_constant("separation", "VBoxContainer", 10)
+	t.set_constant("separation", "HBoxContainer", 10)
 	return t
+
+
+## The palette's font at heading weight (null without a font).
+static func heading_font(p: ThemePalette) -> Font:
+	if p.font == null:
+		return null
+	return weighted(p.font, p.heading_weight)
+
+
+## `font` at a weight (works for variable fonts; other fonts stay as they are).
+static func weighted(font: Font, weight: int) -> Font:
+	var fv := FontVariation.new()
+	fv.base_font = font
+	fv.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("weight"): weight}
+	return fv
+
+
+## Gives a box a darker lower edge (3 px) and, with `shadow` > 0, a small drop shadow.
+static func raised(sb: StyleBoxFlat, edge: Color, shadow: int) -> StyleBoxFlat:
+	sb.border_color = edge
+	sb.border_width_bottom = 3
+	sb.content_margin_bottom += 3
+	if shadow > 0:
+		sb.shadow_color = Color(0, 0, 0, 0.18)
+		sb.shadow_size = maxi(2, shadow / 3)
+		sb.shadow_offset = Vector2(0, 1)
+	return sb
 
 
 ## A rounded box, filled gold with a dark tick mark when checked.

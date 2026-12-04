@@ -54,12 +54,28 @@ signal palette_changed
 	set(v): corner_radius = v; _changed()
 @export_range(0, 8) var border_width := 1:
 	set(v): border_width = v; _changed()
-@export_range(10, 40) var font_size := 20:
+@export_range(10, 30) var font_size := 20:
 	set(v): font_size = v; _changed()
 
+@export_group("Depth and type")
+## Soft shadow under cards and buttons, in pixels (0 = flat).
+@export_range(0, 24) var shadow_size := 8:
+	set(v): shadow_size = v; _changed()
+## The app's font (leave empty for Godot's default). Variable fonts get a bold weight for titles.
+@export var font: Font:
+	set(v): font = v; _changed()
+## Weight for normal text when `font` is a variable font (variable fonts often default to thin).
+@export_range(100, 900, 50) var body_weight := 550:
+	set(v): body_weight = v; _changed()
+## Weight for titles and big numbers when `font` is a variable font (400 normal, 800 extra bold).
+@export_range(100, 900, 50) var heading_weight := 800:
+	set(v): heading_weight = v; _changed()
+
+## Biggest text size the app offers; layouts are tested at this size (tests/test_big_text.gd).
+const MAX_FONT_SIZE := 30
 const COLOR_KEYS := ["background", "surface", "raised", "raised_hover", "field", "line",
 	"accent", "text", "muted", "good", "bad"]
-const NUMBER_KEYS := ["corner_radius", "border_width", "font_size"]
+const NUMBER_KEYS := ["corner_radius", "border_width", "font_size", "shadow_size", "body_weight", "heading_weight"]
 
 
 func _changed() -> void:
