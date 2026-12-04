@@ -55,7 +55,8 @@ var scroll: ScrollContainer
 var content: VBoxContainer
 var banner: Toast
 var celebration: Celebration   # the reward moment (res://ui/celebration.gd)
-var shop_editing := {}         # shop item open in the Shop tab's editor
+var shop_editing := {}
+var bad_editing := {}          # bad habit open in the Habits tab's editor         # shop item open in the Shop tab's editor
 var buff_map := {}             # task id -> buffs a finish would get now (chips on task rows)
 var seen_badges := {}          # badge id -> tier already celebrated (user://seen_badges.json)
 var banner_label: Label
@@ -465,7 +466,9 @@ func _refresh() -> void:
 			0: _build_today()
 			1: _build_calendar()
 			2: _build_tasks()
-			3: _build_habits()
+			3:
+				_build_habits()
+				preload("res://screens/bad_habits.gd").new().setup(self)
 			4: _build_focus()
 			5: preload("res://screens/shop_screen.gd").new().setup(self)
 			6: preload("res://screens/progress_screen.gd").new().setup(self)
@@ -1467,6 +1470,13 @@ func _append_line(path: String, data: Dictionary) -> void:
 
 
 # ------------------------------------------------------------------ rewards
+
+## Calls a bad-habit command in the core (list, save, delete, slip, undo, urge).
+func bad_call(cmd: String, arg: Dictionary = {}) -> Dictionary:
+	if core == null or not core.has_method("bad"):
+		return {"ok": false, "error": "not available"}
+	return _call(core.bad(cmd, JSON.stringify(arg)))
+
 
 ## Calls a rewards command in the core (summary, shop, buy, open, ...) and returns the reply.
 func rewards_call(cmd: String, arg: Dictionary = {}) -> Dictionary:

@@ -274,7 +274,7 @@ pub fn bounty(list: &[Task], events: &[Event], today: NaiveDate) -> Option<Strin
 /// TaskDone events in the combo window before `now_ms`. Extra reps of a habit done several
 /// times a day (ids with "#") don't count, so water glasses don't pump up the combo.
 pub fn combo_count(events: &[Event], now_ms: i64) -> i64 {
-    events.iter().filter(|e| matches!(e.kind, EventKind::TaskDone { favor, .. } if favor > 0) && !e.id.contains('#') && e.at_ms > now_ms - COMBO_WINDOW_MS && e.at_ms <= now_ms).count() as i64
+    events.iter().filter(|e| matches!(e.kind, EventKind::TaskDone { favor, .. } if favor > 0) && !e.id.contains('#') && !e.id.starts_with("kw:urge:") && !e.id.starts_with("kw:bad:") && e.at_ms > now_ms - COMBO_WINDOW_MS && e.at_ms <= now_ms).count() as i64
 }
 
 /// Buffs a finish of `task` right now would get. `bounty_id` from [`bounty`].
@@ -656,7 +656,7 @@ pub struct BadgeDef {
     pub tiers: [i64; 3],
 }
 
-pub const BADGES: [BadgeDef; 15] = [
+pub const BADGES: [BadgeDef; 17] = [
     BadgeDef { id: "quests", name: "Quester", desc: "Tasks finished", tiers: [10, 100, 1000] },
     BadgeDef { id: "habits", name: "Creature of habit", desc: "Habit check-ins", tiers: [10, 100, 500] },
     BadgeDef { id: "streak", name: "On fire", desc: "Best habit streak (days)", tiers: [7, 30, 100] },
@@ -672,6 +672,8 @@ pub const BADGES: [BadgeDef; 15] = [
     BadgeDef { id: "clean", name: "Clean slate", desc: "Days in a row without Debt", tiers: [3, 7, 30] },
     BadgeDef { id: "cards", name: "Card sharp", desc: "Boon cards played", tiers: [1, 10, 50] },
     BadgeDef { id: "night", name: "Night owl", desc: "Tasks finished after 22:00", tiers: [5, 25, 100] },
+    BadgeDef { id: "free", name: "Breaking free", desc: "Clean days in a row (bad habit)", tiers: [7, 30, 90] },
+    BadgeDef { id: "urges", name: "Urge surfer", desc: "Urges resisted", tiers: [10, 50, 200] },
 ];
 
 /// The value behind each badge, from the whole history.
@@ -683,6 +685,7 @@ pub fn badge_values(events: &[Event], list: &[Task], today: NaiveDate) -> BTreeM
     let mut debt_days: BTreeMap<NaiveDate, i64> = BTreeMap::new();
     for e in events {
         match &e.kind {
+            EventKind::TaskDone { grade, .. } if grade != "achievement" && e.id.starts_with("kw:urge:") => *v.get_mut("urges").unwrap() += 1,
             EventKind::TaskDone { grade, source, buffs, favor, .. } if grade != "achievement" => {
                 *v.get_mut("quests").unwrap() += 1;
                 if source.as_ref().is_some_and(|s| habit_sources.contains(s)) {
@@ -745,6 +748,9 @@ pub fn badge_values(events: &[Event], list: &[Task], today: NaiveDate) -> BTreeM
     let best_streak = list.iter().filter(|t| t.habit && !t.deleted).map(|t| t.streak(today).1 as i64).max().unwrap_or(0);
     v.insert("streak", best_streak);
     v.insert("level", level_for(balance(events).xp));
+    let tables = Tables::default();
+    let free = crate::bad::habits(events).iter().map(|h| crate::bad::status(h, events, today, &tables).best * if h.period == "week" { 7 } else { 1 }).max().unwrap_or(0);
+    v.insert("free", free);
     v
 }
 

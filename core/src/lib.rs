@@ -43,5 +43,7 @@ pub mod sync;
 pub mod reminders;
 /// Chests, Boon cards, buffs, levels, badges, the shop, the Collector and progress stats.
 pub mod rewards;
+/// Breaking bad habits: clean streaks, urges that pay, honest slips, the weekly target review.
+pub mod bad;
 pub mod views;
 pub mod progress;
