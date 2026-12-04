@@ -22,6 +22,9 @@ const MORE_TAB := 7
 const KTheme := preload("res://ui/kwezt_theme.gd")
 const TaskEditor := preload("res://ui/task_editor.gd")
 # Building blocks every screen is made of; edit them as scenes in the Godot editor.
+const SHELL_SCENE := preload("res://ui/shell.tscn")
+const MORE_SCENE := preload("res://screens/more_screen.tscn")
+const HABITS_SCENE := preload("res://screens/habits_screen.tscn")
 const CARD_SCENE := preload("res://ui/components/card.tscn")
 const TASK_ROW_SCENE := preload("res://ui/components/task_row.tscn")
 const EVENT_ROW_SCENE := preload("res://ui/components/event_row.tscn")
@@ -89,6 +92,9 @@ var first_frame_done := false   # the start screen is drawn; slower background w
 
 func _ready() -> void:
 	get_tree().quit_on_go_back = false
+	if not OS.has_feature("mobile"):
+		# Computers: a resizable window that can't be squeezed below a usable size.
+		get_window().min_size = Vector2i(380, 560)
 	governor = IdleGovernor.new()
 	add_child(governor)
 	# Phone touch rules (res://addons/mobile_ui): moving finger scrolls, still tap clicks;
@@ -187,107 +193,30 @@ func _build_ui() -> void:
 	get_tree().root.theme = theme
 	KTheme.publish_look()
 
-	var bg := ColorRect.new()
-	bg.color = BG
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(bg)
-
-	var outer := VBoxContainer.new()
-	outer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	outer.add_theme_constant_override("separation", 8)
-	add_child(outer)
-
-	var top := MarginContainer.new()
-	for side in ["left", "right", "top"]:
-		top.add_theme_constant_override("margin_" + side, 16)
-	outer.add_child(top)
-	var top_col := VBoxContainer.new()
-	top_col.add_theme_constant_override("separation", 8)
-	top.add_child(top_col)
-
-	var head := HBoxContainer.new()
-	top_col.add_child(head)
-	var title := _label("Kwezt", GOLD, 34)
-	title.theme_type_variation = &"TitleLabel"
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(title)
-	balance_label = _label("", TEXT, 18)
-	balance_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	balance_label.tooltip_text = "Favor you can spend, Debt you owe. Finish tasks to earn Favor."
-	balance_label.mouse_filter = Control.MOUSE_FILTER_PASS
-	balance_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	head.add_child(balance_label)
-	var help := _button("", "Guide: how dates, times, repeats, reminders, habits and Favor work.", _open_guide)
-	help.icon = Icons.HELP
-	help.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	help.custom_minimum_size = Vector2(48, 48)
-	head.add_child(help)
-
-	var add_row := HBoxContainer.new()
-	add_row.add_theme_constant_override("separation", 8)
-	top_col.add_child(add_row)
-	add_field = LineEdit.new()
+	# The frame (title, quick-add row, tabs, scrolling area) is a scene: res://ui/shell.tscn.
+	var shell: Control = SHELL_SCENE.instantiate()
+	add_child(shell)
+	(shell.get_node("%Background") as ColorRect).color = BG
+	balance_label = shell.get_node("%Balance")
+	balance_label.text = ""
+	(shell.get_node("%Help") as Button).pressed.connect(_open_guide)
+	add_field = shell.get_node("%AddField")
 	add_field.placeholder_text = ADD_HINT
-	add_field.tooltip_text = "@fri or @24.12 day · @14:00 time · *weekly repeat · ^1h reminder · #hard difficulty · !1 urgent · ~30m length. Tap ? for the guide."
-	add_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	add_field.custom_minimum_size = Vector2(0, 48)
 	add_field.text_submitted.connect(func(_t): _on_add())
 	add_field.text_changed.connect(_on_add_text)
-	add_row.add_child(add_field)
-	var add_btn := _button("Add", "Add the task (or press Enter).", _on_add)
-	add_btn.icon = Icons.ADD
-	add_row.add_child(add_btn)
-	var more := _button("⋯", "More options: pick day, time, repeat, reminder, difficulty and importance with buttons.", func(): _open_editor({}, _preset_from_line()))
-	more.custom_minimum_size = Vector2(52, 48)
-	add_row.add_child(more)
-
+	(shell.get_node("%AddButton") as Button).pressed.connect(_on_add)
+	(shell.get_node("%MoreOptions") as Button).pressed.connect(func(): _open_editor({}, _preset_from_line()))
 	# The hint must be a full-width child of the column: a wrapping label inside a flow
 	# container gets no width and wraps one letter per line (the 0.9.0 bug).
-	add_hint = _label("Markers: @ day or time · * repeat · ^ reminder · # difficulty · ! importance. Tap ⋯ for buttons, ? for help.", MUTED, 14)
-	add_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top_col.add_child(add_hint)
-	chips_flow = HFlowContainer.new()
-	chips_flow.add_theme_constant_override("h_separation", 6)
-	chips_flow.add_theme_constant_override("v_separation", 6)
-	top_col.add_child(chips_flow)
-	suggest_flow = HFlowContainer.new()
-	suggest_flow.add_theme_constant_override("h_separation", 6)
-	suggest_flow.add_theme_constant_override("v_separation", 6)
-	top_col.add_child(suggest_flow)
+	add_hint = shell.get_node("%AddHint")
+	chips_flow = shell.get_node("%Chips")
+	suggest_flow = shell.get_node("%Suggestions")
 	_on_add_text("")
-
 	# Two rows of four: big enough to tap on a phone, all eight tabs visible.
-	tab_bar = GridContainer.new()
-	tab_bar.columns = 4
-	tab_bar.add_theme_constant_override("h_separation", 4)
-	tab_bar.add_theme_constant_override("v_separation", 4)
-	top_col.add_child(tab_bar)
-	for i in TABS.size():
-		var b := _button(TABS[i], _tab_tip(i), _show_tab.bind(i))
-		b.toggle_mode = true
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.custom_minimum_size = Vector2(0, 44)
-		b.add_theme_font_size_override("font_size", 16)
-		b.icon = Icons.TABS.get(TABS[i])
-		b.add_theme_constant_override("icon_max_width", 18)
-		tab_bar.add_child(b)
-
-	scroll = ScrollContainer.new()
-	scroll.name = "Scroll"
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.scroll_deadzone = 8
-	outer.add_child(scroll)
-	var margin := MarginContainer.new()
-	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for side in ["left", "right", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 16)
-	margin.mouse_filter = Control.MOUSE_FILTER_PASS
-	scroll.add_child(margin)
-	content = VBoxContainer.new()
-	content.add_theme_constant_override("separation", 12)
-	content.mouse_filter = Control.MOUSE_FILTER_PASS
-	margin.add_child(content)
+	tab_bar = shell.get_node("%TabBar")
+	shell.tab_pressed.connect(_show_tab)
+	scroll = shell.get_node("%Scroll")
+	content = shell.get_node("%Content")
 
 
 	# The celebration banner: reusable addon res://addons/toast (queue, fade, tap to dismiss).
@@ -302,17 +231,6 @@ func _build_ui() -> void:
 	celebration = Celebration.new()
 	add_child(celebration)
 	apply_equipped()
-
-
-func _tab_tip(i: int) -> String:
-	return ["Overdue tasks and today's tasks. Tap the circle to finish one.",
-		"Your week day by day, or the month at a glance.",
-		"Every open task, with or without a date.",
-		"Habits: things you repeat, with streaks and reminders.",
-		"A focus (pomodoro) timer: rounds of focus with short breaks, then a long break. Set the lengths under Timer settings.",
-		"Spend Favor: open chests, play Boon cards, buy your own rewards, game time and cosmetics.",
-		"Your level, this week's grade, streaks, heatmaps, weekly charts and badges.",
-		"Phone calendar, widget look, start-up time, quick-capture time and the quick-capture inbox."][i]
 
 
 func _show_tab(i: int) -> void:
@@ -466,9 +384,7 @@ func _refresh() -> void:
 			0: _build_today()
 			1: _build_calendar()
 			2: _build_tasks()
-			3:
-				_build_habits()
-				preload("res://screens/bad_habits.gd").new().setup(self)
+			3: _build_habits()
 			4: _build_focus()
 			5: preload("res://screens/shop_screen.gd").new().setup(self)
 			6: preload("res://screens/progress_screen.gd").new().setup(self)
@@ -650,104 +566,10 @@ func _build_calendar() -> void:
 	screen.setup(self)
 
 func _build_habits() -> void:
-	var today := str(core.today())
-	var habits := []
-	for t in _tasks():
-		if t.get("habit", false):
-			habits.append(t)
-	var top := HBoxContainer.new()
-	content.add_child(top)
-	var l := _label("Habits", GOLD, 24)
-	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(l)
-	top.add_child(_button("+ New habit", "Something you want to do regularly, with a streak and an optional daily reminder.",
-		func(): _open_editor({}, {"habit": true, "repeat": "daily", "day": today})))
-	if habits.is_empty():
-		var c := _card("No habits yet", "A habit repeats (every day, on weekdays, or days you pick) and counts your streak. Give it a time and a reminder and your phone reminds you.")
-		c.add_child(_label("Start with one of these, or tap + New habit:", TEXT, 16))
-		var flow := HFlowContainer.new()
-		flow.add_theme_constant_override("h_separation", 8)
-		flow.add_theme_constant_override("v_separation", 8)
-		c.add_child(flow)
-		for ex in [["Meditate", "07:30", 0, "easy"], ["Drink water", "", -1, "trivial"], ["Walk 30 minutes", "18:00", 0, "medium"], ["Read", "21:00", 10, "easy"]]:
-			var preset := {"habit": true, "repeat": "daily", "day": today, "title": ex[0], "time": ex[1], "reminder": ex[2], "grade": ex[3]}
-			flow.add_child(_button(ex[0], "Start a daily \"%s\" habit (you can change everything before saving)." % ex[0], func(): _open_editor({}, preset)))
-		return
-	var prog := _call(core.progress(84))
-	var strips := {}
-	if prog.get("ok", false):
-		# Habits only here: a 12-week check-in heatmap and a 4-week strip per habit. The overall
-		# picture (all tasks, levels, badges) lives on the Progress tab.
-		_build_habit_heatmap(prog)
-		for hd in prog.get("habits", []):
-			strips[str(hd["id"])] = str(hd["days"])
-	var c := _card("Your habits", "Tap the circle when you have done it today (habits you do several times a day count up: 1/3, 2/3, 3/3). The streak counts the days in a row.")
-	for h in habits:
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
-		c.add_child(row)
-		var done: bool = h.get("done_today", false)
-		var per_day := int(h.get("per_day", 1))
-		var reps := int(h.get("reps_today", 0))
-		var check: Button
-		if per_day > 1:
-			# Several times a day: a counter that goes up with each tap.
-			check = _button("%d/%d" % [reps, per_day] if done else "+ %d/%d" % [reps, per_day],
-				"Done all %d times today." % per_day if done else "Tap each time you do it: +%d Favor per time, %d of %d so far today." % [int(h.get("favor", 0)), reps, per_day],
-				_finish.bind(h["id"]))
-			check.custom_minimum_size = Vector2(76, 48)
-		else:
-			check = _button("✓" if done else "○", "Done for today." if done else "Mark as done today: +%d Favor." % int(h.get("favor", 0)), _finish.bind(h["id"]))
-			check.custom_minimum_size = Vector2(48, 48)
-		check.disabled = done
-		row.add_child(check)
-		var col := VBoxContainer.new()
-		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		col.add_theme_constant_override("separation", 0)
-		row.add_child(col)
-		col.add_child(_label(h.get("title", ""), MUTED if done else TEXT, 20))
-		var bits: Array[String] = []
-		if h.get("repeat_text") != null:
-			bits.append(str(h["repeat_text"]))
-		if per_day > 1:
-			bits.append("%d times a day" % per_day)
-		if h.get("due_time") != null:
-			bits.append("at " + str(h["due_time"]))
-		if not (h.get("reminders", []) as Array).is_empty():
-			bits.append("reminder")
-		if h.get("next_day") != null and str(h["next_day"]) > today and not done:
-			bits.append("next " + _nice_day(str(h["next_day"])))
-		col.add_child(_label(" · ".join(bits), MUTED, 15))
-		var streak := int(h.get("streak", 0))
-		var best := int(h.get("best_streak", 0))
-		var bonus := int(h.get("streak_bonus_pct", 0))
-		var stext := "Streak %d%s" % [streak, "  (best %d)" % best if best > streak else ""]
-		if bonus > 0 and not done:
-			stext += "  · today pays +%d %%" % bonus
-		elif streak > 0 and streak < 7 and not done:
-			stext += "  · bonus from day 8"
-		var sl := _label(stext, GOLD if streak > 0 else MUTED, 15)
-		sl.tooltip_text = "Keep the streak going: from day 8 each day pays 2 % more, up to +50 %."
-		col.add_child(sl)
-		var strip_text: String = strips.get(str(h["id"]), "")
-		if not strip_text.is_empty():
-			# The last four weeks, one square per day.
-			var last := strip_text.right(28)
-			var strip := Heatmap.new()
-			strip.rows = 1
-			strip.cell = 9.0
-			strip.gap = 2.0
-			strip.corner = 2.0
-			_paint_heatmap(strip)
-			var vals := []
-			for ch in last:
-				vals.append({"d": 1.0, "p": 0.5, "m": 0.0, "o": 0.0, "-": -1.0}[ch])
-			strip.values = vals
-			strip.tooltip_text = "The last 4 weeks: gold = done, dim = partly, dark = missed, faint = not due."
-			col.add_child(strip)
-		var edit := _button("✎", "Change or delete this habit.", _edit.bind(h))
-		edit.custom_minimum_size = Vector2(48, 48)
-		row.add_child(edit)
+	# Layout: res://screens/habits_screen.tscn (rows: res://ui/components/habit_row.tscn).
+	var screen: Control = HABITS_SCENE.instantiate()
+	content.add_child(screen)
+	screen.setup(self)
 
 
 ## All habits together, last 12 weeks: brighter = more of that day's habits done.
@@ -1037,37 +859,25 @@ func _build_focus() -> void:
 
 
 func _build_stats() -> void:
-	var g := _card("Guide", "How days, times, repeats, reminders, habits, Favor and Debt work, with examples.")
-	g.add_child(_button("Open the guide", "Every marker and rule on one page.", _open_guide))
-	_build_reminders_card()
-	if core != null and core.has_method("set_setting"):
-		_build_screens_card()
-	if _native_has("calendarStatus"):
-		_build_calendar_settings()
-	var cd := _card("Your devices", "Your phone and computers on the same Wi-Fi keep each other up to date. Pair once with a code.")
-	var devices: VBoxContainer = preload("res://devices_card.gd").new()
-	cd.add_child(devices)
-	devices.setup(_sync_target(), self)
-	var look: VBoxContainer = preload("res://ui/look_card.gd").new()
-	content.add_child(look)
-	look.setup(self, _native_has("setWidgetStyle"))
-	var c1 := _card("Start-up", "How long this screen took to appear. Budget on a 2019 mid-range phone: %d ms." % JOURNAL_BUDGET_MS)
-	startup_label = _rich(c1)
+	# Layout: res://screens/more_screen.tscn.
+	var more: Control = MORE_SCENE.instantiate()
+	content.add_child(more)
+	more.setup(self)
+	startup_label = more.get_node("%Startup")
 	startup_label.text = startup_text if not startup_text.is_empty() else _muted("Measuring…")
-	history_label = _rich(c1)
+	history_label = more.get_node("%History")
 	history_label.text = history_text
-	var c2 := _card("Quick capture", "Time from tapping the tile, widget or shortcut until you can type. Budget: %d ms." % CAPTURE_BUDGET_MS)
-	capture_label = _rich(c2)
-	var c3 := _card("Inbox", "Tasks saved by quick capture. They move into your task list when the app opens.")
-	inbox_box = VBoxContainer.new()
-	inbox_box.mouse_filter = Control.MOUSE_FILTER_PASS
-	c3.add_child(inbox_box)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	c3.add_child(row)
-	row.add_child(_button("Refresh", "Reload the inbox and capture timings.", _refresh_inbox))
-	row.add_child(_button("Celebrate", "Preview the banner a finished task shows.", _on_celebrate_pressed))
+	capture_label = more.get_node("%Capture")
+	inbox_box = more.get_node("%Inbox")
 	_refresh_inbox()
+
+
+## Runs a card builder (which adds cards to `content`) so its cards land in `slot` instead.
+func in_slot(slot: Control, build: Callable) -> void:
+	var keep := content
+	content = slot
+	build.call()
+	content = keep
 
 
 func _from_argb(v: int) -> Color:

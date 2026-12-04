@@ -1,19 +1,20 @@
 ; Engine configuration file.
-; Kwezt spike 1 (Godot 4.7, Compatibility renderer, 2D only).
+; Kwezt (Godot 4.7, Compatibility renderer, 2D only).
 
 config_version=5
 
 [application]
 
 config/name="Kwezt"
-config/description="Every task a quest. Every quest pays. (spike 1)"
-config/version="0.20.1-games"
+config/description="Every task a quest. Every quest pays."
+config/version="0.20.2-m1"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 run/low_processor_mode=true
 boot_splash/bg_color=Color(0.086, 0.078, 0.122, 1)
 boot_splash/show_image=false
 config/icon="res://icon.svg"
+config/windows_native_icon="res://icon.ico"
 
 [display]
 

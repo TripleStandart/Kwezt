@@ -20,18 +20,21 @@ To run it with real tasks you also need the Rust core library once:
 | Frame rates when active / idle / in background | `app/addons/perf_kit/idle_governor.gd` exports | Script editor |
 | Focus tab (pomodoro card) | `app/screens/focus_screen.tscn` | Yes: open it in the 2D editor, move/restyle nodes, edit texts in the Inspector |
 | Label styles used by scenes | Theme Type Variation `TitleLabel`, `HintLabel`, `DisplayLabel` (from the palette) | Yes |
-| Today, Calendar, Tasks screens | `app/screens/*_screen.tscn` | Yes: open in the 2D editor |
-| Building blocks (card, task row, event row, agenda row, day cell, chip) | `app/ui/components/*.tscn` | Yes: change once, every screen follows |
+| App frame: title, Favor line, quick-add row, tab buttons, scrolling area | `app/ui/shell.tscn` | Yes. Keep the tab buttons in the order of `TABS` in `main.gd` |
+| Today, Calendar, Tasks, Habits, Focus, More screens | `app/screens/*_screen.tscn` | Yes: open in the 2D editor. More and Habits have empty *Slot boxes where device-dependent cards are drawn; move a slot to reorder |
+| Building blocks (card, task row, habit row, event row, agenda row, day cell, chip) | `app/ui/components/*.tscn` | Yes: change once, every screen follows |
 | Icons (tabs, buttons, rows) | `app/ui/icons/*.svg`, names in `icons.gd` | Yes: drop in a white-stroke SVG (Lucide, ISC licence); the theme tints it, `icon_max_width` sizes it |
-| Other screens (Habits, Shop, Progress, More) | `app/main.gd`, `app/ui/*.gd`, `app/devices_card.gd` | Script editor (built in code, see below) |
+| Other screens (Shop, Progress, bad-habit cards) | `app/main.gd`, `app/ui/*.gd`, `app/devices_card.gd` | Script editor (built in code, see below) |
 | Guide page texts | `app/ui/guide.gd` | Script editor |
 | Window size, renderer, version, Android/Linux/Windows export | Project > Project Settings, Project > Export | Yes |
+| Desktop window: widest column, smallest window | `shell.tscn` root (`max_column_width`), `main.gd` `_ready` (`min_size`) | Yes / script editor |
+| App icon | `app/icon.svg` (Android, Linux), `app/icon.ico` (Windows exe and window) | Replace the files |
 | Rules, economy, sync, adapters | `core/` (Rust) | No, by design (shared with the Android widgets and CLI) |
 | Android widgets, quick capture, Quick Settings tile, reminders | `android/` (Kotlin) | No, by design (must open without starting Godot, under 300 ms) |
 | Game hooks (RetroArch, launcher gate, Steam) | `core/src/bin/kwezt-games`, `overlay/` (Godot project) | Overlay yes, the rest is Rust |
 
 **Honest summary:** everything visual in the Godot app is editable inside the Godot editor, and the
-look is now a resource you edit in the Inspector. Focus, Today, Calendar and Tasks are real scenes you edit by
+look is now a resource you edit in the Inspector. The app frame and the Today, Calendar, Tasks, Habits, Focus and More screens are real scenes you edit by
 dragging nodes; the other screens are still built by GDScript, so for those you change layout in
 the script editor until they are moved to scenes too. The Rust core and the Kotlin widgets are deliberately outside Godot because the fixed
 decisions require them (shared rules, instant widgets); Godot talks to them through

@@ -1,5 +1,12 @@
-**Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
-and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
+Kwezt turns your tasks and habits into rewards. Install the APK on Android, or download the
+Linux or Windows build and run it. Test steps for each release are in the project's tests folder.
+
+**New in 0.20.2:** a tidier app on every platform.
+- The top bar, the More tab and the Habits tab are now Godot scenes too, so a Godot developer can
+  rearrange them in the editor (habits use a new reusable habit row).
+- Habits show a tick icon when done.
+- On a computer the app stays a readable column in a wide or maximised window, can't be squeezed
+  too small, and the Windows build has the Kwezt chest icon.
 
 **New in 0.20.1:** 13 more games get boons, picked from your survey.
 - **Console packs:** Gothic, Gothic II, Gothic 3, Morrowind (also OpenMW), Fallout 3, Oblivion
