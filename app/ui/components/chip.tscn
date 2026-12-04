@@ -1,0 +1,7 @@
+[gd_scene format=3]
+
+[node name="Chip" type="Button"]
+custom_minimum_size = Vector2(0, 40)
+theme_override_font_sizes/font_size = 16
+toggle_mode = true
+text = "Chip"
