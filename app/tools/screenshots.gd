@@ -26,6 +26,12 @@ func _run() -> void:
 	var main: Control = load("res://main.tscn").instantiate()
 	main.ready.connect(func(): OS.low_processor_usage_mode = false; Engine.max_fps = 30)
 	root.add_child(main)
+	if OS.get_environment("KWEZT_SHOT_SAMPLE") == "1" and main.core:
+		# A few sample tasks so lists are not empty (use with an empty KWEZT_DATA_DIR).
+		for line in ["Dentist @today @14:00 ^1h #medium", "Water plants @today #easy", "Tax return @tomorrow !1 #hard",
+				"Meditate @today *daily #easy", "Read a chapter #trivial"]:
+			main.core.add(line)
+		main._refresh()
 	for i in main.TABS.size():
 		main._show_tab(i)
 		for f in 4:

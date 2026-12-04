@@ -45,6 +45,15 @@ static func build(p: ThemePalette) -> Theme:
 	t.set_color("font_hover_pressed_color", "Button", p.background)
 	t.set_color("font_focus_color", "Button", p.text)
 	t.set_color("font_disabled_color", "Button", p.muted)
+	# Icons on buttons: white line icons tinted like the text, never bigger than the text.
+	t.set_color("icon_normal_color", "Button", p.text)
+	t.set_color("icon_hover_color", "Button", p.text)
+	t.set_color("icon_focus_color", "Button", p.text)
+	t.set_color("icon_pressed_color", "Button", p.background)
+	t.set_color("icon_hover_pressed_color", "Button", p.background)
+	t.set_color("icon_disabled_color", "Button", p.muted)
+	t.set_constant("icon_max_width", "Button", int(p.font_size * 1.1))
+	t.set_constant("h_separation", "Button", 8)
 
 	# Text boxes.
 	t.set_stylebox("normal", "LineEdit", box(p.field, r, p.line, bw, 14, 10))

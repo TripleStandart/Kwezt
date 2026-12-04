@@ -9,7 +9,8 @@ slider moves only when you drag sideways, and a quick swipe keeps scrolling for 
 biggest text size nothing runs off the right edge any more: long tick-box texts wrap. Today,
 Calendar and Tasks are now Godot scenes made of reusable pieces (card, task row, event row), so
 they can be redesigned in the Godot editor. Menus and pop-ups use your look, and so does quick capture on the phone
-(colours, rounding and text size from More → App look).
+(colours, rounding and text size from More → App look). Tabs, buttons and task rows now have
+small icons that follow your look's colours.
 
 **In 0.17.1:** the always-on game HUD now shows your buffs.
 - **BUFFS** lists today's **Bounty** task (+50 %), your running **Combo** (how much the next task

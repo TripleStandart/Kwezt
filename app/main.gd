@@ -26,6 +26,7 @@ const CARD_SCENE := preload("res://ui/components/card.tscn")
 const TASK_ROW_SCENE := preload("res://ui/components/task_row.tscn")
 const EVENT_ROW_SCENE := preload("res://ui/components/event_row.tscn")
 const Guide := preload("res://ui/guide.gd")
+const Icons := preload("res://ui/icons/icons.gd")
 const ViewEditor := preload("res://ui/view_editor.gd")
 const ADD_HINT := "Add a task: Dentist @fri @14:00 ^1h #medium"
 const WEEKDAY_NAMES := ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -215,7 +216,9 @@ func _build_ui() -> void:
 	balance_label.mouse_filter = Control.MOUSE_FILTER_PASS
 	balance_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(balance_label)
-	var help := _button("?", "Guide: how dates, times, repeats, reminders, habits and Favor work.", _open_guide)
+	var help := _button("", "Guide: how dates, times, repeats, reminders, habits and Favor work.", _open_guide)
+	help.icon = Icons.HELP
+	help.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	help.custom_minimum_size = Vector2(48, 48)
 	head.add_child(help)
 
@@ -230,7 +233,9 @@ func _build_ui() -> void:
 	add_field.text_submitted.connect(func(_t): _on_add())
 	add_field.text_changed.connect(_on_add_text)
 	add_row.add_child(add_field)
-	add_row.add_child(_button("Add", "Add the task (or press Enter).", _on_add))
+	var add_btn := _button("Add", "Add the task (or press Enter).", _on_add)
+	add_btn.icon = Icons.ADD
+	add_row.add_child(add_btn)
 	var more := _button("⋯", "More options: pick day, time, repeat, reminder, difficulty and importance with buttons.", func(): _open_editor({}, _preset_from_line()))
 	more.custom_minimum_size = Vector2(52, 48)
 	add_row.add_child(more)
@@ -262,6 +267,8 @@ func _build_ui() -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.custom_minimum_size = Vector2(0, 44)
 		b.add_theme_font_size_override("font_size", 16)
+		b.icon = Icons.TABS.get(TABS[i])
+		b.add_theme_constant_override("icon_max_width", 18)
 		tab_bar.add_child(b)
 
 	scroll = ScrollContainer.new()

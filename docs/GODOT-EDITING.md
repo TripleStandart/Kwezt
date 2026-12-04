@@ -20,7 +20,10 @@ To run it with real tasks you also need the Rust core library once:
 | Frame rates when active / idle / in background | `app/addons/perf_kit/idle_governor.gd` exports | Script editor |
 | Focus tab (pomodoro card) | `app/screens/focus_screen.tscn` | Yes: open it in the 2D editor, move/restyle nodes, edit texts in the Inspector |
 | Label styles used by scenes | Theme Type Variation `TitleLabel`, `HintLabel`, `DisplayLabel` (from the palette) | Yes |
-| Other screens (Today, Calendar, Tasks, Habits, More) | `app/main.gd`, `app/ui/*.gd`, `app/devices_card.gd` | Script editor (built in code, see below) |
+| Today, Calendar, Tasks screens | `app/screens/*_screen.tscn` | Yes: open in the 2D editor |
+| Building blocks (card, task row, event row, agenda row, day cell, chip) | `app/ui/components/*.tscn` | Yes: change once, every screen follows |
+| Icons (tabs, buttons, rows) | `app/ui/icons/*.svg`, names in `icons.gd` | Yes: drop in a white-stroke SVG (Lucide, ISC licence); the theme tints it, `icon_max_width` sizes it |
+| Other screens (Habits, Shop, Progress, More) | `app/main.gd`, `app/ui/*.gd`, `app/devices_card.gd` | Script editor (built in code, see below) |
 | Guide page texts | `app/ui/guide.gd` | Script editor |
 | Window size, renderer, version, Android/Linux/Windows export | Project > Project Settings, Project > Export | Yes |
 | Rules, economy, sync, adapters | `core/` (Rust) | No, by design (shared with the Android widgets and CLI) |
@@ -28,7 +31,7 @@ To run it with real tasks you also need the Rust core library once:
 | Game hooks (RetroArch, launcher gate, Steam) | `core/src/bin/kwezt-games`, `overlay/` (Godot project) | Overlay yes, the rest is Rust |
 
 **Honest summary:** everything visual in the Godot app is editable inside the Godot editor, and the
-look is now a resource you edit in the Inspector. The Focus tab is a real scene you edit by
+look is now a resource you edit in the Inspector. Focus, Today, Calendar and Tasks are real scenes you edit by
 dragging nodes; the other screens are still built by GDScript, so for those you change layout in
 the script editor until they are moved to scenes too. The Rust core and the Kotlin widgets are deliberately outside Godot because the fixed
 decisions require them (shared rules, instant widgets); Godot talks to them through
