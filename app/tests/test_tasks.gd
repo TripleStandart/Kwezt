@@ -27,10 +27,11 @@ func _run() -> void:
 		main._finish(tasks[0]["id"])
 		await process_frame
 		var b: Dictionary = main._call(main.core.balance())
-		if int(b.get("favor", 0)) != 20:
-			failures.append("expected 20 Favor, got %s" % b.get("favor"))
-		if not main.banner_label.text.contains("+20 Favor"):
-			failures.append("banner says '%s'" % main.banner_label.text)
+		# 20 Favor for #medium, +50 % because the only open task is today's Bounty.
+		if int(b.get("favor", 0)) != 30:
+			failures.append("expected 30 Favor (20 + Bounty), got %s" % b.get("favor"))
+		if not main.celebration.is_busy():
+			failures.append("no celebration after finishing")
 	for i in main.TABS.size():
 		main._show_tab(i)
 		await process_frame

@@ -1,7 +1,7 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
-**New in 0.15.0:** habits you do several times a day, a habit heatmap, and focus flows.
+**New in 0.17.0:** habits you do several times a day, a habit heatmap, and focus flows.
 - **Several times a day.** In the habit editor pick **Times per day** (for example 3× for water). The
   habit's button counts up (+ 1/3, 2/3, 3/3) in the app and on the habits widget; each time pays
   Favor, and the day counts for the streak once all are done.
@@ -13,6 +13,20 @@ and whether native quick capture opens in under 300 ms. Nothing is graded or syn
   and rounds start by themselves, and presets (Classic 25/5, Short 15/3, Deep 50/10, Long 90/20).
   After the last round a flow is complete: a banner, then the long break, and a button to tick off
   the task you focused on (Favor still only comes from finishing tasks).
+
+**In 0.16.0: rewards you can feel.** Finishing a task now opens a big pop-up: the Favor
+counts up, confetti bursts, a chime plays and the phone buzzes. Every finish drops a **chest**
+(common, rare, epic, legendary; bigger tasks drop better ones) with Favor, **Shards** and sometimes a
+**Boon card** (Momentum, Double up, Pardon, Coupon). **Buffs** show as chips on your tasks: today's
+**Bounty** +50 %, **Combo** +10 % per task within 2 hours, **Early** +10 %, **Focused** +20 % after a
+focus round. **Levels** from XP (each level drops a chest), 15 **badges** in bronze, silver and gold.
+New **Shop** tab: open chests, play cards, your own real-life rewards with prices (edit, add, delete),
+game time, in-game gifts, and cosmetics for Shards (celebration effects, sounds, titles, level
+frames). Bought rewards wait under "Your rewards" until you tap **Enjoyed**. **The Collector** holds
+your newest unenjoyed reward for 72 h when you miss a graded task: finish it late or pay a ransom.
+New **Progress** tab: level, this week's grade, streaks, a 6-month heatmap, Favor per week and the
+trophy case. After updating you get a chest for every level you already reached.
+
 **In 0.14.1:** a real game lock, a block list for any program, and an always-on HUD.
 - **No more override.** When games are locked (Debt at 100, or no playtime in playtime mode) they stay
   locked: finish quests or pay off Debt to get back in.

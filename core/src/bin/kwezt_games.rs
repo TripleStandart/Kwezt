@@ -1527,8 +1527,8 @@ mod tests {
     #[test]
     fn reacts_to_recent_events_only() {
         let now = 100_000_000;
-        let a = ev(now - 1000, EventKind::TaskDone { title: "Dishes".into(), grade: "easy".into(), favor: 10, source: None });
-        let old = ev(now - 3_600_000, EventKind::TaskDone { title: "Old".into(), grade: "easy".into(), favor: 10, source: None });
+        let a = ev(now - 1000, EventKind::TaskDone { title: "Dishes".into(), grade: "easy".into(), favor: 10, source: None, buffs: vec![] });
+        let old = ev(now - 3_600_000, EventKind::TaskDone { title: "Old".into(), grade: "easy".into(), favor: 10, source: None, buffs: vec![] });
         let m1 = ev(now, EventKind::TaskMissed { title: "Gym".into(), grade: "hard".into(), debt: 18, source: None });
         let m2 = ev(now, EventKind::TaskMissed { title: "Taxes".into(), grade: "epic".into(), debt: 30, source: None });
         let free = ev(now, EventKind::TaskMissed { title: "Read".into(), grade: "easy".into(), debt: 0, source: None });

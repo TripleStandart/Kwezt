@@ -21,6 +21,10 @@ pub enum EventKind {
         favor: i64,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         source: Option<String>,
+        /// Bonuses that raised `favor` (e.g. `bounty`, `combo:3`, `early`, `momentum`); see
+        /// `rewards`. Already included in `favor`; kept so cards and badges can count them.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        buffs: Vec<String>,
     },
     /// Missed: adds Debt (0 for untagged items).
     TaskMissed {
@@ -50,6 +54,39 @@ pub enum EventKind {
         minutes: i64,
         kind: String,
     },
+    /// A chest dropped (for a finished task, a new level or a clean week). Its contents are
+    /// rolled when it drops (so every device agrees) but count only once it is opened.
+    ChestRolled {
+        tier: String,
+        source: String,
+        #[serde(default)]
+        favor: i64,
+        #[serde(default)]
+        shards: i64,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        cards: Vec<String>,
+    },
+    /// A chest was opened in the app (event id `open:<chest id>`): its loot now counts.
+    ChestOpened { chest: String },
+    /// Bought in the shop. `currency` is `favor` or `shards`; `kind` is `real`, `playtime`,
+    /// `game` or `digital`. Playtime adds `minutes` of game time.
+    ItemBought {
+        item: String,
+        name: String,
+        kind: String,
+        cost: i64,
+        currency: String,
+        #[serde(default)]
+        minutes: i64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        coupon: Option<String>,
+    },
+    /// A bought real-life or in-game reward was enjoyed or claimed (event id `redeem:<bought>`).
+    ItemRedeemed { bought: String },
+    /// Favor paid to the Collector to get a held item back.
+    RansomPaid { bought: String, amount: i64 },
+    /// A Boon card from a chest was played (event id `play:<card id>`).
+    CardPlayed { card: String, kind: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -91,12 +128,16 @@ pub struct Balance {
     /// Playtime bought minus playtime used, in seconds. Below 0 when a game ran past its
     /// voucher; the next voucher pays that back first.
     pub playtime_secs: i64,
+    /// Shards from opened chests minus Shards spent on cosmetics.
+    pub shards: i64,
 }
 
 /// Balances are always computed from the events, never stored.
 pub fn balance(events: &[Event]) -> Balance {
     let mut b = Balance::default();
     let mut debt: i64 = 0;
+    let opened: std::collections::HashSet<&str> =
+        events.iter().filter_map(|e| if let EventKind::ChestOpened { chest } = &e.kind { Some(chest.as_str()) } else { None }).collect();
     for e in events {
         match &e.kind {
             EventKind::TaskDone { favor, .. } => {
@@ -116,7 +157,29 @@ pub fn balance(events: &[Event]) -> Balance {
                 b.playtime_secs += minutes * 60;
             }
             EventKind::PlaytimeUsed { seconds, .. } => b.playtime_secs -= seconds,
-            EventKind::Captured { .. } | EventKind::ItemSet { .. } | EventKind::TimeLogged { .. } => {}
+            EventKind::ChestRolled { favor, shards, .. } if opened.contains(e.id.as_str()) => {
+                b.favor += favor;
+                b.xp += favor;
+                b.shards += shards;
+            }
+            EventKind::ItemBought { cost, currency, minutes, kind, .. } => {
+                if currency == "shards" {
+                    b.shards -= cost;
+                } else {
+                    b.favor -= cost;
+                }
+                if kind == "playtime" {
+                    b.playtime_secs += minutes * 60;
+                }
+            }
+            EventKind::RansomPaid { amount, .. } => b.favor -= amount,
+            EventKind::Captured { .. }
+            | EventKind::ItemSet { .. }
+            | EventKind::TimeLogged { .. }
+            | EventKind::ChestRolled { .. }
+            | EventKind::ChestOpened { .. }
+            | EventKind::ItemRedeemed { .. }
+            | EventKind::CardPlayed { .. } => {}
         }
     }
     b.debt = debt.max(0);
@@ -334,7 +397,7 @@ mod tests {
     #[test]
     fn balance_is_computed() {
         let events = vec![
-            ev("1", 1, EventKind::TaskDone { title: "a".into(), grade: "easy".into(), favor: 10, source: None }),
+            ev("1", 1, EventKind::TaskDone { title: "a".into(), grade: "easy".into(), favor: 10, source: None, buffs: vec![] }),
             ev("2", 2, EventKind::TaskMissed { title: "b".into(), grade: "hard".into(), debt: 18, source: None }),
             ev("3", 3, EventKind::FavorSpent { amount: 4, reason: "tea".into() }),
             ev("4", 4, EventKind::DebtCleared { amount: 30, reason: "late".into() }),
@@ -362,7 +425,7 @@ mod tests {
     fn duplicate_lines_count_once() {
         let dir = tempfile::tempdir().unwrap();
         let l = Ledger::new(dir.path().join("events.jsonl"));
-        let e = ev("a", 1, EventKind::TaskDone { title: "t".into(), grade: "easy".into(), favor: 10, source: None });
+        let e = ev("a", 1, EventKind::TaskDone { title: "t".into(), grade: "easy".into(), favor: 10, source: None, buffs: vec![] });
         l.append(&e).unwrap();
         l.append(&e).unwrap();
         assert_eq!(balance(&l.events().unwrap()).favor, 10);
@@ -371,7 +434,7 @@ mod tests {
     #[test]
     fn playtime_and_added_debt() {
         let events = vec![
-            ev("1", 1, EventKind::TaskDone { title: "a".into(), grade: "hard".into(), favor: 100, source: None }),
+            ev("1", 1, EventKind::TaskDone { title: "a".into(), grade: "hard".into(), favor: 100, source: None, buffs: vec![] }),
             ev("2", 2, EventKind::PlaytimeBought { minutes: 30, cost: 30 }),
             ev("3", 3, EventKind::PlaytimeUsed { seconds: 600, game: "g".into() }),
             ev("4", 4, EventKind::DebtAdded { amount: 20, reason: "override".into() }),

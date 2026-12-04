@@ -12,7 +12,7 @@ func _run() -> void:
 	var main: Control = load("res://main.tscn").instantiate()
 	root.add_child(main)
 	await process_frame
-	main._on_celebrate_pressed()
+	main._celebrate("Quest complete!  +20 Favor")
 	for i in 3:
 		await process_frame
 	var banner: Control = main.banner

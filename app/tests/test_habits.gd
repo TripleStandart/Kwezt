@@ -24,15 +24,20 @@ func _run() -> void:
 	var h: Dictionary = main._tasks()[0]
 	if int(h.get("per_day", 0)) != 3:
 		failures.append("per_day not saved: %s" % h.get("per_day"))
-	main._finish(h["id"])
-	await process_frame
-	if not main.banner_label.text.contains("1 of 3"):
-		failures.append("first rep banner says '%s'" % main.banner_label.text)
+	var f1: Dictionary = main._call(main.core.finish(h["id"]))
+	if f1.get("chest") != null:
+		failures.append("a rep that does not finish the day dropped a chest")
+	if int(f1.get("rep", 0)) != 1 or int(f1.get("per_day", 0)) != 3:
+		failures.append("finish reply: %s" % f1)
+	if int(main._tasks()[0].get("reps_today", 0)) != 1:
+		failures.append("first rep not counted")
 	main._finish(h["id"])
 	h = main._tasks()[0]
 	if int(h.get("reps_today", 0)) != 2 or h.get("done_today", true):
 		failures.append("after 2 reps: reps %s done %s" % [h.get("reps_today"), h.get("done_today")])
-	main._finish(h["id"])
+	var f3: Dictionary = main._call(main.core.finish(h["id"]))
+	if f3.get("chest") == null:
+		failures.append("the rep that finishes the day dropped no chest")
 	h = main._tasks()[0]
 	if not h.get("done_today", false):
 		failures.append("not done after 3 reps")

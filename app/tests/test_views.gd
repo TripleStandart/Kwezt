@@ -68,7 +68,7 @@ func _run() -> void:
 	main._set_tab_shown("Focus", true)
 
 	# More: reminders card (desktop) and screens card.
-	main._show_tab(5)
+	main._show_tab(main.MORE_TAB)
 	await process_frame
 	_check(_has_text(main.content, "Reminders") and _has_text(main.content, "Screens"), "More is missing the Reminders or Screens card")
 	var tick: Dictionary = JSON.parse_string(main.core.remind_tick(false))

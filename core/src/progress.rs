@@ -156,7 +156,7 @@ mod tests {
         let mut ev = vec![Event::with_id("set1".into(), "dev", noon("2026-11-28") - 3_600_000, EventKind::ItemSet { item: "h1".into(), fields })];
         for d in ["2026-11-28", "2026-11-29", "2026-12-01"] {
             ev.push(Event::with_id(format!("kw:done:h1:{d}"), "dev", noon(d), EventKind::TaskDone {
-                title: "Read".into(), grade: "easy".into(), favor: 10, source: Some(format!("{SOURCE_PREFIX}h1")),
+                title: "Read".into(), grade: "easy".into(), favor: 10, source: Some(format!("{SOURCE_PREFIX}h1")), buffs: vec![],
             }));
         }
         let list = tasks(&ev);

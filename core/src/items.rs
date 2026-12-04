@@ -484,7 +484,7 @@ pub fn finish(task: &Task, device: &str, now_ms: i64, today: NaiveDate, tables: 
         format!("kw:done:{}:{key}{suffix}", task.id),
         device,
         now_ms,
-        EventKind::TaskDone { title: task.title.clone(), grade: g.grade, favor, source },
+        EventKind::TaskDone { title: task.title.clone(), grade: g.grade, favor, source, buffs: vec![] },
     )];
     if let Some((k, debt)) = late.filter(|(_, d)| *d > 0) {
         // The miss charged Debt for each missing rep; each late rep clears its share.
@@ -889,7 +889,7 @@ mod tests {
         let id = add(&mut ev, "Meditate @2026-11-28 *daily", 0);
         for d in ["2026-11-28", "2026-11-29", "2026-11-30", "2026-12-02"] {
             ev.push(Event::with_id(format!("kw:done:{id}:{d}"), "dev", 1, EventKind::TaskDone {
-                title: "Meditate".into(), grade: "easy".into(), favor: 10, source: Some(format!("{SOURCE_PREFIX}{id}")),
+                title: "Meditate".into(), grade: "easy".into(), favor: 10, source: Some(format!("{SOURCE_PREFIX}{id}")), buffs: vec![],
             }));
         }
         let t = &tasks(&ev)[0];
@@ -911,7 +911,7 @@ mod tests {
         let mut d = day("2026-11-22");
         while d < day(TODAY) {
             ev.push(Event::with_id(format!("kw:done:{id}:{d}"), "dev", 2, EventKind::TaskDone {
-                title: "Meditate".into(), grade: "medium".into(), favor: 20, source: Some(format!("{SOURCE_PREFIX}{id}")),
+                title: "Meditate".into(), grade: "medium".into(), favor: 20, source: Some(format!("{SOURCE_PREFIX}{id}")), buffs: vec![],
             }));
             d += Duration::days(1);
         }
@@ -960,7 +960,7 @@ mod tests {
         e.at_ms = 1;
         ev2.push(e);
         ev2.push(Event::with_id(format!("kw:done:{id2}:2026-12-01"), "dev", 2, EventKind::TaskDone {
-            title: "Stretch".into(), grade: "easy".into(), favor: 10, source: Some(format!("{SOURCE_PREFIX}{id2}")),
+            title: "Stretch".into(), grade: "easy".into(), favor: 10, source: Some(format!("{SOURCE_PREFIX}{id2}")), buffs: vec![],
         }));
         let list = tasks(&ev2);
         assert_eq!(list[0].reps_of("2026-12-01"), 1);

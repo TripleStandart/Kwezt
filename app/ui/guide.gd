@@ -38,8 +38,18 @@ The streak grows by one each time you finish it on its day, and a missed day sta
 When a flow is complete you get a banner and, if you picked a task, a button to tick that task off. Focus time itself pays no Favor: Favor only comes from finishing tasks and habits."""],
 	["Favor and Debt", """Finishing a task earns [color=#f2b84b]Favor[/color]: 10 × difficulty × length × importance. A graded task still open when its day ends adds Debt the next day. Finishing it late pays half and gives the Debt back.
 Spend Favor on rewards and game time; too much Debt locks games until you catch up."""],
+	["Rewards: chests, buffs and cards", """Every finished task pays Favor and drops a [b]chest[/b]: common, rare, epic or legendary. Bigger tasks drop better chests. Open them in the [b]Shop[/b] tab: Favor, [color=#b48cff]Shards[/color] and sometimes a Boon card.
+[b]Buffs[/b] raise a finish (shown as chips on the task): [color=#f2b84b]Bounty[/color] +50 % (one task a day), [color=#7bd88f]Combo[/color] +10 % per task finished within 2 hours of the last (up to +50 %), [color=#7bd88f]Early[/color] +10 % before its day or time, [color=#7bd88f]Focused[/color] +20 % after a focus round on it.
+[b]Boon cards[/b]: Momentum (+50 % for 3 tasks), Double up (next task x2), Pardon (forgives your last miss, up to 100 Debt), Coupon (a reward up to 100 Favor for free).
+Luck only ever adds: nothing random can take anything away."""],
+	["Levels, badges and progress", """Every Favor point you ever earn is [b]XP[/b]. Each level drops a chest (levels 5, 10, 15... better ones) and unlocks cosmetics.
+[b]Badges[/b] (bronze, silver, gold) for quests, habits, streaks, focus, chests, early finishes, bounties, combos and more. They are never taken.
+The [b]Progress[/b] tab shows your week's grade, streaks, a heatmap of the last 6 months, Favor per week and a grid per habit."""],
+	["The shop and the Collector", """Add your own rewards in the Shop (real-life treats, game time, in-game gifts) with a price in Favor. Buy, enjoy it for real, then tap [b]Enjoyed[/b]. Game time adds to your playtime for gated games. Cosmetics (celebration effects, sounds, titles, badge frames) cost Shards.
+With 100 Debt or more, Favor prices rise by 25 %.
+[color=#ff7a7a]The Collector[/color]: when a graded task is missed, it takes your newest reward you have not enjoyed yet and holds it for 72 hours. Finish the task late or pay a ransom (half its price) to get it back; otherwise it is destroyed. Cosmetics, badges and game time are never taken."""],
 	["Screens and widgets", """[b]Today[/b]: overdue first, then today (your phone calendar too, when switched on), then important.
-[b]Calendar[/b]: week or month. [b]Tasks[/b]: everything open. [b]Focus[/b]: a 25/5 timer.
+[b]Calendar[/b]: week or month. [b]Tasks[/b]: everything open. [b]Focus[/b]: a 25/5 timer. [b]Shop[/b]: chests, cards and rewards. [b]Progress[/b]: level, charts, badges.
 [b]More[/b]: reminders, which tabs to show, phone calendar (show its events, or put your tasks into it), widget look, your devices, start-up times.
 Home-screen widgets (long-press the home screen, Widgets, Kwezt): quick capture, today, up next, week, month, inbox and habits (tap a habit there to tick it off)."""],
 ]

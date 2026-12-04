@@ -49,8 +49,8 @@ func _run() -> void:
 	var id: String = main._tasks()[0]["id"]
 	main.focus_task_id = id
 	main._on_flow_finished(4, 100)
-	if not main.banner_label.text.contains("Flow complete"):
-		failures.append("banner: %s" % main.banner_label.text)
+	if main.flow_done_task != id:
+		failures.append("flow not linked to the task")
 	main._show_tab(main.TABS.find("Focus"))
 	await process_frame
 	var fs: Node = main.content.get_child(0)
