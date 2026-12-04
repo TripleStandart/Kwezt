@@ -235,6 +235,8 @@ jobs:
         run: python3 fixtures/check_habits.py --impl core/target/release/kwezt-habits
       - name: Launcher gate end-to-end
         run: games/gate_test.sh core/target/release
+      - name: Block list guard (end to end)
+        run: games/guard_test.sh core/target/release
       - name: RetroAchievements bonus end-to-end (fake API server)
         run: games/achievements_test.sh core/target/release
       - name: RetroArch end-to-end (real RetroArch 1.18 + mGBA core, as on Linux Mint 22)

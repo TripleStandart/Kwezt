@@ -1,4 +1,5 @@
 //! The launcher gate: decides whether a game may start (design doc, Tier 1.5 layer 1).
+//! A locked game has no override (the person's rule, 2026-12-03).
 //!
 //! The gate only decides and then starts the game as a normal program. It never injects into,
 //! reads or signals the game, so it is safe for online and anti-cheat games too.
@@ -24,9 +25,6 @@ pub struct GateRules {
     pub mode: GateMode,
     /// Debt that locks games (Debt tier 3). Provisional: 100.
     pub debt_limit: i64,
-    /// Override: wait this long, type a reason, and take this much Debt. Provisional: 60 s, 20.
-    pub override_wait_secs: u64,
-    pub override_debt: i64,
     /// Favor for one hour of playtime. Provisional: 60 (one hard task is about 30-40).
     pub playtime_favor_per_hour: i64,
     /// Warning this many seconds before playtime runs out. Design doc: 5 minutes.
@@ -38,8 +36,6 @@ impl Default for GateRules {
         GateRules {
             mode: GateMode::DebtOnly,
             debt_limit: 100,
-            override_wait_secs: 60,
-            override_debt: 20,
             playtime_favor_per_hour: 60,
             warn_before_secs: 300,
         }
@@ -109,10 +105,6 @@ pub fn tick(left_secs: i64, warned: bool, rules: &GateRules) -> Tick {
     }
 }
 
-/// An override reason must say something: at least 10 characters that are not spaces.
-pub fn reason_ok(reason: &str) -> bool {
-    reason.chars().filter(|c| !c.is_whitespace()).count() >= 10
-}
 
 #[cfg(test)]
 mod tests {
@@ -147,7 +139,5 @@ mod tests {
         assert_eq!(tick(300, false, &r), Tick::Warn);
         assert_eq!(tick(300, true, &r), Tick::Fine);
         assert_eq!(tick(0, true, &r), Tick::TimeUp);
-        assert!(!reason_ok("   meh  "));
-        assert!(reason_ok("friend visiting tonight"));
     }
 }
