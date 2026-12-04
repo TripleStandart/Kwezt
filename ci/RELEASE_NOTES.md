@@ -1,7 +1,16 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
-**New in 0.14.0:** task reminders arrive when you set them after midnight. Kwezt's day runs
+**New in 0.14.1:** a nicer look and phone-friendly scrolling. The app has its own font
+(Nunito), cards with soft shadows and buttons that look pressable, in every look. Scrolling works
+like other phone apps: a moving finger only scrolls, so text boxes no longer open the keyboard and
+sliders no longer jump while you scroll. Only a still tap clicks, ticks or opens the keyboard, a
+slider moves only when you drag sideways, and a quick swipe keeps scrolling for a moment. At the
+biggest text size nothing runs off the right edge any more: the tabs scroll sideways and long
+tick-box texts wrap. Menus and pop-ups use your look, and so does quick capture on the phone
+(colours, rounding and text size from More → App look).
+
+**In 0.14.0:** task reminders arrive when you set them after midnight. Kwezt's day runs
 until 04:00, so at 00:30 "today" still means the evening before, and a reminder for "today 00:40"
 was placed a whole day in the past and never went off (on the phone and on the computer). Times
 before 04:00 now belong to the night after that day, the task editor says so ("the night after

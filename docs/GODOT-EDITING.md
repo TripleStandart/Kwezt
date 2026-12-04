@@ -34,6 +34,19 @@ the script editor until they are moved to scenes too. The Rust core and the Kotl
 decisions require them (shared rules, instant widgets); Godot talks to them through
 `KweztCore` (GDExtension) and the `KweztNative` Android plugin.
 
+## Testing the UI without a phone
+
+- `app/native/native_standin.gd` stands in for the Android helper on a computer: every method
+  the app calls on the phone has a twin there with sample data. Turn it on with Project Settings >
+  kwezt/debug/native_standin (or `KWEZT_NATIVE_STANDIN=1`) and the phone-only cards (Widget look,
+  Phone calendar, reminders, start-up times, inbox) appear when you press Play in the editor.
+  Keep it in step with `KweztNativePlugin.kt`.
+- `app/tools/screenshots.gd` saves a picture of every tab, in any look and text size:
+  `godot --path app -s res://tools/screenshots.gd -- out_dir ocean 30` (on a server, wrap it
+  in `xvfb-run`; `KWEZT_SHOT_HEIGHT=2000` for long screens).
+- `app/tests/test_big_text.gd` fails when anything runs off a phone screen at the biggest text
+  size; `app/tests/test_touch_guard.gd` checks scrolling vs tapping.
+
 ## Reusable addons (copy into any Godot 4.4+ project)
 
 Each folder in `app/addons/` except `kwezt_native` has no Kwezt code in it. Copy the folder into
@@ -47,6 +60,9 @@ another project's `addons/`; the classes are available at once (enabling the plu
   background, `poke()` for animations) and `StartupClock` (first-frame time against a budget).
 - **pomodoro**: `Pomodoro` node, focus/break timer with `tick`, `started` and `round_ended`
   signals and a replaceable clock. No UI, no saving.
+- **mobile_ui**: `TouchGuard` (phone touch rules for every ScrollContainer: a finger must move
+  more than the touch slop before it scrolls, a still tap clicks or focuses, sliders move only on
+  sideways drags, flings) and `TextFit` (long tick-box and button texts wrap at big text sizes).
 - **json_store**: `JsonStore`, a JSON settings file with defaults, atomic saves and
   `reload_if_changed()` that notices edits by other processes (widgets, sync).
 - **widget_bridge**: `WidgetBridge`, publishes JSON snapshots for Android home-screen widgets (or
