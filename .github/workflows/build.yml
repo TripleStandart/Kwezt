@@ -243,6 +243,10 @@ jobs:
         run: |
           sudo apt-get install -y -q xvfb xterm xdotool >/dev/null
           games/console_test.sh core/target/release
+      - name: Mod bridges (end to end; the Luanti and Balatro mods run against a fake game API)
+        run: |
+          sudo apt-get install -y -q lua5.1 >/dev/null
+          games/bridge_test.sh core/target/release
       - name: RetroAchievements bonus end-to-end (fake API server)
         run: games/achievements_test.sh core/target/release
       - name: RetroArch end-to-end (real RetroArch 1.18 + mGBA core, as on Linux Mint 22)

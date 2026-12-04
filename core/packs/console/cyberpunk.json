@@ -1,0 +1,12 @@
+{
+  "game": "Cyberpunk 2077",
+  "steam_appid": "1091500",
+  "process": ["Cyberpunk2077.exe"],
+  "console": { "open": "grave", "close": "grave", "delay_ms": 400 },
+  "note": "Needs Cyber Engine Tweaks (Nexus Mods). When it asks for its overlay key on first start, press the key left of 1. Open its Console tab once so it is the one shown.",
+  "boons": [
+    { "id": "eddies", "name": "5000 eddies", "cost": 40, "commands": ["Game.AddToInventory(\"Items.money\", 5000)"] },
+    { "id": "medkits", "name": "3 MaxDoc", "cost": 20, "commands": ["Game.AddToInventory(\"Items.FirstAidWhiffV0\", 3)"] },
+    { "id": "ammo", "name": "Ammo for all guns", "cost": 20, "commands": ["Game.AddToInventory(\"Ammo.HandgunAmmo\", 100)", "Game.AddToInventory(\"Ammo.RifleAmmo\", 100)", "Game.AddToInventory(\"Ammo.ShotgunAmmo\", 30)"] }
+  ]
+}

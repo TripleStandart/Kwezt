@@ -1,0 +1,11 @@
+{
+  "game": "Balatro",
+  "note": "Needs the Kwezt mod (with Steamodded). Boons arrive during a run.",
+  "boons": [
+    { "id": "money", "name": "$10", "cost": 30 },
+    { "id": "hand", "name": "+1 hand this round", "cost": 40 },
+    { "id": "discard", "name": "+1 discard this round", "cost": 25 },
+    { "id": "joker", "name": "A random Joker (if there is room)", "cost": 60 },
+    { "id": "tarot", "name": "A random Tarot card (if there is room)", "cost": 25 }
+  ]
+}

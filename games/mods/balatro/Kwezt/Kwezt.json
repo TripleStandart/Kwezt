@@ -1,0 +1,9 @@
+{
+  "id": "Kwezt",
+  "name": "Kwezt",
+  "author": ["Kwezt"],
+  "description": "Gives you the boons you buy in the Kwezt app with Favor from your tasks.",
+  "prefix": "kwezt",
+  "main_file": "main.lua",
+  "version": "1.0.0"
+}

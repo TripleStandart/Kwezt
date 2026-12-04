@@ -36,6 +36,7 @@ pub mod steam_gate;
 pub mod blocklist;
 pub mod memsearch;
 pub mod logwatch;
+pub mod bridge;
 pub mod consolepack;
 pub mod http;
 pub mod items;

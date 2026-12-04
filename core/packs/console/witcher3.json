@@ -1,0 +1,12 @@
+{
+  "game": "The Witcher 3",
+  "steam_appid": "292030",
+  "process": ["witcher3.exe"],
+  "console": { "open": "grave", "close": "grave", "delay_ms": 300 },
+  "note": "Needs the console switched on once: install the small \"Debug Console Enabler\" mod from Nexus Mods (or add DBGConsoleOn=true under [General] in bin\\config\\base\\general.ini). Single player only.",
+  "boons": [
+    { "id": "crowns", "name": "1000 crowns", "cost": 40, "commands": ["addmoney(1000)"] },
+    { "id": "xp", "name": "1000 experience", "cost": 60, "commands": ["addexp(1000)"] },
+    { "id": "heal", "name": "Full health", "cost": 15, "commands": ["heal"] }
+  ]
+}
