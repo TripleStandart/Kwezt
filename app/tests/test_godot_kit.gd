@@ -153,7 +153,7 @@ func _cards() -> void:
 	fs = main.content.get_child(main.content.get_child_count() - 1)
 	check(fs.get_node("%Stop").visible and not fs.get_node("%StartFocus").visible, "running timer shows Stop")
 	main.pomodoro.stop()
-	main._show_tab(5)
+	main._show_tab(main.MORE_TAB)
 	await process_frame
 	await process_frame
 	# Labels in the look grids must stay on one line (0.10 showed one letter per line).

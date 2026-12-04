@@ -16,7 +16,9 @@ var MUTED: Color = KTheme.MUTED
 var GOOD: Color = KTheme.GOOD
 var BAD: Color = KTheme.BAD
 
-const TABS := ["Today", "Calendar", "Tasks", "Habits", "Focus", "More"]
+const TABS := ["Today", "Calendar", "Tasks", "Habits", "Focus", "Shop", "Progress", "More"]
+const SHOP_TAB := 5
+const MORE_TAB := 7
 const KTheme := preload("res://ui/kwezt_theme.gd")
 const TaskEditor := preload("res://ui/task_editor.gd")
 const Guide := preload("res://ui/guide.gd")
@@ -43,10 +45,14 @@ var add_hint: Label              # shown while the box is empty (a full-width la
 
 var balance_label: Label
 var add_field: LineEdit
-var tab_bar: HBoxContainer
+var tab_bar: GridContainer
 var scroll: ScrollContainer
 var content: VBoxContainer
 var banner: Toast
+var celebration: Celebration   # the reward moment (res://ui/celebration.gd)
+var shop_editing := {}         # shop item open in the Shop tab's editor
+var buff_map := {}             # task id -> buffs a finish would get now (chips on task rows)
+var seen_badges := {}          # badge id -> tier already celebrated (user://seen_badges.json)
 var banner_label: Label
 
 # Stats tab
@@ -104,6 +110,7 @@ func _ready() -> void:
 	# it is not needed for the first screen, so it no longer delays it.
 	first_frame_done = true
 	_push_schedule()
+	_rewards_catch_up()
 
 
 func _notification(what: int) -> void:
@@ -223,8 +230,11 @@ func _build_ui() -> void:
 	top_col.add_child(suggest_flow)
 	_on_add_text("")
 
-	tab_bar = HBoxContainer.new()
-	tab_bar.add_theme_constant_override("separation", 4)
+	# Two rows of four: big enough to tap on a phone, all eight tabs visible.
+	tab_bar = GridContainer.new()
+	tab_bar.columns = 4
+	tab_bar.add_theme_constant_override("h_separation", 4)
+	tab_bar.add_theme_constant_override("v_separation", 4)
 	top_col.add_child(tab_bar)
 	for i in TABS.size():
 		var b := _button(TABS[i], _tab_tip(i), _show_tab.bind(i))
@@ -260,6 +270,9 @@ func _build_ui() -> void:
 	banner = toast
 	banner_label = toast.label
 	add_child(toast)
+	celebration = Celebration.new()
+	add_child(celebration)
+	apply_equipped()
 
 
 func _tab_tip(i: int) -> String:
@@ -268,6 +281,8 @@ func _tab_tip(i: int) -> String:
 		"Every open task, with or without a date.",
 		"Habits: things you repeat, with streaks and reminders.",
 		"A focus (pomodoro) timer: 25 minutes of focus, 5 minutes of break.",
+		"Spend Favor: open chests, play Boon cards, buy your own rewards, game time and cosmetics.",
+		"Your level, this week's grade, streaks, heatmaps, weekly charts and badges.",
 		"Phone calendar, widget look, start-up time, quick-capture time and the quick-capture inbox."][i]
 
 
@@ -411,7 +426,10 @@ func _refresh() -> void:
 		child.queue_free()
 	_update_balance()
 	cal_status = _calendar_status()
-	if core == null and tab != 5:
+	buff_map = {}
+	if core != null and tab in [0, 2, 3]:
+		buff_map = rewards_call("buffs").get("buffs", {})
+	if core == null and tab != MORE_TAB:
 		var c := _card("Tasks are not available", core_error)
 		c.add_child(_label("The More tab still works.", MUTED, 16))
 	else:
@@ -421,7 +439,9 @@ func _refresh() -> void:
 			2: _build_tasks()
 			3: _build_habits()
 			4: _build_focus()
-			5: _build_stats()
+			5: preload("res://screens/shop_screen.gd").new().setup(self)
+			6: preload("res://screens/progress_screen.gd").new().setup(self)
+			7: _build_stats()
 	# Touch scrolling: ScrollContainer only sees a finger drag if nothing above it stops the
 	# event. Panels and rich text stop events by default, so let them pass through.
 	let_touch_through(scroll)
@@ -450,7 +470,7 @@ func _check_sync_changes() -> void:
 	last_change_ms = at
 	# Don't rebuild a screen under the person's fingers: More (pairing code being typed) or an
 	# open editor only get the new balance; the rest redraws.
-	if tab != 5 and get_tree().get_nodes_in_group("kwezt_overlay").is_empty():
+	if tab != MORE_TAB and tab != SHOP_TAB and get_tree().get_nodes_in_group("kwezt_overlay").is_empty():
 		_refresh()
 	else:
 		_update_balance()
@@ -485,7 +505,8 @@ func _update_balance() -> void:
 	var b := _call(core.balance())
 	if b.get("ok", false):
 		var debt := int(b.get("debt", 0))
-		balance_label.text = "%d Favor%s" % [int(b.get("favor", 0)), ("   %d Debt" % debt) if debt > 0 else ""]
+		balance_label.text = "Lv %d   %d Favor%s" % [int(b.get("level", 1)), int(b.get("favor", 0)), ("   %d Debt" % debt) if debt > 0 else ""]
+	_update_shop_tab()
 
 
 static func let_touch_through(root: Node) -> void:
@@ -521,14 +542,10 @@ func _finish(id: String) -> void:
 	if not r.get("ok", false):
 		_flash(str(r.get("error", "Could not finish the task")), BAD)
 		return
-	var text := "Quest complete!  +%d Favor" % int(r.get("favor", 0))
-	if r.get("late", false):
-		text = "Done late  +%d Favor, Debt back" % int(r.get("favor", 0))
-	elif r.get("habit", false) and int(r.get("streak", 0)) > 1:
-		text = "🔥 %d-day streak!  +%d Favor" % [int(r["streak"]), int(r.get("favor", 0))]
-		if int(r.get("bonus_pct", 0)) > 0:
-			text += "  (streak bonus +%d %%)" % int(r["bonus_pct"])
-	_celebrate(text)
+	celebration.finish_moment(r)
+	if governor:
+		governor.poke()
+	check_badges()
 	_refresh()
 
 
@@ -582,6 +599,21 @@ func _task_row(parent: Control, task: Dictionary, show_day := false) -> void:
 	if int(task.get("overdue", 0)) > 0:
 		bits.append("overdue: half Favor, Debt back")
 	col.add_child(_label(" · ".join(bits), BAD if int(task.get("overdue", 0)) > 0 else MUTED, 15))
+	var buffs: Array = buff_map.get(task.get("id", ""), [])
+	if not buffs.is_empty():
+		var chips := HFlowContainer.new()
+		chips.add_theme_constant_override("h_separation", 6)
+		chips.add_theme_constant_override("v_separation", 4)
+		col.add_child(chips)
+		for bf in buffs:
+			var bounty: bool = bf.get("key") == "bounty"
+			var chip := PanelContainer.new()
+			chip.add_theme_stylebox_override("panel", KTheme.box(Color(GOLD if bounty else GOOD, 0.2), 10, GOLD if bounty else GOOD, 1, 8, 2))
+			chip.tooltip_text = str(bf.get("tip", ""))
+			var cl := _label("%s +%d%%" % [bf.get("name", ""), int(bf.get("pct", 0))], GOLD if bounty else GOOD, 13)
+			cl.autowrap_mode = TextServer.AUTOWRAP_OFF
+			chip.add_child(cl)
+			chips.add_child(chip)
 	var edit := _button("✎", "Change or delete this task: day, time, repeat, reminder, difficulty, importance.", _edit.bind(task))
 	edit.custom_minimum_size = Vector2(48, 48)
 	row.add_child(edit)
@@ -1326,7 +1358,11 @@ func _on_focus_round_ended(kind: String, start_ms: int, minutes: int, completed:
 	if core:
 		core.log_time(focus_task_id, start_ms, minutes, kind)
 	if completed:
-		_celebrate("Break over. Ready?" if kind == "break" else "Focus round done! Take a break.")
+		if kind == "break":
+			_celebrate("Break over. Ready?")
+		else:
+			celebration.simple_moment("Focus round done!", "Take a break. The task you focused on now pays +20 % (Focused) today." if not focus_task_id.is_empty() else "Take a break.")
+			check_badges()
 	_refresh()
 
 
@@ -1463,7 +1499,8 @@ func _refresh_inbox() -> void:
 # ------------------------------------------------------------------ banner
 
 func _on_celebrate_pressed() -> void:
-	_celebrate("Quest complete!  +20 Favor")
+	celebration.finish_moment({"title": "Preview", "favor": 30, "base": 20, "buffs": [{"name": "Bounty", "pct": 50}],
+		"chest": {"tier": "rare"}, "xp": 180, "floor": 100, "next": 250, "level": 2, "level_before": 2})
 
 
 ## Rebuilds every screen with the current palette (after More > App look > Apply).
@@ -1596,3 +1633,63 @@ func _append_line(path: String, data: Dictionary) -> void:
 	if f:
 		f.seek_end()
 		f.store_line(JSON.stringify(data))
+
+
+# ------------------------------------------------------------------ rewards
+
+## Calls a rewards command in the core (summary, shop, buy, open, ...) and returns the reply.
+func rewards_call(cmd: String, arg: Dictionary = {}) -> Dictionary:
+	if core == null or not core.has_method("rewards"):
+		return {"ok": false, "error": "rewards not available"}
+	return _call(core.rewards(cmd, JSON.stringify(arg)))
+
+
+## Puts the equipped celebration effect and sound on the celebration.
+func apply_equipped() -> void:
+	if celebration == null:
+		return
+	var eq: Dictionary = rewards_call("summary").get("equipped", {})
+	celebration.effect = str(eq.get("effect", "effect:confetti"))
+	celebration.sound = str(eq.get("sound", "sound:chime"))
+
+
+## The Shop tab shows how many chests wait: "Shop (3)".
+func _update_shop_tab() -> void:
+	if tab_bar == null or tab_bar.get_child_count() <= SHOP_TAB or core == null:
+		return
+	var n: int = (rewards_call("summary").get("chests", []) as Array).size()
+	(tab_bar.get_child(SHOP_TAB) as Button).text = "Shop (%d)" % n if n > 0 else "Shop"
+
+
+## Celebrates badges earned since the last check. The first check only remembers, so an
+## update never floods you with old badges.
+func check_badges() -> void:
+	var list: Array = rewards_call("badges").get("badges", [])
+	var path := "user://seen_badges.json"
+	var first := not FileAccess.file_exists(path)
+	if seen_badges.is_empty() and not first:
+		var v = JSON.parse_string(_read_text(path))
+		if v is Dictionary:
+			seen_badges = v
+	var changed := false
+	for b in list:
+		var id := str(b.get("id"))
+		var tier := int(b.get("tier", 0))
+		if tier > int(seen_badges.get(id, 0)):
+			if not first:
+				celebration.badge_moment(str(b.get("name")), tier, str(b.get("desc")))
+			seen_badges[id] = tier
+			changed = true
+	if changed or first:
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		if f:
+			f.store_string(JSON.stringify(seen_badges))
+
+
+## Once after start: chests owed for levels reached and a clean week, then a hint.
+func _rewards_catch_up() -> void:
+	var r := rewards_call("catch_up")
+	check_badges()
+	if int(r.get("added", 0)) > 0:
+		banner.show_message("%d chest%s waiting in the Shop!" % [int(r["added"]), "s" if int(r["added"]) > 1 else ""], 4.0)
+		_update_balance()

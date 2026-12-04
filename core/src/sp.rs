@@ -189,7 +189,7 @@ pub fn plan(snap: &Snapshot, existing: &[Event], device: &str, win: &Window, tab
                 done_id.clone(),
                 device,
                 done_on,
-                EventKind::TaskDone { title: t.title.clone(), grade: g.grade.clone(), favor, source: source.clone() },
+                EventKind::TaskDone { title: t.title.clone(), grade: g.grade.clone(), favor, source: source.clone(), buffs: vec![] },
             ));
             new_ids.push(done_id);
             let cleared_id = format!("sp:cleared:{}", t.id);
