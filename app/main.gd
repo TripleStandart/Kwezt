@@ -78,6 +78,12 @@ func _ready() -> void:
 	get_tree().quit_on_go_back = false
 	governor = IdleGovernor.new()
 	add_child(governor)
+	# Phone touch rules (res://addons/mobile_ui): moving finger scrolls, still tap clicks;
+	# long tick-box texts wrap at big text sizes.
+	var guard := TouchGuard.new()
+	guard.modal_groups = PackedStringArray(["kwezt_overlay"])
+	add_child(guard)
+	add_child(TextFit.new())
 	pomodoro = Pomodoro.new()
 	pomodoro.clock = func() -> int:
 		return int(core.now_ms()) if core else int(Time.get_unix_time_from_system() * 1000.0)
@@ -86,6 +92,8 @@ func _ready() -> void:
 	add_child(pomodoro)
 	if Engine.has_singleton("KweztNative"):
 		native = Engine.get_singleton("KweztNative")
+	elif preload("res://native/native_standin.gd").wanted():
+		native = preload("res://native/native_standin.gd").new()   # phone cards on a desktop
 	_open_core()
 	_build_ui()
 	_load_hidden_tabs()
@@ -158,6 +166,10 @@ func _call(json_text: String) -> Dictionary:
 
 func _build_ui() -> void:
 	theme = KTheme.build()
+	# The whole window (pop-up menus, colour pickers, tooltips) uses the same look,
+	# and native screens like quick capture get it too.
+	get_tree().root.theme = theme
+	KTheme.publish_look()
 
 	var bg := ColorRect.new()
 	bg.color = BG
@@ -180,6 +192,7 @@ func _build_ui() -> void:
 	var head := HBoxContainer.new()
 	top_col.add_child(head)
 	var title := _label("Kwezt", GOLD, 34)
+	title.theme_type_variation = &"TitleLabel"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
 	balance_label = _label("", TEXT, 18)
@@ -223,9 +236,15 @@ func _build_ui() -> void:
 	top_col.add_child(suggest_flow)
 	_on_add_text("")
 
+	# Tabs scroll sideways when they don't fit (big text, narrow phone) instead of widening the page.
+	var tab_strip := ScrollContainer.new()
+	tab_strip.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	tab_strip.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	top_col.add_child(tab_strip)
 	tab_bar = HBoxContainer.new()
 	tab_bar.add_theme_constant_override("separation", 4)
-	top_col.add_child(tab_bar)
+	tab_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tab_strip.add_child(tab_bar)
 	for i in TABS.size():
 		var b := _button(TABS[i], _tab_tip(i), _show_tab.bind(i))
 		b.toggle_mode = true
@@ -257,6 +276,7 @@ func _build_ui() -> void:
 	toast.background = GOLD
 	toast.text_color = BG
 	toast.label.text = "Quest complete!  +20 Favor"
+	toast.label.theme_type_variation = &"TitleLabel"
 	banner = toast
 	banner_label = toast.label
 	add_child(toast)
@@ -1476,7 +1496,7 @@ func rebuild_look() -> void:
 	GOOD = KTheme.GOOD
 	BAD = KTheme.BAD
 	for child in get_children():
-		if child == governor or child == pomodoro or child is Timer:
+		if child == governor or child == pomodoro or child is Timer or child is TouchGuard or child is TextFit:
 			continue   # long-lived helpers from _ready keep running
 		remove_child(child)
 		child.queue_free()
@@ -1504,18 +1524,15 @@ func _flash(text: String, color: Color) -> void:
 # ------------------------------------------------------------------ UI helpers
 
 func _card(title: String, tip: String) -> VBoxContainer:
-	var panel := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = CARD
-	sb.set_corner_radius_all(12)
-	sb.set_content_margin_all(14)
-	panel.add_theme_stylebox_override("panel", sb)
+	var panel := PanelContainer.new()   # card look (shadow, rounding) comes from the palette theme
 	panel.tooltip_text = tip
 	content.add_child(panel)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	panel.add_child(v)
-	v.add_child(_label(title, GOLD, 22))
+	var head := _label(title, GOLD, 22)
+	head.theme_type_variation = &"TitleLabel"   # bold heading font
+	v.add_child(head)
 	if not tip.is_empty():
 		v.add_child(_label(tip, MUTED, 15))
 	return v
