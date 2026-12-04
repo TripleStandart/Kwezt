@@ -714,7 +714,8 @@ pub fn schedule_value(list: &[Task], days: i64) -> Value {
     for r in items::upcoming_reminders(&list, now, now + Duration::days(14)).into_iter().take(64) {
         let fire_ms = Local.from_local_datetime(&r.fire_at).earliest().map(|t| t.timestamp_millis()).unwrap_or(0);
         let when = if r.minutes_before == 0 { "Due now".to_string() } else { format!("Due {}", r.due.format("%a %H:%M")) };
-        reminders.push(json!({ "key": r.key, "fire_ms": fire_ms, "title": r.title, "body": when }));
+        // fire_local lets the phone convert with its own time zone (safer than Rust's guess).
+        reminders.push(json!({ "key": r.key, "fire_ms": fire_ms, "fire_local": r.fire_at.format("%Y-%m-%d %H:%M").to_string(), "title": r.title, "body": when }));
     }
     // Dated tasks of the next 8 weeks, for "Put my tasks in the phone calendar".
     let calendar: Vec<Value> = kwezt_core::views::calendar_items(list, today - Duration::days(7), today + Duration::days(56))
