@@ -19,6 +19,10 @@ var BAD: Color = KTheme.BAD
 const TABS := ["Today", "Calendar", "Tasks", "Habits", "Focus", "More"]
 const KTheme := preload("res://ui/kwezt_theme.gd")
 const TaskEditor := preload("res://ui/task_editor.gd")
+# Building blocks every screen is made of; edit them as scenes in the Godot editor.
+const CARD_SCENE := preload("res://ui/components/card.tscn")
+const TASK_ROW_SCENE := preload("res://ui/components/task_row.tscn")
+const EVENT_ROW_SCENE := preload("res://ui/components/event_row.tscn")
 const Guide := preload("res://ui/guide.gd")
 const ViewEditor := preload("res://ui/view_editor.gd")
 const ADD_HINT := "Add a task: Dentist @fri @14:00 ^1h #medium"
@@ -573,17 +577,7 @@ func _open_editor(task: Dictionary, preset: Dictionary) -> void:
 
 
 func _task_row(parent: Control, task: Dictionary, show_day := false) -> void:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	parent.add_child(row)
-	var check := _button("○", "Finish this task: +%d Favor." % int(task.get("favor", 0)), _finish.bind(task["id"]))
-	check.custom_minimum_size = Vector2(48, 48)
-	row.add_child(check)
-	var col := VBoxContainer.new()
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_theme_constant_override("separation", 0)
-	row.add_child(col)
-	col.add_child(_label(task.get("title", ""), TEXT, 20))
+	# Layout: res://ui/components/task_row.tscn. Here: what the details line says.
 	var bits: Array[String] = []
 	if show_day and task.get("next_day") != null and task.get("due_day") != null:
 		bits.append(_nice_day(task["next_day"]))
@@ -601,11 +595,11 @@ func _task_row(parent: Control, task: Dictionary, show_day := false) -> void:
 	bits.append("%s %s" % [task.get("grade", ""), worth])
 	if int(task.get("overdue", 0)) > 0:
 		bits.append("overdue: half Favor, Debt back")
-	col.add_child(_label(" · ".join(bits), BAD if int(task.get("overdue", 0)) > 0 else MUTED, 15))
-	var edit := _button("✎", "Change or delete this task: day, time, repeat, reminder, difficulty, importance.", _edit.bind(task))
-	edit.custom_minimum_size = Vector2(48, 48)
-	row.add_child(edit)
-
+	var row: HBoxContainer = TASK_ROW_SCENE.instantiate()
+	parent.add_child(row)
+	row.setup(task.get("title", ""), " · ".join(bits), int(task.get("overdue", 0)) > 0, int(task.get("favor", 0)))
+	row.finish_pressed.connect(_finish.bind(task["id"]))
+	row.edit_pressed.connect(_edit.bind(task))
 
 func _tasks() -> Array:
 	var r := _call(core.tasks())
@@ -1261,32 +1255,22 @@ func _events_on(events: Array, d: String) -> Array:
 ## One calendar event: a stripe in its calendar's colour, time, title, place. Read-only;
 ## "+" turns it into a Kwezt task so finishing it earns Favor.
 func _event_row(parent: Control, ev: Dictionary, d: String) -> void:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	parent.add_child(row)
-	var stripe := ColorRect.new()
-	stripe.color = _from_argb(int(ev.get("color", 0)) | 0xFF000000)
-	stripe.custom_minimum_size = Vector2(6, 40)
-	stripe.mouse_filter = Control.MOUSE_FILTER_PASS
-	row.add_child(stripe)
-	var col := VBoxContainer.new()
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_theme_constant_override("separation", 0)
-	row.add_child(col)
+	# Layout: res://ui/components/event_row.tscn.
 	var when := "All day" if ev.get("all_day", false) else "%s–%s" % [ev.get("time", ""), ev.get("end_time", "")]
-	col.add_child(_label("%s  %s" % [when, ev.get("title", "")], TEXT, 18))
 	var bits := [str(ev.get("calendar", ""))]
 	if not str(ev.get("location", "")).is_empty():
 		bits.append(str(ev["location"]))
-	col.add_child(_label(" · ".join(bits), MUTED, 14))
 	var line := "%s @%s" % [ev.get("title", ""), d]
 	if not ev.get("all_day", false):
 		line += " @%s" % ev.get("time", "")
-	row.add_child(_button("+", "Make this event a Kwezt task (%s), so finishing it earns Favor. Your phone calendar is not changed." % line, func():
+	var row: HBoxContainer = EVENT_ROW_SCENE.instantiate()
+	parent.add_child(row)
+	row.setup(_from_argb(int(ev.get("color", 0)) | 0xFF000000), "%s  %s" % [when, ev.get("title", "")], " · ".join(bits),
+		"Make this event a Kwezt task (%s), so finishing it earns Favor. Your phone calendar is not changed." % line)
+	row.add_pressed.connect(func():
 		var r := _call(core.add(line))
 		_flash("Added: %s" % ev.get("title", "") if r.get("ok", false) else str(r.get("error", "")), GOOD if r.get("ok", false) else BAD)
-		_refresh()))
-
+		_refresh())
 
 func _build_calendar_settings() -> void:
 	var c := _card("Phone calendar", "Show events from the calendars on this phone next to your tasks, in the app and in the widgets. Kwezt never changes your own calendars.")
@@ -1524,19 +1508,10 @@ func _flash(text: String, color: Color) -> void:
 # ------------------------------------------------------------------ UI helpers
 
 func _card(title: String, tip: String) -> VBoxContainer:
-	var panel := PanelContainer.new()   # card look (shadow, rounding) comes from the palette theme
-	panel.tooltip_text = tip
-	content.add_child(panel)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
-	panel.add_child(v)
-	var head := _label(title, GOLD, 22)
-	head.theme_type_variation = &"TitleLabel"   # bold heading font
-	v.add_child(head)
-	if not tip.is_empty():
-		v.add_child(_label(tip, MUTED, 15))
-	return v
-
+	# Layout: res://ui/components/card.tscn (edit it in the Godot editor).
+	var card: PanelContainer = CARD_SCENE.instantiate()
+	content.add_child(card)
+	return card.setup(title, tip)
 
 func _label(text: String, color: Color, font_size := 20) -> Label:
 	var l := Label.new()

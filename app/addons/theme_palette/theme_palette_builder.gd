@@ -100,9 +100,11 @@ static func build(p: ThemePalette) -> Theme:
 
 	t.set_color("font_color", "Label", p.text)
 	# Label variations for scenes (Inspector > Theme Type Variation):
-	# TitleLabel (accent, larger), HintLabel (muted, smaller), DisplayLabel (accent, very large).
+	# TitleLabel (accent, larger), HintLabel (muted, smaller), DisplayLabel (accent, very large),
+	# WarningLabel / GoodLabel (bad / good colour, small).
 	for v in [["TitleLabel", p.accent, p.font_size + 2], ["HintLabel", p.muted, p.font_size - 5],
-			["DisplayLabel", p.accent, p.font_size * 3]]:
+			["DisplayLabel", p.accent, p.font_size * 3], ["WarningLabel", p.bad, p.font_size - 5],
+			["GoodLabel", p.good, p.font_size - 5]]:
 		t.set_type_variation(v[0], "Label")
 		t.set_color("font_color", v[0], v[1])
 		t.set_font_size("font_size", v[0], v[2])
