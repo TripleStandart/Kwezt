@@ -1,6 +1,23 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
+**New in 0.18.1:** games and Kwezt are more connected.
+- **Make boons for any retro game, no code.** Start a game in RetroArch, then run
+  `kwezt-games find` in a terminal. Kwezt asks what to change (lives, coins, health) and what number
+  you see. You play until it changes and type the new number. After a few rounds it has found the
+  spot, tries your boon value (after asking you) and saves it as a boon.
+- **Buy game boons in the shop, even on your phone.** Every boon now shows up in the app's Shop
+  under "In your games". Buy it anywhere. The next time that game runs in RetroArch with Kwezt in
+  the background on your computer, the boon happens in the game and the shop marks it claimed.
+- **Log watchers for PC games.** `kwezt-games logs add minecraft` lets Kwezt follow Minecraft's
+  log. Advancements show a banner with your next quest. When you pause the game, Kwezt tells you
+  if it is a good moment to stop: games locked, playtime used up or a quest overdue. Every 5 defeats
+  it suggests a breather with a quick quest. `kwezt-games logs test minecraft` shows what it would
+  do with your current log. Other games can be added as a small JSON file using plain-text patterns.
+- **Icons** in the overlay banners and the HUD.
+- **Fixed:** plain banners on the desktop (like "Locked! Steam cannot start") showed an empty box.
+  They show their text now.
+
 **New in 0.17.2:** a nicer look and phone-friendly scrolling. The app has its own font
 (Nunito), cards with soft shadows and buttons that look pressable, in every look. Scrolling works
 like other phone apps: a moving finger only scrolls, so text boxes no longer open the keyboard and

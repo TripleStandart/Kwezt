@@ -21,6 +21,7 @@ var _settings := {"sound": true}
 var _panel: PanelContainer
 var _style: StyleBoxFlat
 var _headline: Label
+var _icon: TextureRect
 var _title: Label
 var _amount: Label
 var _hud: Label
@@ -95,7 +96,14 @@ func _build() -> void:
 	box.add_theme_constant_override("separation", 2)
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	_panel.add_child(box)
-	_headline = _label(box, 14)
+	var top := HBoxContainer.new()
+	top.alignment = BoxContainer.ALIGNMENT_CENTER
+	top.add_theme_constant_override("separation", 8)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(top)
+	_icon = OverlayIcons.rect("flag", 22, Color.WHITE)
+	top.add_child(_icon)
+	_headline = _label(top, 14)
 	_title = _label(box, 24)
 	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_title.custom_minimum_size.x = WIDTH - 120
@@ -163,8 +171,12 @@ func _next_banner() -> void:
 	_headline.text = str(parts["headline"])
 	_headline.visible = _headline.text != ""
 	_headline.add_theme_color_override("font_color", c)
+	_icon.texture = OverlayIcons.texture(OverlayIcons.for_kind(kind), 22)
+	_icon.modulate = c
 	_title.text = str(parts["title"])
 	_title.autowrap_mode = TextServer.AUTOWRAP_OFF if _headline.visible else TextServer.AUTOWRAP_WORD_SMART
+	# Cutting with "…" while wrapping hides the whole text (the label starts 0 px high).
+	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if _headline.visible else TextServer.OVERRUN_NO_TRIMMING
 	var amount := int(parts["amount"])
 	_amount.visible = amount > 0
 	_amount.add_theme_color_override("font_color", c)
@@ -172,6 +184,8 @@ func _next_banner() -> void:
 	_hud.text = "Now " + state.hud_text()
 	_hud.visible = _headline.visible
 
+	# A wrapping label only knows its height after one layout pass.
+	await get_tree().process_frame
 	_panel.reset_size()
 	_panel.size.x = maxf(_panel.size.x, 360.0)
 	_panel.position = (Vector2(WIDTH, HEIGHT) - _panel.size) / 2.0
@@ -291,66 +305,67 @@ func _render_hud(d: Dictionary) -> void:
 	var debt := int(d.get("debt", 0))
 	var limit := maxi(1, int(d.get("debt_limit", 100)))
 	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 6)
 	_hud_box.add_child(top)
-	var fl := _hud_label(top, "%d Favor" % favor, 22, OverlayState.color_for("done"))
+	var green := OverlayState.color_for("done")
+	top.add_child(OverlayIcons.rect("favor", 20, green))
+	var fl := _hud_label(top, "%d Favor" % favor, 22, green)
 	fl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_hud_label(top, "%d Debt" % debt, 18, OverlayState.color_for("bane") if debt > 0 else Color(1, 1, 1, 0.5))
+	var dcol := OverlayState.color_for("bane") if debt > 0 else Color(1, 1, 1, 0.5)
+	top.add_child(OverlayIcons.rect("debt", 16, dcol))
+	_hud_label(top, "%d Debt" % debt, 18, dcol)
 	# How close the game lock is: a thin bar that turns red near the limit.
 	var ratio := float(debt) / limit
 	var dc := Color(0.55, 0.8, 0.55) if ratio < 0.5 else (Color(0.95, 0.72, 0.29) if ratio < 0.8 else Color(0.93, 0.38, 0.38))
 	_hud_box.add_child(_hud_bar(limit, mini(debt, limit), dc, 6))
 	var locked = d.get("locked")
 	if locked != null:
-		_hud_label(_hud_box, "GAMES LOCKED  ·  lock at %d Debt" % limit, 14, OverlayState.color_for("bane"))
+		_hud_row("lock", "GAMES LOCKED  ·  lock at %d Debt" % limit, 14, OverlayState.color_for("bane"))
 	elif bool(d.get("playtime_mode", false)):
-		_hud_label(_hud_box, OverlayState.format_secs(int(d.get("playtime_secs", 0))) + " playtime left", 14, Color(1, 1, 1, 0.75))
+		_hud_row("clock", OverlayState.format_secs(int(d.get("playtime_secs", 0))) + " playtime left", 14, Color(1, 1, 1, 0.75))
 	else:
-		_hud_label(_hud_box, "Games unlocked  ·  lock at %d Debt" % limit, 13, Color(1, 1, 1, 0.55))
+		_hud_row("unlock", "Games unlocked  ·  lock at %d Debt" % limit, 13, Color(1, 1, 1, 0.55))
 	# Buffs from the rewards rules: what makes the next task worth more.
 	var gold := Color(0.98, 0.8, 0.35)
-	var buffs: Array[String] = []
+	var buffs: Array = []
 	if d.get("bounty") != null:
-		buffs.append("★  Bounty: %s  +50 %%" % str(d["bounty"]))
+		buffs.append(["target", "Bounty: %s  +50 %%" % str(d["bounty"])])
 	var combo := int(d.get("combo", 0))
 	if combo > 0:
 		var left = d.get("combo_left_min")
-		var cl := "⚡  Combo ×%d  ·  next +%d %%" % [combo, int(d.get("combo_next_pct", 0))]
+		var cl := "Combo ×%d  ·  next +%d %%" % [combo, int(d.get("combo_next_pct", 0))]
 		if left != null:
 			cl += "  ·  %d min left" % int(left)
-		buffs.append(cl)
+		buffs.append(["bolt", cl])
 	var cards: Array[String] = []
 	if int(d.get("momentum", 0)) > 0:
 		cards.append("Momentum ×%d" % int(d["momentum"]))
 	if int(d.get("double", 0)) > 0:
 		cards.append("Double ×%d" % int(d["double"]))
 	if not cards.is_empty():
-		buffs.append("♦  " + "  ·  ".join(cards))
+		buffs.append(["cards", "  ·  ".join(cards)])
 	if not buffs.is_empty():
 		_hud_label(_hud_box, "BUFFS", 12, Color(1, 1, 1, 0.5))
 		for b in buffs:
-			var bl := _hud_label(_hud_box, b, 14, gold)
-			bl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-			bl.custom_minimum_size.x = HUD_WIDTH - 24
+			_hud_row(b[0], b[1], 14, gold)
 	var tasks: Array = d.get("tasks", [])
 	if not tasks.is_empty():
 		_hud_label(_hud_box, "NEXT UP", 12, Color(1, 1, 1, 0.5))
 	for t in tasks:
 		var urg := str(t.get("urgency", ""))
 		var col := OverlayState.color_for("bane") if urg == "overdue" else (OverlayState.color_for("done") if urg == "today" else Color(1, 1, 1, 0.85))
-		var line := "•  " + str(t.get("title", ""))
+		var line := str(t.get("title", ""))
 		if t.get("time") != null:
 			line += "  " + str(t["time"])
 		if urg == "overdue":
 			line += "  (overdue)"
-		var l := _hud_label(_hud_box, line, 15, col)
-		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		l.custom_minimum_size.x = HUD_WIDTH - 24
+		_hud_row("alert" if urg == "overdue" else "dot", line, 15, col)
 	if d.has("level"):
 		var lv := int(d.get("level", 1))
 		var floor_xp := int(d.get("level_floor", 0))
 		var next_xp := int(d.get("level_next", floor_xp + 1))
 		var xp := int(d.get("xp", 0))
-		_hud_label(_hud_box, "Level %d  ·  %s  ·  %d / %d XP" % [lv, str(d.get("level_title", "")), xp, next_xp], 12, Color(1, 1, 1, 0.6))
+		_hud_row("crown", "Level %d  ·  %s  ·  %d / %d XP" % [lv, str(d.get("level_title", "")), xp, next_xp], 12, Color(1, 1, 1, 0.6))
 		_hud_box.add_child(_hud_bar(maxi(1, next_xp - floor_xp), clampi(xp - floor_xp, 0, next_xp - floor_xp), Color(0.62, 0.55, 0.95), 4))
 	await get_tree().process_frame
 	_hud_panel.reset_size()
@@ -360,6 +375,20 @@ func _render_hud(d: Dictionary) -> void:
 	w.size = size
 	w.position = rect.position + Vector2i(rect.size.x - size.x - 16, 16)
 	DisplayServer.window_set_mouse_passthrough(PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(0, 1)]))
+
+
+## One HUD line: an icon, then text cut with "…" if it is too long.
+func _hud_row(icon: String, text: String, size: int, color: Color) -> Label:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_box.add_child(row)
+	row.add_child(OverlayIcons.rect(icon, size + 2, color))
+	var l := _hud_label(row, text, size, color)
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	l.custom_minimum_size.x = HUD_WIDTH - 24 - size - 8
+	l.clip_text = true
+	return l
 
 
 func _hud_bar(max_v: int, value: int, color: Color, height: int) -> ProgressBar:

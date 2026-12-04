@@ -9,6 +9,13 @@
 //! Never touches online play: RetroAchievements hardcore mode or a netplay session block
 //! pauses and memory changes (banners still show).
 
+#[path = "games/find.rs"]
+mod games_find;
+#[path = "games/shop.rs"]
+mod games_shop;
+#[path = "games/logs.rs"]
+mod games_logs;
+
 use kwezt_core::achievements::{self, AchievementRules};
 use kwezt_core::blocklist;
 use kwezt_core::boons::{self, Pack};
@@ -62,6 +69,10 @@ Usage: kwezt-games <command>
   ra connect <user> <web API key>
                      Link RetroAchievements (test mode only; Favor comes from tasks and habits)
   ra pull            Fetch new RetroAchievements unlocks now (test mode only)
+  find               Make a boon for the running game: answer a few questions while you play
+                     and Kwezt finds where the game keeps lives, coins or health
+  logs add minecraft Watch a game's log: banners for advancements, nudges when you pause
+  logs list|test     Show log watchers, or test one against the game's current log
   peek <addr> [n]    Show n bytes of game memory at a hex address (for writing boon packs)
   where              Show the folders Kwezt uses
   help               Show this text
@@ -533,6 +544,8 @@ fn cmd_watch(ctx: &Ctx, feed: bool, overlay: bool) -> Result<(), String> {
     let start = ctx.ledger.events().map_err(|e| e.to_string())?;
     let mut seen: HashSet<String> = start.iter().map(|e| e.id.clone()).collect();
     let mut last_balance = balance(&start);
+    let mut shop = games_shop::ShopBoons::new(&start);
+    let mut logs = games_logs::Watcher::new();
     out.hud(&last_balance, None);
     let mut last_game: Option<String> = None;
     let mut connected = None;
@@ -555,6 +568,23 @@ fn cmd_watch(ctx: &Ctx, feed: bool, overlay: bool) -> Result<(), String> {
     let mut hud_child: Option<std::process::Child> = None;
     let mut hud_started = Instant::now() - Duration::from_secs(3600);
     loop {
+        if let Some(m) = shop.publish(ctx) {
+            out.say(&m);
+        }
+        // Game logs (Minecraft and others): banners and nudges at natural breaks.
+        let log_banners = logs.tick(ctx);
+        if !log_banners.is_empty() {
+            for (text, _) in &log_banners {
+                out.say(text);
+            }
+            let shown: Vec<(String, &str)> = log_banners.iter().map(|(t, k)| (t.clone(), *k)).collect();
+            out.show_overlay(&shown, &last_balance);
+        }
+        if shop.holding() {
+            if let Ok(ra) = ctx.ra() {
+                shop.tick_holds(&ra, last_game.is_some());
+            }
+        }
         if last_guard.elapsed() >= Duration::from_secs(2) {
             last_guard = Instant::now();
             let ls = ledger_stamp(&list_path);
@@ -626,6 +656,14 @@ fn cmd_watch(ctx: &Ctx, feed: bool, overlay: bool) -> Result<(), String> {
                 Some(Status::Running { game, .. }) => Some(game.clone()),
                 _ => None,
             };
+            // Boons bought in the app's shop (on any device) happen once their game runs.
+            if let Some(Status::Running { game, crc32, .. }) = &st {
+                if shop.has_pending() {
+                    for m in shop.apply(ctx, &ra, game, crc32.as_deref()) {
+                        out.say(&m);
+                    }
+                }
+            }
             if game != last_game {
                 let b = balance(&ctx.ledger.events().unwrap_or_default());
                 if let Some(g) = &game {
@@ -647,6 +685,7 @@ fn cmd_watch(ctx: &Ctx, feed: bool, overlay: bool) -> Result<(), String> {
         }
         stamp = now_stamp;
         let events = ctx.ledger.events().unwrap_or_default();
+        shop.refresh(&events);
         if ctx.settings.hud {
             write_hud(&hud_path, &events, &ctx.settings.gate);
         }
@@ -730,6 +769,8 @@ fn run(args: Vec<String>) -> Result<(), String> {
         "boons" => cmd_boons(&ctx),
         "buy" => cmd_buy(&ctx, &rest.join(" ")),
         "peek" => cmd_peek(&ctx, rest),
+        "find" => games_find::cmd_find(&ctx, rest),
+        "logs" => games_logs::cmd_logs(&ctx, rest),
         "playtime" => cmd_playtime(&ctx, rest),
         "overlay" => cmd_overlay(rest),
         "start" => cmd_overlay(&["start".to_string()]),

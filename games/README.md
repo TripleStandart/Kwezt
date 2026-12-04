@@ -87,6 +87,27 @@ Addresses are RetroArch memory-map addresses (hex); `kwezt-games peek <addr>` sh
 Memory boons need a core with a memory map (mGBA, Gambatte, Snes9x, Genesis Plus GX, FCEUmm...).
 Nestopia has none: `kwezt-games status` says so.
 
+### Guided memory search (`kwezt-games find`)
+
+Makes a boon pack for any game whose core has a memory map, with no code. `find` (in a terminal)
+asks what to change and the number on screen, then after each change in the game keeps only the
+memory places that fit (`core/src/memsearch.rs`): every byte starts as a candidate stored four ways
+(1 byte, 1 byte counting from 0, BCD, 2 bytes little-endian). RAM ranges are per console, found by
+probing which one RetroArch can read (GBA, SNES, Mega Drive, NES, Game Boy / Master System). Only
+the final test writes, after asking. Steps also work one by one: `find start <name>`,
+`find <number>|up|down|changed|same`, `find list`, `find test <n>`, `find no`,
+`find save <value> <cost> [seconds] [title]`, `find stop`. The search is kept in `search.bin`.
+
+### Boons in the shop
+
+The helper (`kwezt-games start`) writes every boon of every pack into the synced `game_boons`
+setting (checked every 30 s, written only when it changed). `rewards::shop_items` lists them as
+`game` items with ids `boon:<game slug>:<boon id>`, so they can be bought on any device; they are
+never saved into the person's own shop list. When a bought, unclaimed boon's game runs, the helper
+writes it (safety checks as for `buy`), shows a RetroArch message and appends `ItemRedeemed`
+(`redeem:<bought id>`). Lasting boons are rewritten every second until their time is up. Items the
+Collector holds wait until they are returned.
+
 ### Limits found in the spike
 
 - RetroArch's network interface cannot load cheat files, and `CHEAT_TOGGLE` only flips the
@@ -95,3 +116,26 @@ Nestopia has none: `kwezt-games status` says so.
   not the addresses `WRITE_CORE_MEMORY` uses, so they cannot be copied into packs as they are.
 - Netplay is detected from open sockets on the netplay port (`/proc/net/tcp` on Linux, `netstat` on
   Windows). If the check cannot run, pauses and boons stay off.
+
+## Log watchers (`kwezt-games logs`)
+
+Many PC games write a text log. A watcher pack in the `watchers` folder of the data folder names the
+log and rules; the helper reads only new lines every 2 s (at most 1 MB per look; a smaller file is
+read from the start, as when a game starts a fresh `latest.log`). Reading a log never touches the
+game, and no rule pays Favor. Format (`core/src/logwatch.rs`):
+
+```json
+{ "game": "Minecraft", "log": "~/.minecraft/logs/latest.log", "logs": ["%APPDATA%/.minecraft/logs/latest.log"],
+  "rules": [
+    { "when": "[CHAT] {player} has made the advancement [{what}]", "do": "banner", "text": "Advancement: {what}! Next quest: {next}" },
+    { "when": "Saving and pausing game", "do": "stop_point" },
+    { "when": "[CHAT] * was slain by *", "do": "count", "every": 5, "text": "{count} defeats. Quick quest: {next}" } ] }
+```
+
+Patterns are plain text found anywhere in a line: `*` is anything, `{name}` is anything that is kept
+for the text. Texts can also use `{next}` (most urgent quest), `{favor}`, `{debt}`, `{playtime}`,
+`{count}`, `{game}`. `stop_point` says "good moment to stop" when games are locked, playtime is used
+up or a quest is overdue, and otherwise at most every 30 min suggests a quest due today.
+`cooldown_secs` (default 20) limits how often a rule reacts. `logs add minecraft` installs the
+starter pack; `logs test [game] [file]` runs a pack over a whole log and prints what it would do.
+Tested by `logwatch_test.sh`.
