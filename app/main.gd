@@ -21,7 +21,12 @@ const SHOP_TAB := 5
 const MORE_TAB := 7
 const KTheme := preload("res://ui/kwezt_theme.gd")
 const TaskEditor := preload("res://ui/task_editor.gd")
+# Building blocks every screen is made of; edit them as scenes in the Godot editor.
+const CARD_SCENE := preload("res://ui/components/card.tscn")
+const TASK_ROW_SCENE := preload("res://ui/components/task_row.tscn")
+const EVENT_ROW_SCENE := preload("res://ui/components/event_row.tscn")
 const Guide := preload("res://ui/guide.gd")
+const Icons := preload("res://ui/icons/icons.gd")
 const ViewEditor := preload("res://ui/view_editor.gd")
 const ADD_HINT := "Add a task: Dentist @fri @14:00 ^1h #medium"
 const WEEKDAY_NAMES := ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -85,6 +90,12 @@ func _ready() -> void:
 	get_tree().quit_on_go_back = false
 	governor = IdleGovernor.new()
 	add_child(governor)
+	# Phone touch rules (res://addons/mobile_ui): moving finger scrolls, still tap clicks;
+	# long tick-box texts wrap at big text sizes.
+	var guard := TouchGuard.new()
+	guard.modal_groups = PackedStringArray(["kwezt_overlay"])
+	add_child(guard)
+	add_child(TextFit.new())
 	pomodoro = Pomodoro.new()
 	pomodoro.clock = func() -> int:
 		return int(core.now_ms()) if core else int(Time.get_unix_time_from_system() * 1000.0)
@@ -94,6 +105,8 @@ func _ready() -> void:
 	add_child(pomodoro)
 	if Engine.has_singleton("KweztNative"):
 		native = Engine.get_singleton("KweztNative")
+	elif preload("res://native/native_standin.gd").wanted():
+		native = preload("res://native/native_standin.gd").new()   # phone cards on a desktop
 	_open_core()
 	_load_pomodoro_settings()
 	_build_ui()
@@ -168,6 +181,10 @@ func _call(json_text: String) -> Dictionary:
 
 func _build_ui() -> void:
 	theme = KTheme.build()
+	# The whole window (pop-up menus, colour pickers, tooltips) uses the same look,
+	# and native screens like quick capture get it too.
+	get_tree().root.theme = theme
+	KTheme.publish_look()
 
 	var bg := ColorRect.new()
 	bg.color = BG
@@ -190,6 +207,7 @@ func _build_ui() -> void:
 	var head := HBoxContainer.new()
 	top_col.add_child(head)
 	var title := _label("Kwezt", GOLD, 34)
+	title.theme_type_variation = &"TitleLabel"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
 	balance_label = _label("", TEXT, 18)
@@ -198,7 +216,9 @@ func _build_ui() -> void:
 	balance_label.mouse_filter = Control.MOUSE_FILTER_PASS
 	balance_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(balance_label)
-	var help := _button("?", "Guide: how dates, times, repeats, reminders, habits and Favor work.", _open_guide)
+	var help := _button("", "Guide: how dates, times, repeats, reminders, habits and Favor work.", _open_guide)
+	help.icon = Icons.HELP
+	help.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	help.custom_minimum_size = Vector2(48, 48)
 	head.add_child(help)
 
@@ -213,7 +233,9 @@ func _build_ui() -> void:
 	add_field.text_submitted.connect(func(_t): _on_add())
 	add_field.text_changed.connect(_on_add_text)
 	add_row.add_child(add_field)
-	add_row.add_child(_button("Add", "Add the task (or press Enter).", _on_add))
+	var add_btn := _button("Add", "Add the task (or press Enter).", _on_add)
+	add_btn.icon = Icons.ADD
+	add_row.add_child(add_btn)
 	var more := _button("⋯", "More options: pick day, time, repeat, reminder, difficulty and importance with buttons.", func(): _open_editor({}, _preset_from_line()))
 	more.custom_minimum_size = Vector2(52, 48)
 	add_row.add_child(more)
@@ -245,6 +267,8 @@ func _build_ui() -> void:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.custom_minimum_size = Vector2(0, 44)
 		b.add_theme_font_size_override("font_size", 16)
+		b.icon = Icons.TABS.get(TABS[i])
+		b.add_theme_constant_override("icon_max_width", 18)
 		tab_bar.add_child(b)
 
 	scroll = ScrollContainer.new()
@@ -270,6 +294,7 @@ func _build_ui() -> void:
 	toast.background = GOLD
 	toast.text_color = BG
 	toast.label.text = "Quest complete!  +20 Favor"
+	toast.label.theme_type_variation = &"TitleLabel"
 	banner = toast
 	banner_label = toast.label
 	add_child(toast)
@@ -576,17 +601,7 @@ func _open_editor(task: Dictionary, preset: Dictionary) -> void:
 
 
 func _task_row(parent: Control, task: Dictionary, show_day := false) -> void:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	parent.add_child(row)
-	var check := _button("○", "Finish this task: +%d Favor." % int(task.get("favor", 0)), _finish.bind(task["id"]))
-	check.custom_minimum_size = Vector2(48, 48)
-	row.add_child(check)
-	var col := VBoxContainer.new()
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_theme_constant_override("separation", 0)
-	row.add_child(col)
-	col.add_child(_label(task.get("title", ""), TEXT, 20))
+	# Layout: res://ui/components/task_row.tscn. Here: what the details line says.
 	var bits: Array[String] = []
 	if show_day and task.get("next_day") != null and task.get("due_day") != null:
 		bits.append(_nice_day(task["next_day"]))
@@ -604,26 +619,13 @@ func _task_row(parent: Control, task: Dictionary, show_day := false) -> void:
 	bits.append("%s %s" % [task.get("grade", ""), worth])
 	if int(task.get("overdue", 0)) > 0:
 		bits.append("overdue: half Favor, Debt back")
-	col.add_child(_label(" · ".join(bits), BAD if int(task.get("overdue", 0)) > 0 else MUTED, 15))
-	var buffs: Array = buff_map.get(task.get("id", ""), [])
-	if not buffs.is_empty():
-		var chips := HFlowContainer.new()
-		chips.add_theme_constant_override("h_separation", 6)
-		chips.add_theme_constant_override("v_separation", 4)
-		col.add_child(chips)
-		for bf in buffs:
-			var bounty: bool = bf.get("key") == "bounty"
-			var chip := PanelContainer.new()
-			chip.add_theme_stylebox_override("panel", KTheme.box(Color(GOLD if bounty else GOOD, 0.2), 10, GOLD if bounty else GOOD, 1, 8, 2))
-			chip.tooltip_text = str(bf.get("tip", ""))
-			var cl := _label("%s +%d%%" % [bf.get("name", ""), int(bf.get("pct", 0))], GOLD if bounty else GOOD, 13)
-			cl.autowrap_mode = TextServer.AUTOWRAP_OFF
-			chip.add_child(cl)
-			chips.add_child(chip)
-	var edit := _button("✎", "Change or delete this task: day, time, repeat, reminder, difficulty, importance.", _edit.bind(task))
-	edit.custom_minimum_size = Vector2(48, 48)
-	row.add_child(edit)
-
+	var row: HBoxContainer = TASK_ROW_SCENE.instantiate()
+	parent.add_child(row)
+	row.setup(task.get("title", ""), " · ".join(bits), int(task.get("overdue", 0)) > 0, int(task.get("favor", 0)))
+	row.finish_pressed.connect(_finish.bind(task["id"]))
+	row.edit_pressed.connect(_edit.bind(task))
+	for bf in buff_map.get(task.get("id", ""), []):
+		row.add_buff(str(bf.get("name", "")), int(bf.get("pct", 0)), str(bf.get("tip", "")), bf.get("key") == "bounty")
 
 func _tasks() -> Array:
 	var r := _call(core.tasks())
@@ -633,66 +635,16 @@ func _tasks() -> Array:
 # ------------------------------------------------------------------ views
 
 func _build_today() -> void:
-	# The core decides the order: overdue, due today (by time, then priority), important
-	# (priority 1-2 or due tomorrow), soon, later.
-	var today := str(core.today())
-	var by_id := {}
-	for t in _tasks():
-		by_id[t["id"]] = t
-	var groups := {"overdue": [], "today": [], "important": []}
-	var later := 0
-	var f := _call(core.focus())
-	for e in f.get("focus", []):
-		var u: String = e.get("urgency", "later")
-		if groups.has(u) and by_id.has(e["id"]):
-			groups[u].append(by_id[e["id"]])
-		else:
-			later += 1
-	if not groups["overdue"].is_empty():
-		var c := _card("Overdue", "Finish these for half Favor, and the Debt they cost comes back.")
-		for t in groups["overdue"]:
-			_task_row(c, t)
-	var today_events := _events_on(_events(today, 1), today)
-	var c2 := _card("Today, %s" % _nice_day(today), "Tap the circle to finish a task, ✎ to change it." + (" Coloured stripes are events from your phone calendar." if not today_events.is_empty() else ""))
-	if groups["today"].is_empty() and today_events.is_empty():
-		c2.add_child(_label("Nothing due today. Add a task above, e.g. \"Water plants @today #easy\".", MUTED, 16))
-	# Events and tasks in one time line: all-day events, untimed tasks, then by time.
-	var items := []
-	for ev in today_events:
-		items.append({"key": "" if ev.get("all_day", false) else "1" + str(ev.get("time", "")), "event": ev})
-	for i in groups["today"].size():
-		var t: Dictionary = groups["today"][i]
-		items.append({"key": ("1" + str(t["due_time"])) if t.get("due_time") != null else "0", "task": t, "n": i})
-	items.sort_custom(func(a, b): return a["key"] < b["key"] or (a["key"] == b["key"] and a.get("n", -1) < b.get("n", -1)))
-	for it in items:
-		if it.has("event"):
-			_event_row(c2, it["event"], today)
-		else:
-			_task_row(c2, it["task"])
-	if not groups["important"].is_empty():
-		var c3 := _card("Important", "Priority !1 or !2, or due tomorrow.")
-		for t in groups["important"]:
-			_task_row(c3, t, true)
-	if later > 0:
-		content.add_child(_label("%d more task(s) under Calendar and Tasks." % later, MUTED, 15))
-
+	# Layout: res://screens/today_screen.tscn (edit it in the Godot editor).
+	var screen: Control = preload("res://screens/today_screen.tscn").instantiate()
+	content.add_child(screen)
+	screen.setup(self)
 
 func _build_calendar() -> void:
-	var seg := HBoxContainer.new()
-	seg.add_theme_constant_override("separation", 6)
-	content.add_child(seg)
-	for pair in [["Week", "week"], ["Month", "month"]]:
-		var mode: String = pair[1]
-		var b := _button(pair[0], "Show the %s." % mode, func(): cal_mode = mode; _refresh())
-		b.toggle_mode = true
-		b.button_pressed = cal_mode == mode
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		seg.add_child(b)
-	if cal_mode == "week":
-		_build_week()
-	else:
-		_build_month()
-
+	# Layout: res://screens/calendar_screen.tscn (edit it in the Godot editor).
+	var screen: Control = preload("res://screens/calendar_screen.tscn").instantiate()
+	content.add_child(screen)
+	screen.setup(self)
 
 func _build_habits() -> void:
 	var today := str(core.today())
@@ -1033,184 +985,11 @@ func _open_guide() -> void:
 	sc.add_child(r)
 
 
-func _build_week() -> void:
-	var monday := _monday_of(str(core.today()), week_shift)
-	var sunday := _add_days(monday, 6)
-	var nav := HBoxContainer.new()
-	content.add_child(nav)
-	nav.add_child(_button("‹", "Previous week.", func(): week_shift -= 1; _refresh()))
-	var l := _label("%s – %s" % [_nice_day(monday), _nice_day(sunday)], GOLD, 20)
-	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	nav.add_child(l)
-	nav.add_child(_button("›", "Next week.", func(): week_shift += 1; _refresh()))
-	var entries := _agenda(monday, sunday)
-	var events := _events(monday, 7)
-	var today := str(core.today())
-	for i in 7:
-		var d := _add_days(monday, i)
-		var c := _card(_nice_day(d) + ("   today" if d == today else ""), "")
-		_day_entries(c, entries, d, _events_on(events, d))
-
-
-func _build_month() -> void:
-	var today := str(core.today())
-	var first := _month_first(today, month_shift)
-	var parts := first.split("-")
-	var year := int(parts[0])
-	var month := int(parts[1])
-	var days_in := _days_in_month(year, month)
-	var last := "%04d-%02d-%02d" % [year, month, days_in]
-	if month_selected.is_empty() or month_selected.substr(0, 7) != first.substr(0, 7):
-		month_selected = today if today.substr(0, 7) == first.substr(0, 7) else first
-	var nav := HBoxContainer.new()
-	content.add_child(nav)
-	nav.add_child(_button("‹", "Previous month.", func(): month_shift -= 1; _refresh()))
-	var l := _label("%s %d" % [MONTH_NAMES[month - 1], year], GOLD, 22)
-	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	nav.add_child(l)
-	nav.add_child(_button("›", "Next month.", func(): month_shift += 1; _refresh()))
-
-	var entries := _agenda(first, last)
-	var events := _events(first, days_in)
-	var grid := GridContainer.new()
-	grid.columns = 7
-	grid.add_theme_constant_override("h_separation", 4)
-	grid.add_theme_constant_override("v_separation", 4)
-	content.add_child(grid)
-	for n in WEEKDAY_NAMES:
-		var h := _label(n, MUTED, 14)
-		h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		grid.add_child(h)
-	for i in _weekday(first):
-		grid.add_child(Control.new())
-	for dnum in range(1, days_in + 1):
-		var d := "%04d-%02d-%02d" % [year, month, dnum]
-		var open := 0
-		for e in entries:
-			if e["day"] == d and not e["done"]:
-				open += 1
-		var evs := _events_on(events, d).size()
-		var marks := ("•" if open > 0 else "") + ("◦" if evs > 0 else "")
-		var tip := "%d open task(s)" % open + (", %d calendar event(s)" % evs if evs > 0 else "")
-		var b := _button("%d\n%s" % [dnum, marks if not marks.is_empty() else " "], tip, func(): month_selected = d; _refresh())
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.custom_minimum_size = Vector2(0, 56)
-		b.add_theme_font_size_override("font_size", 16)
-		if d == today:
-			b.add_theme_color_override("font_color", GOLD)
-		b.toggle_mode = true
-		b.button_pressed = (d == month_selected)
-		grid.add_child(b)
-	var c := _card(_nice_day(month_selected), "• Kwezt task   ◦ phone calendar event")
-	_day_entries(c, entries, month_selected, _events_on(events, month_selected))
-
-
 func _build_tasks() -> void:
-	var views: Array = _views()
-	if view_sel >= views.size():
-		view_sel = -1
-	# Views bar: all tasks, each saved view, and a button for a new one.
-	var bar := HFlowContainer.new()
-	bar.add_theme_constant_override("h_separation", 6)
-	bar.add_theme_constant_override("v_separation", 6)
-	content.add_child(bar)
-	_view_chip(bar, "All tasks", view_sel == -1, "Every open task, with or without a date.", func(): view_sel = -1)
-	for i in views.size():
-		var idx := i
-		_view_chip(bar, str(views[i].get("name", "View")), view_sel == i, "Your view. Tap again to change it.", func():
-			if view_sel == idx:
-				_open_view_editor(views, idx)
-			else:
-				view_sel = idx)
-	var add := _button("＋ View", "Make your own view: filter by tags, project, difficulty, importance or date, then sort and group.", func(): _open_view_editor(views, -1))
-	add.custom_minimum_size = Vector2(0, 40)
-	add.add_theme_font_size_override("font_size", 16)
-	bar.add_child(add)
-
-	if view_sel >= 0:
-		var spec: Dictionary = views[view_sel].duplicate(true)
-		if not tag_filter.is_empty():
-			spec["tags"] = [tag_filter]
-		var r := _call(core.view(JSON.stringify(spec)))
-		var groups: Array = r.get("groups", [])
-		var tools := HBoxContainer.new()
-		tools.add_theme_constant_override("separation", 8)
-		content.add_child(tools)
-		var info := _label(_view_summary(views[view_sel]), MUTED, 15)
-		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tools.add_child(info)
-		tools.add_child(_button("Change view", "Change what this view shows, its order and groups.", _open_view_editor.bind(views, view_sel)))
-		if groups.is_empty():
-			_card("Nothing here right now", "No open task matches this view.")
-			return
-		for g in groups:
-			var c := _card(str(g.get("name", "")) if not str(g.get("name", "")).is_empty() else str(views[view_sel].get("name", "")), "")
-			for t in g.get("tasks", []):
-				_task_row(c, t, true)
-		return
-
-	_tag_bar()
-	var list := _tasks()
-	if not tag_filter.is_empty():
-		list = list.filter(func(t): return tag_filter in t.get("tags", []))
-	var dated := []
-	var undated := []
-	for t in list:
-		(dated if t.get("due_day") != null else undated).append(t)
-	dated.sort_custom(func(a, b): return str(a.get("next_day", "")) + str(a.get("due_time", "")) < str(b.get("next_day", "")) + str(b.get("due_time", "")))
-	if list.is_empty():
-		_card("No open tasks", "Add one above, e.g. \"Water plants @tomorrow #easy\"." if tag_filter.is_empty() else "No open task has #%s." % tag_filter)
-		return
-	if not dated.is_empty():
-		var c := _card("With a date", "")
-		for t in dated:
-			_task_row(c, t, true)
-	if not undated.is_empty():
-		var c2 := _card("No date", "Give one a date with ✎ and @fri.")
-		for t in undated:
-			_task_row(c2, t)
-
-
-## Tags in use, as chips: tap one to see only tasks with that tag.
-func _tag_bar() -> void:
-	var r := _call(core.tags()) if core.has_method("tags") else {}
-	var tags: Array = r.get("tags", [])
-	if tags.is_empty():
-		return
-	var flow := HFlowContainer.new()
-	flow.add_theme_constant_override("h_separation", 6)
-	flow.add_theme_constant_override("v_separation", 6)
-	content.add_child(flow)
-	var lbl := _label("Tags:", MUTED, 15)
-	lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
-	lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	flow.add_child(lbl)
-	for pair in tags:
-		var tag := str(pair[0])
-		var b := _button("#%s  %d" % [tag, int(pair[1])], "Show only tasks tagged #%s. Tap again for all." % tag, func():
-			tag_filter = "" if tag_filter == tag else tag
-			_refresh())
-		b.toggle_mode = true
-		b.button_pressed = tag_filter == tag
-		b.custom_minimum_size = Vector2(0, 36)
-		b.add_theme_font_size_override("font_size", 15)
-		b.add_theme_color_override("font_color", KTheme.TOKEN_COLORS["tag"].lightened(0.3))
-		flow.add_child(b)
-
-
-func _view_chip(parent: Control, text: String, on: bool, tip: String, cb: Callable) -> void:
-	var b := _button(text, tip, func():
-		cb.call()
-		_refresh())
-	b.toggle_mode = true
-	b.button_pressed = on
-	b.custom_minimum_size = Vector2(0, 40)
-	b.add_theme_font_size_override("font_size", 16)
-	parent.add_child(b)
-
+	# Layout: res://screens/tasks_screen.tscn (edit it in the Godot editor).
+	var screen: Control = preload("res://screens/tasks_screen.tscn").instantiate()
+	content.add_child(screen)
+	screen.setup(self)
 
 func _views() -> Array:
 	if core == null or not core.has_method("views"):
@@ -1292,36 +1071,6 @@ func _from_argb(v: int) -> Color:
 	return Color8((v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF, (v >> 24) & 0xFF)
 
 
-func _day_entries(parent: Control, entries: Array, d: String, events: Array = []) -> void:
-	# Tasks and phone-calendar events together: all-day events, untimed tasks, then by time.
-	var items := []
-	for e in entries:
-		if e["day"] == d:
-			items.append({"key": ("1" + str(e["time"])) if e["time"] != null else "0", "task": e})
-	for ev in events:
-		items.append({"key": "" if ev.get("all_day", false) else "1" + str(ev.get("time", "")), "event": ev})
-	items.sort_custom(func(a, b): return a["key"] < b["key"])
-	for it in items:
-		if it.has("event"):
-			_event_row(parent, it["event"], d)
-			continue
-		var e: Dictionary = it["task"]
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
-		parent.add_child(row)
-		var mark := "✓" if e["done"] else ("!" if e["missed"] else "○")
-		var b := _button(mark, "Finish this task." if not e["done"] else "Finished.", _finish.bind(e["id"]))
-		b.custom_minimum_size = Vector2(44, 44)
-		b.disabled = e["done"]
-		row.add_child(b)
-		var time: String = e["time"] if e["time"] != null else ""
-		var l := _label(("%s  %s" % [time, e["title"]]).strip_edges() + ("  ↻" if e["repeating"] else ""), MUTED if e["done"] else TEXT, 18)
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(l)
-	if items.is_empty():
-		parent.add_child(_label("Nothing planned.", MUTED, 15))
-
-
 func _agenda(from: String, to: String) -> Array:
 	var r := _call(core.agenda(from, to))
 	return r.get("entries", []) if r.get("ok", false) else []
@@ -1355,32 +1104,22 @@ func _events_on(events: Array, d: String) -> Array:
 ## One calendar event: a stripe in its calendar's colour, time, title, place. Read-only;
 ## "+" turns it into a Kwezt task so finishing it earns Favor.
 func _event_row(parent: Control, ev: Dictionary, d: String) -> void:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	parent.add_child(row)
-	var stripe := ColorRect.new()
-	stripe.color = _from_argb(int(ev.get("color", 0)) | 0xFF000000)
-	stripe.custom_minimum_size = Vector2(6, 40)
-	stripe.mouse_filter = Control.MOUSE_FILTER_PASS
-	row.add_child(stripe)
-	var col := VBoxContainer.new()
-	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_theme_constant_override("separation", 0)
-	row.add_child(col)
+	# Layout: res://ui/components/event_row.tscn.
 	var when := "All day" if ev.get("all_day", false) else "%s–%s" % [ev.get("time", ""), ev.get("end_time", "")]
-	col.add_child(_label("%s  %s" % [when, ev.get("title", "")], TEXT, 18))
 	var bits := [str(ev.get("calendar", ""))]
 	if not str(ev.get("location", "")).is_empty():
 		bits.append(str(ev["location"]))
-	col.add_child(_label(" · ".join(bits), MUTED, 14))
 	var line := "%s @%s" % [ev.get("title", ""), d]
 	if not ev.get("all_day", false):
 		line += " @%s" % ev.get("time", "")
-	row.add_child(_button("+", "Make this event a Kwezt task (%s), so finishing it earns Favor. Your phone calendar is not changed." % line, func():
+	var row: HBoxContainer = EVENT_ROW_SCENE.instantiate()
+	parent.add_child(row)
+	row.setup(_from_argb(int(ev.get("color", 0)) | 0xFF000000), "%s  %s" % [when, ev.get("title", "")], " · ".join(bits),
+		"Make this event a Kwezt task (%s), so finishing it earns Favor. Your phone calendar is not changed." % line)
+	row.add_pressed.connect(func():
 		var r := _call(core.add(line))
 		_flash("Added: %s" % ev.get("title", "") if r.get("ok", false) else str(r.get("error", "")), GOOD if r.get("ok", false) else BAD)
-		_refresh()))
-
+		_refresh())
 
 func _build_calendar_settings() -> void:
 	var c := _card("Phone calendar", "Show events from the calendars on this phone next to your tasks, in the app and in the widgets. Kwezt never changes your own calendars.")
@@ -1617,7 +1356,7 @@ func rebuild_look() -> void:
 	GOOD = KTheme.GOOD
 	BAD = KTheme.BAD
 	for child in get_children():
-		if child == governor or child == pomodoro or child is Timer:
+		if child == governor or child == pomodoro or child is Timer or child is TouchGuard or child is TextFit:
 			continue   # long-lived helpers from _ready keep running
 		remove_child(child)
 		child.queue_free()
@@ -1645,22 +1384,10 @@ func _flash(text: String, color: Color) -> void:
 # ------------------------------------------------------------------ UI helpers
 
 func _card(title: String, tip: String) -> VBoxContainer:
-	var panel := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = CARD
-	sb.set_corner_radius_all(12)
-	sb.set_content_margin_all(14)
-	panel.add_theme_stylebox_override("panel", sb)
-	panel.tooltip_text = tip
-	content.add_child(panel)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
-	panel.add_child(v)
-	v.add_child(_label(title, GOLD, 22))
-	if not tip.is_empty():
-		v.add_child(_label(tip, MUTED, 15))
-	return v
-
+	# Layout: res://ui/components/card.tscn (edit it in the Godot editor).
+	var card: PanelContainer = CARD_SCENE.instantiate()
+	content.add_child(card)
+	return card.setup(title, tip)
 
 func _label(text: String, color: Color, font_size := 20) -> Label:
 	var l := Label.new()

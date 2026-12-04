@@ -147,7 +147,8 @@ func _push_synced(p: ThemePalette) -> void:
 func _synced_look() -> ThemePalette:
 	if core == null or not core.has_method("setting"):
 		return null
-	var d = JSON.parse_string(str(core.setting(LOOK_SETTING)))
+	var raw := str(core.setting(LOOK_SETTING))
+	var d = JSON.parse_string(raw) if not raw.is_empty() else null
 	return ThemePalette.from_dict(d, KTheme.DEFAULT_PALETTE) if d is Dictionary else null
 
 

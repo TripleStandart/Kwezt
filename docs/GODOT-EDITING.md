@@ -20,7 +20,10 @@ To run it with real tasks you also need the Rust core library once:
 | Frame rates when active / idle / in background | `app/addons/perf_kit/idle_governor.gd` exports | Script editor |
 | Focus tab (pomodoro card) | `app/screens/focus_screen.tscn` | Yes: open it in the 2D editor, move/restyle nodes, edit texts in the Inspector |
 | Label styles used by scenes | Theme Type Variation `TitleLabel`, `HintLabel`, `DisplayLabel` (from the palette) | Yes |
-| Other screens (Today, Calendar, Tasks, Habits, More) | `app/main.gd`, `app/ui/*.gd`, `app/devices_card.gd` | Script editor (built in code, see below) |
+| Today, Calendar, Tasks screens | `app/screens/*_screen.tscn` | Yes: open in the 2D editor |
+| Building blocks (card, task row, event row, agenda row, day cell, chip) | `app/ui/components/*.tscn` | Yes: change once, every screen follows |
+| Icons (tabs, buttons, rows) | `app/ui/icons/*.svg`, names in `icons.gd` | Yes: drop in a white-stroke SVG (Lucide, ISC licence); the theme tints it, `icon_max_width` sizes it |
+| Other screens (Habits, Shop, Progress, More) | `app/main.gd`, `app/ui/*.gd`, `app/devices_card.gd` | Script editor (built in code, see below) |
 | Guide page texts | `app/ui/guide.gd` | Script editor |
 | Window size, renderer, version, Android/Linux/Windows export | Project > Project Settings, Project > Export | Yes |
 | Rules, economy, sync, adapters | `core/` (Rust) | No, by design (shared with the Android widgets and CLI) |
@@ -28,11 +31,24 @@ To run it with real tasks you also need the Rust core library once:
 | Game hooks (RetroArch, launcher gate, Steam) | `core/src/bin/kwezt-games`, `overlay/` (Godot project) | Overlay yes, the rest is Rust |
 
 **Honest summary:** everything visual in the Godot app is editable inside the Godot editor, and the
-look is now a resource you edit in the Inspector. The Focus tab is a real scene you edit by
+look is now a resource you edit in the Inspector. Focus, Today, Calendar and Tasks are real scenes you edit by
 dragging nodes; the other screens are still built by GDScript, so for those you change layout in
 the script editor until they are moved to scenes too. The Rust core and the Kotlin widgets are deliberately outside Godot because the fixed
 decisions require them (shared rules, instant widgets); Godot talks to them through
 `KweztCore` (GDExtension) and the `KweztNative` Android plugin.
+
+## Testing the UI without a phone
+
+- `app/native/native_standin.gd` stands in for the Android helper on a computer: every method
+  the app calls on the phone has a twin there with sample data. Turn it on with Project Settings >
+  kwezt/debug/native_standin (or `KWEZT_NATIVE_STANDIN=1`) and the phone-only cards (Widget look,
+  Phone calendar, reminders, start-up times, inbox) appear when you press Play in the editor.
+  Keep it in step with `KweztNativePlugin.kt`.
+- `app/tools/screenshots.gd` saves a picture of every tab, in any look and text size:
+  `godot --path app -s res://tools/screenshots.gd -- out_dir ocean 30` (on a server, wrap it
+  in `xvfb-run`; `KWEZT_SHOT_HEIGHT=2000` for long screens).
+- `app/tests/test_big_text.gd` fails when anything runs off a phone screen at the biggest text
+  size; `app/tests/test_touch_guard.gd` checks scrolling vs tapping.
 
 ## Reusable addons (copy into any Godot 4.4+ project)
 
@@ -47,6 +63,9 @@ another project's `addons/`; the classes are available at once (enabling the plu
   background, `poke()` for animations) and `StartupClock` (first-frame time against a budget).
 - **pomodoro**: `Pomodoro` node, focus/break timer with `tick`, `started` and `round_ended`
   signals and a replaceable clock. No UI, no saving.
+- **mobile_ui**: `TouchGuard` (phone touch rules for every ScrollContainer: a finger must move
+  more than the touch slop before it scrolls, a still tap clicks or focuses, sliders move only on
+  sideways drags, flings) and `TextFit` (long tick-box and button texts wrap at big text sizes).
 - **json_store**: `JsonStore`, a JSON settings file with defaults, atomic saves and
   `reload_if_changed()` that notices edits by other processes (widgets, sync).
 - **widget_bridge**: `WidgetBridge`, publishes JSON snapshots for Android home-screen widgets (or

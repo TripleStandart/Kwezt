@@ -49,6 +49,15 @@ static func build() -> Theme:
 	return ThemePaletteBuilder.build(palette)
 
 
+## Hands the look to native screens (Android quick capture reads widgets/app_look.json), using
+## the reusable WidgetBridge addon. Unchanged looks are not written again.
+static func publish_look() -> void:
+	var d := {"corner_radius": palette.corner_radius, "font_size": palette.font_size}
+	for k in ["background", "surface", "field", "line", "accent", "text", "muted"]:
+		d[k] = (palette.get(k) as Color).to_argb32()
+	WidgetBridge.new("").publish("app_look", d)
+
+
 ## Makes `p` the look used from the next start (the app also rebuilds its screens at once).
 static func set_active(p: ThemePalette) -> void:
 	p.save_json(ACTIVE_FILE)

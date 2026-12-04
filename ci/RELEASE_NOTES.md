@@ -1,13 +1,24 @@
 **Test build, not a usable app yet.** Spike 1 measures whether Godot starts fast enough on your phone
 and whether native quick capture opens in under 300 ms. Nothing is graded or synced yet.
 
-**New in 0.17.1:** the always-on game HUD now shows your buffs.
+**New in 0.17.2:** a nicer look and phone-friendly scrolling. The app has its own font
+(Nunito), cards with soft shadows and buttons that look pressable, in every look. Scrolling works
+like other phone apps: a moving finger only scrolls, so text boxes no longer open the keyboard and
+sliders no longer jump while you scroll. Only a still tap clicks, ticks or opens the keyboard, a
+slider moves only when you drag sideways, and a quick swipe keeps scrolling for a moment. At the
+biggest text size nothing runs off the right edge any more: long tick-box texts wrap. Today,
+Calendar and Tasks are now Godot scenes made of reusable pieces (card, task row, event row), so
+they can be redesigned in the Godot editor. Menus and pop-ups use your look, and so does quick capture on the phone
+(colours, rounding and text size from More → App look). Tabs, buttons and task rows now have
+small icons that follow your look's colours.
+
+**In 0.17.1:** the always-on game HUD now shows your buffs.
 - **BUFFS** lists today's **Bounty** task (+50 %), your running **Combo** (how much the next task
   adds and how many minutes are left to keep it going), and your **Momentum** and **Double** cards.
 - The bottom of the HUD shows your **level**, its title and an XP bar to the next level.
 - Turn the HUD on with `kwezt-games hud on` (it stays on top of games; clicks pass through it).
 
-**New in 0.17.0:** habits you do several times a day, a habit heatmap, and focus flows.
+**In 0.17.0:** habits you do several times a day, a habit heatmap, and focus flows.
 - **Several times a day.** In the habit editor pick **Times per day** (for example 3× for water). The
   habit's button counts up (+ 1/3, 2/3, 3/3) in the app and on the habits widget; each time pays
   Favor, and the day counts for the streak once all are done.
