@@ -38,6 +38,11 @@ The streak grows by one each time you finish it on its day, and a missed day sta
 When a flow is complete you get a banner and, if you picked a task, a button to tick that task off. Focus time itself pays no Favor: Favor only comes from finishing tasks and habits."""],
 	["Favor and Debt", """Finishing a task earns [color=#f2b84b]Favor[/color]: 10 × difficulty × length × importance. A graded task still open when its day ends adds Debt the next day. Finishing it late pays half and gives the Debt back.
 Spend Favor on rewards and game time; too much Debt locks games until you catch up."""],
+	["Breaking bad habits", """On [b]Habits[/b], tap [b]Break one[/b]. Pick [b]Quit[/b] (aim for zero from today) or [b]Cut down[/b] (14 days of just logging, then a limit 10 % under your usual that gets 10 % lower each week you keep it 80 % of the time; under 50 % it eases back).
+[color=#7bd88f]Clean days pay[/color]: each day (or week) at or under the limit pays Favor and drops a chest. The further you are from where you started, the more it pays; quitting completely pays double, and a streak adds up to +50 %.
+[color=#7bd88f]Resisted an urge?[/color] Tap it: it pays right away (up to 5 times a day).
+Milestones: 1, 3, 7, 14, 30, 60, 90, 180 and 365 clean days in a row each drop a chest, once per habit.
+[b]Slips[/b]: log them honestly. A slip only ends that day's reward: half your streak stays and your best run is kept. Debt only if you switch it on for that habit, and then only when you are worse than your usual."""],
 	["Rewards: chests, buffs and cards", """Every finished task pays Favor and drops a [b]chest[/b]: common, rare, epic or legendary. Bigger tasks drop better chests. Open them in the [b]Shop[/b] tab: Favor, [color=#b48cff]Shards[/color] and sometimes a Boon card.
 [b]Buffs[/b] raise a finish (shown as chips on the task): [color=#f2b84b]Bounty[/color] +50 % (one task a day), [color=#7bd88f]Combo[/color] +10 % per task finished within 2 hours of the last (up to +50 %), [color=#7bd88f]Early[/color] +10 % before its day or time, [color=#7bd88f]Focused[/color] +20 % after a focus round on it.
 [b]Boon cards[/b]: Momentum (+50 % for 3 tasks), Double up (next task x2), Pardon (forgives your last miss, up to 100 Debt), Coupon (a reward up to 100 Favor for free).

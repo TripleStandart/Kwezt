@@ -87,6 +87,9 @@ pub enum EventKind {
     RansomPaid { bought: String, amount: i64 },
     /// A Boon card from a chest was played (event id `play:<card id>`).
     CardPlayed { card: String, kind: String },
+    /// A bad habit log: `slip` (did it; `amount` times or minutes, negative = undo) or `urge`
+    /// (felt the urge and did not give in).
+    HabitLogged { item: String, kind: String, amount: f64 },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -179,7 +182,8 @@ pub fn balance(events: &[Event]) -> Balance {
             | EventKind::ChestRolled { .. }
             | EventKind::ChestOpened { .. }
             | EventKind::ItemRedeemed { .. }
-            | EventKind::CardPlayed { .. } => {}
+            | EventKind::CardPlayed { .. }
+            | EventKind::HabitLogged { .. } => {}
         }
     }
     b.debt = debt.max(0);
