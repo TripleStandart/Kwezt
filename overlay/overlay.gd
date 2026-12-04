@@ -296,22 +296,9 @@ func _render_hud(d: Dictionary) -> void:
 	fl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hud_label(top, "%d Debt" % debt, 18, OverlayState.color_for("bane") if debt > 0 else Color(1, 1, 1, 0.5))
 	# How close the game lock is: a thin bar that turns red near the limit.
-	var bar := ProgressBar.new()
-	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(HUD_WIDTH - 24, 6)
-	bar.max_value = limit
-	bar.value = mini(debt, limit)
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(1, 1, 1, 0.12)
-	bg.set_corner_radius_all(3)
-	var fg := StyleBoxFlat.new()
 	var ratio := float(debt) / limit
-	fg.bg_color = Color(0.55, 0.8, 0.55) if ratio < 0.5 else (Color(0.95, 0.72, 0.29) if ratio < 0.8 else Color(0.93, 0.38, 0.38))
-	fg.set_corner_radius_all(3)
-	bar.add_theme_stylebox_override("background", bg)
-	bar.add_theme_stylebox_override("fill", fg)
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hud_box.add_child(bar)
+	var dc := Color(0.55, 0.8, 0.55) if ratio < 0.5 else (Color(0.95, 0.72, 0.29) if ratio < 0.8 else Color(0.93, 0.38, 0.38))
+	_hud_box.add_child(_hud_bar(limit, mini(debt, limit), dc, 6))
 	var locked = d.get("locked")
 	if locked != null:
 		_hud_label(_hud_box, "GAMES LOCKED  ·  lock at %d Debt" % limit, 14, OverlayState.color_for("bane"))
@@ -319,6 +306,31 @@ func _render_hud(d: Dictionary) -> void:
 		_hud_label(_hud_box, OverlayState.format_secs(int(d.get("playtime_secs", 0))) + " playtime left", 14, Color(1, 1, 1, 0.75))
 	else:
 		_hud_label(_hud_box, "Games unlocked  ·  lock at %d Debt" % limit, 13, Color(1, 1, 1, 0.55))
+	# Buffs from the rewards rules: what makes the next task worth more.
+	var gold := Color(0.98, 0.8, 0.35)
+	var buffs: Array[String] = []
+	if d.get("bounty") != null:
+		buffs.append("★  Bounty: %s  +50 %%" % str(d["bounty"]))
+	var combo := int(d.get("combo", 0))
+	if combo > 0:
+		var left = d.get("combo_left_min")
+		var cl := "⚡  Combo ×%d  ·  next +%d %%" % [combo, int(d.get("combo_next_pct", 0))]
+		if left != null:
+			cl += "  ·  %d min left" % int(left)
+		buffs.append(cl)
+	var cards: Array[String] = []
+	if int(d.get("momentum", 0)) > 0:
+		cards.append("Momentum ×%d" % int(d["momentum"]))
+	if int(d.get("double", 0)) > 0:
+		cards.append("Double ×%d" % int(d["double"]))
+	if not cards.is_empty():
+		buffs.append("♦  " + "  ·  ".join(cards))
+	if not buffs.is_empty():
+		_hud_label(_hud_box, "BUFFS", 12, Color(1, 1, 1, 0.5))
+		for b in buffs:
+			var bl := _hud_label(_hud_box, b, 14, gold)
+			bl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			bl.custom_minimum_size.x = HUD_WIDTH - 24
 	var tasks: Array = d.get("tasks", [])
 	if not tasks.is_empty():
 		_hud_label(_hud_box, "NEXT UP", 12, Color(1, 1, 1, 0.5))
@@ -333,6 +345,13 @@ func _render_hud(d: Dictionary) -> void:
 		var l := _hud_label(_hud_box, line, 15, col)
 		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		l.custom_minimum_size.x = HUD_WIDTH - 24
+	if d.has("level"):
+		var lv := int(d.get("level", 1))
+		var floor_xp := int(d.get("level_floor", 0))
+		var next_xp := int(d.get("level_next", floor_xp + 1))
+		var xp := int(d.get("xp", 0))
+		_hud_label(_hud_box, "Level %d  ·  %s  ·  %d / %d XP" % [lv, str(d.get("level_title", "")), xp, next_xp], 12, Color(1, 1, 1, 0.6))
+		_hud_box.add_child(_hud_bar(maxi(1, next_xp - floor_xp), clampi(xp - floor_xp, 0, next_xp - floor_xp), Color(0.62, 0.55, 0.95), 4))
 	await get_tree().process_frame
 	_hud_panel.reset_size()
 	var w := get_window()
@@ -341,6 +360,24 @@ func _render_hud(d: Dictionary) -> void:
 	w.size = size
 	w.position = rect.position + Vector2i(rect.size.x - size.x - 16, 16)
 	DisplayServer.window_set_mouse_passthrough(PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(0, 1)]))
+
+
+func _hud_bar(max_v: int, value: int, color: Color, height: int) -> ProgressBar:
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(HUD_WIDTH - 24, height)
+	bar.max_value = max_v
+	bar.value = value
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(1, 1, 1, 0.12)
+	bg.set_corner_radius_all(3)
+	var fg := StyleBoxFlat.new()
+	fg.bg_color = color
+	fg.set_corner_radius_all(3)
+	bar.add_theme_stylebox_override("background", bg)
+	bar.add_theme_stylebox_override("fill", fg)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return bar
 
 
 func _hud_label(parent: Node, text: String, size: int, color: Color) -> Label:
